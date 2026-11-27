@@ -189,3 +189,13 @@ test("obiekt: słowo tuż przed cięciem trafia w ujęcie, które dłużej zosta
   assert.ok(p, "brak podpowiedzi");
   assert.deepEqual(p.gdzie, { ujecie: 2, t: 2.8 });
 });
+
+test("nie_pasuje: narzędzie już użyte nie jest na liście, wpisy mają nazwę", () => {
+  const w = podpowiedziRolki(stan((s) => {
+    s.rolka.efekty.operator = true;
+    s.rolka.sceny = [{ szablon: "przed-po" }];
+    s.rolka.ujecia[2].krzywa = "efekt";
+  }));
+  for (const f of ["operator", "przed_po", "krzywa"]) assert.equal(w.nie_pasuje[f], undefined, f);
+  assert.ok(Object.values(w.nie_pasuje).every((x) => x.nazwa && !x.nazwa.includes("_")));
+});

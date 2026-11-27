@@ -21,10 +21,11 @@
   window.htmlDodane = (dodane, tryb) => !dodane?.length ? "" : `<ul class="pod-lista pod-dodane">${dodane.map((d) => `<li>✓ <b>${esc(d.nazwa)}</b>${d.gdzie?.ujecie ? ` <small class="podpowiedz">${tryb === "prosty" ? "" : `ujęcie ${d.gdzie.ujecie}`}</small>` : ""}${d.dlaczego ? `<br><small>${esc(d.dlaczego)}</small>` : ""}</li>`).join("")}</ul>`;
 
   /** Podpięcie przycisków w elemencie el. */
-  window.podepnijPodpowiedzi = (el, tryb) => {
+  window.podepnijPodpowiedzi = (el, tryb, poKliknieciu) => {
     const P = S.projekt;
     el.querySelectorAll("[data-pod-dodaj]").forEach((b) => (b.onclick = async () => {
       try {
+        poKliknieciu?.();
         const z = await api(`/api/projekt/${encodeURIComponent(P.nazwa)}/podpowiedz/${encodeURIComponent(b.dataset.podDodaj)}`, { method: "POST", body: { tryb } });
         sledz(z, `Dodaję: ${b.dataset.podNazwa}`, () => odswiezProjekt());
       } catch (e) { blad(e); odswiezProjekt(); }

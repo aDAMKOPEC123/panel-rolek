@@ -136,6 +136,18 @@ const REGULY = {
   },
 };
 
+// Funkcja już użyta w rolce: wtedy nie trafia do „nie pasuje” (pusta lista reguły nie znaczy, że czegoś brakuje).
+const UZYTE = {
+  obiekt: (r) => (r.ujecia || []).some((u) => u.obiekty?.length),
+  kamera_na_przedmiot: (r) => (r.ujecia || []).some((u) => u.zoom_na?.przedmiot || u.kadr?.przedmiot || u.operator_na),
+  operator: (r) => r.efekty?.operator === true,
+  krzywa: (r) => (r.ujecia || []).some((u) => u.krzywa),
+  zajawka: (r) => r.efekty?.zajawka === true,
+  przed_po: (r) => (r.sceny || []).some((x) => x.szablon === "przed-po"),
+  gest: (r) => (r.ujecia || []).some((u) => u.przejscie_ai?.zrodlo === "gesty-auto" || (u.sledzenie || []).some((x) => x.auto === "gesty")),
+  tekst_za_postacia: (r) => (r.sceny || []).some((x) => x.szablon === "tekst-za-postacia"),
+};
+
 function teraz(s) {
   const pola = s.pola || {}, pliki = s.pliki || {};
   const ujecia = s.rolka?.ujecia || [];
@@ -173,9 +185,9 @@ export function podpowiedziRolki(s, { pominiete = [] } = {}) {
   const nie_pasuje = {};
   for (const [f, regula] of Object.entries(REGULY)) {
     const lista = naturalny && WYKLUCZONE_NATURALNY.has(f) ? [] : regula(s);
-    if (!lista.length && f !== "mapa_przedmiotow") {
+    if (!lista.length && f !== "mapa_przedmiotow" && !UZYTE[f]?.(s.rolka || {})) {
       const opis = funkcjaPanelu(f);
-      if (opis?.nie_pasuje) nie_pasuje[f] = { powod: opis.nie_pasuje, co_nagrac: opis.nagraj || "" };
+      if (opis?.nie_pasuje) nie_pasuje[f] = { nazwa: opis.nazwa, powod: opis.nie_pasuje, co_nagrac: opis.nagraj || "" };
     }
     for (const p of lista) {
       if (pomin.has(p.id)) continue;

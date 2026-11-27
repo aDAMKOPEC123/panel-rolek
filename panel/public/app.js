@@ -503,7 +503,7 @@ function listaUjec() {
       <div class="uchwyt" title="Przeciągnij">⋮⋮</div>
       <div class="mini" data-podglad="${i}" style="${u.src ? `background-image:url('${thumb(wProjekcie(u.src), (Number(u.od) || 0) + 0.3, 160)}')` : `background:${esc(u.kolor)}`};cursor:pointer"></div>
       <div class="srodek">
-        <b>${i + 1}. ${u.src ? esc(u.src.split("/").pop()) : "Plansza " + esc(u.kolor)} ${u.src && u.src === mowa ? '<span class="chip">mowa</span>' : ""}</b>
+        <b>${i + 1}. ${u.src ? esc(u.src.split("/").pop()) : "Plansza " + esc(u.kolor)} ${u.src && u.src === mowa ? '<span class="chip">mowa</span>' : ""}${podpowiedziUjecia(i).length ? ` <button class="chip-btn" data-pod-uj="${i}" title="Podpowiedzi narzędzi dla tego ujęcia">💡 ${podpowiedziUjecia(i).length}</button>` : ""}</b>
         <span class="podpowiedz">${u.src && !/\.(jpe?g|png)$/i.test(u.src) ? `${r1(u.od || 0)}-${r1(u.do ?? m?.czas ?? 0)} s z klipu · ` : ""}w rolce ${r1(czasy[i].start)}-${r1(czasy[i].koniec)} s</span>
         <div class="przejscia">${i < r.ujecia.length - 1 ? PRZEJSCIA.map(([v, ik, n]) => `<button data-p="${v}" data-i="${i}" class="${(u.przejscie_po || "ciecie") === v ? "wybrany" : ""}" title="Przejście: ${n}">${ik} ${n}</button>`).join("") : '<span class="podpowiedz">ostatnie ujęcie</span>'}</div>
         ${i < r.ujecia.length - 1 && u.przejscie_ai ? `<span class="podpowiedz">${u.przejscie_recznie ? "✋ wybrane ręcznie · " : ""}✦ AI: ${esc(u.przejscie_ai.przejscie)}${u.przejscie_ai.kierunek ? " " + esc(u.przejscie_ai.kierunek) : ""}, ${esc(u.przejscie_ai.powod)}</span>` : ""}
@@ -516,6 +516,12 @@ function listaUjec() {
   box.querySelectorAll("[data-p]").forEach((b) => (b.onclick = () => { const u = r.ujecia[b.dataset.i]; u.przejscie_po = b.dataset.p; u.przejscie_recznie = true; delete u.przejscie_kierunek; zapiszRolke(); listaUjec(); }));
   box.querySelectorAll("[data-usun]").forEach((b) => (b.onclick = () => { r.ujecia.splice(Number(b.dataset.usun), 1); zapiszRolke(); listaUjec(); $("#podgladUjecia").innerHTML = ""; }));
   box.querySelectorAll("[data-podglad]").forEach((b) => (b.onclick = () => podgladUjecia(Number(b.dataset.podglad))));
+  box.querySelectorAll("[data-pod-uj]").forEach((b) => (b.onclick = () => {
+    const i = Number(b.dataset.podUj);
+    const m = modal(`<h2>💡 Pasuje do ujęcia ${i + 1}</h2><p class="podpowiedz">„Dodaj” zmieni rolkę i złoży ją od nowa: zobaczysz to w podglądzie, render zrobisz, kiedy chcesz.</p>${htmlPodpowiedzi(podpowiedziUjecia(i), "zaawansowany")}<div class="rzad" style="justify-content:flex-end;margin-top:10px"><button class="btn" id="podOk">Zamknij</button></div>`);
+    $("#podOk", m).onclick = zamknijModal;
+    podepnijPodpowiedzi(m, "zaawansowany", zamknijModal);
+  }));
   box.querySelectorAll("[data-mowa]").forEach((c) => (c.onchange = () => {
     const u = r.ujecia[c.dataset.mowa];
     if (c.checked) {
@@ -589,6 +595,15 @@ function czasZKrzywa(krzywa, L) {
   return wy;
 }
 // Narzędzia ujęcia: stabilizacja, stopklatka, śledzenie punktu, zoom na punkt (punkt = klik w kadr podglądu).
+// Podpowiedzi dla ujęcia i (0-based) z S.projekt.podpowiedzi (panel/public/podpowiedzi.js, scripts/podpowiedzi.mjs).
+function podpowiedziUjecia(i) { return (S.projekt?.podpowiedzi?.mozesz || []).filter((p) => p.gdzie?.ujecie === i + 1); }
+function pasujeTuHtml(i) {
+  const pd = S.projekt?.podpowiedzi;
+  if (!pd || !window.htmlPodpowiedzi) return "";
+  const tu = podpowiedziUjecia(i);
+  const nie = Object.entries(pd.nie_pasuje || {});
+  return `${tu.length ? `<div class="pod-pasuje"><b>💡 Pasuje tu</b>${htmlPodpowiedzi(tu, "zaawansowany")}</div>` : ""}${nie.length ? `<details class="pod-nie"><summary>Teraz nie pasuje (${nie.length}): dlaczego i co nagrać</summary><ul>${nie.map(([f, x]) => `<li><b>${esc(x.nazwa || f)}</b>: ${esc(x.powod)}${x.co_nagrac ? `. Nagraj: ${esc(x.co_nagrac)}` : ""}</li>`).join("")}</ul></details>` : ""}`;
+}
 function narzedziaUjecia(i, u, vid, box) {
   const P = S.projekt;
   const sl = u.sledzenie || [];
@@ -597,7 +612,7 @@ function narzedziaUjecia(i, u, vid, box) {
     : `${nazwyEl[x.element] || x.element}${x.twarz ? ` → ${KOTWICE_TW[x.twarz] || x.twarz}` : x.obiekt ? " → za obiektem" : ""}`;
   const div = document.createElement("div");
   div.className = "karta narzedzia-uj";
-  div.innerHTML = `<h3>✨ Narzędzia ujęcia</h3>
+  div.innerHTML = `<h3>✨ Narzędzia ujęcia</h3>${pasujeTuHtml(i)}
     <div class="narz-siatka">
       <div><b>🎯 Stabilizacja</b><p class="podpowiedz">Drżące zbliżenie z ręki: wygładza ruch (lekki zoom, żeby nie było czarnych brzegów).</p>
         ${/_stab\.mp4$/.test(u.src) ? '<span class="chip ok">✓ ujęcie jest stabilizowane</span>' : `<button class="btn maly" id="nStab" data-zadanie>Stabilizuj</button>`}</div>
@@ -635,6 +650,7 @@ function narzedziaUjecia(i, u, vid, box) {
     </div>
     <div id="nTryb" class="ramka info ukryte">Kliknij w kadrze odtwarzacza w punkt, który ma być śledzony. <a href="#" id="nAnuluj">Anuluj</a></div>`;
   box.appendChild(div);
+  if (window.podepnijPodpowiedzi) podepnijPodpowiedzi(div, "zaawansowany");
   const odswiezUj = () => { zapiszRolke(); listaUjec(); podgladUjecia(i); };
   const st = $("#nStab", div);
   if (st) st.onclick = () => uruchom("stabilizuj", [P.nazwa, u.src, "--podmien"], { opis: "Stabilizacja obrazu", po: async ({ kod }) => { if (!kod) { await odswiezProjekt(); toast("Ujęcie stabilizowane"); } } });
@@ -1560,7 +1576,7 @@ function pomoce() {
   const lista = opcja("checklista") ? braki(S.krok) : [];
   const zostalo = lista.filter((x) => !x.ok).length;
   box.innerHTML = pod || lista.length ? `<div class="pomoc ${pod && lista.length ? "dwie" : ""}">
-    ${pod ? `<div class="pomoc-karta podp"><span class="pomoc-ikona">💡</span><div><b>Co tu robisz:</b> ${esc(pod[0])}<br><span class="po-co"><b>Po co:</b> ${esc(pod[1])}</span></div><button class="pomoc-x" id="ukryjPodp" title="Wyłącz podpowiedzi (wrócisz przez ⚙ Opcje)">✕</button></div>` : ""}
+    ${pod ? `<div class="pomoc-karta podp"><span class="pomoc-ikona">💡</span><div><b>Co tu robisz:</b> ${esc(pod[0])}<br><span class="po-co"><b>Po co:</b> ${esc(pod[1])}</span>${S.projekt.podpowiedzi?.teraz ? `<br><b>Teraz:</b> ${esc(S.projekt.podpowiedzi.teraz.tekst)}` : ""}</div><button class="pomoc-x" id="ukryjPodp" title="Wyłącz podpowiedzi (wrócisz przez ⚙ Opcje)">✕</button></div>` : ""}
     ${lista.length ? `<div class="pomoc-karta lista"><b>${zostalo ? `Do zrobienia: ${zostalo}` : "Ten krok jest gotowy ✓"}</b><ul>${lista.map((x) => `<li class="${x.ok ? "ok" : "nie"}">${x.ok ? "✓" : "○"} ${esc(x.tekst)}</li>`).join("")}</ul>${zostalo ? `<button class="btn maly dokoncz" data-asystent>✦ Dokończ z Claude</button><small class="podpowiedz" style="display:block">Claude zada kilka pytań i sam uzupełni braki.</small>` : ""}</div>` : ""}
   </div>` : "";
   const x = $("#ukryjPodp"); if (x) x.onclick = () => ustawOpcje("podpowiedzi", false);
