@@ -39,6 +39,7 @@ import { czySprawdzac, zapiszWpis, PLIK_KONTROLI } from "../scripts/kontrola-prz
 import { stanModeli } from "../scripts/modele.mjs";
 import { sprawdzAktualizacje, oznaczWidziane } from "../scripts/aktualizacje.mjs";
 import { zapiszKoszt, podsumowanieKosztow } from "../scripts/koszty-ai.mjs";
+import { roznicaRolki } from "../scripts/zmiany-rolki.mjs";
 import { funkcjeDlaMaterialu } from "../scripts/katalog-funkcji.mjs";
 
 globalThis.__ROLKI_RZUCAJ = true;
@@ -365,6 +366,19 @@ function claudeDostepny() {
   return claudeBin;
 }
 // sesja: id rozmowy z poprzedniej odpowiedzi (asystent z pytaniami) -> --resume, Claude pamięta rozmowę.
+function zapiszZmianyClaude(projDir, przed, { zadanie, rodzaj }) {
+  try {
+    const po = czytajJson(path.join(projDir, "kompozycja", "rolka.json"), null);
+    if (!po) return;
+    const zmiany = roznicaRolki(przed, po);
+    if (!zmiany.length) return;
+    const plik = path.join(projDir, "kompozycja", "zmiany-claude.json");
+    const lista = czytajJson(plik, []);
+    lista.push({ data: new Date().toISOString(), zadanie, rodzaj, zmiany });
+    piszJson(plik, lista.slice(-50));
+  } catch (e) { console.error("Ślad zmian Claude:", e.message); }
+}
+
 // rodzaj (autopilot | asystent | pomysl) i pomysl: do dziennika kosztów (scripts/koszty-ai.mjs).
 function claudeZadanie(prompt, projekt, sesja, autopilot = null, { rodzaj = "asystent", pomysl = null } = {}) {
   const bin = claudeDostepny();
@@ -376,9 +390,13 @@ function claudeZadanie(prompt, projekt, sesja, autopilot = null, { rodzaj = "asy
     "--allowedTools", "Read", "Edit", "Write", "Glob", "Grep", "Skill",
     "Bash(npm run:*)", "Bash(npx hyperframes:*)", "Bash(ffmpeg:*)", "Bash(ffprobe:*)", "Bash(node scripts/:*)", "Bash(ls:*)", "Bash(cat:*)"];
   if (sesja) args.unshift("--resume", sesja);
+  // Ślad „co dodał Claude” (scripts/zmiany-rolki.mjs): rolka przed zadaniem, różnica po udanym końcu -> kompozycja/zmiany-claude.json
+  const projDir = projekt ? (() => { try { return projektDir(projekt); } catch { return null; } })() : null;
+  const rolkaPrzed = projDir ? czytajJson(path.join(projDir, "kompozycja", "rolka.json"), null) : null;
   return noweZadanie("Claude", bin, args, {
     projekt, stdin: prompt, shell: /\.cmd$/i.test(bin),
     kontynuuj(z) {
+      if (projDir) zapiszZmianyClaude(projDir, rolkaPrzed, { zadanie: z.id, rodzaj });
       if (!autopilot || !z.wynik) return null;
       const ostatnia = z.wynik.trim().split(/\r?\n/).at(-1);
       if (/^MONTA[ŻZ] DO KONTROLI\s*\.?$/i.test(ostatnia)) return autopilot.proj;
