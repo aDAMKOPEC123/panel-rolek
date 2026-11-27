@@ -300,6 +300,24 @@ export const ROZSZ_OBRAZ = /\.(jpe?g|png|webp|heic)$/i;
 // Bez środowiska SAM liczy się w głównym Pythonie (procesor), jak dotąd. Urządzenie wybiera scripts/sam_urzadzenie.py,
 // a config.json -> sam.urzadzenie (auto | cuda | mps | cpu) je nadpisuje.
 export const SAM_ENV = path.join(ROOT, "narzedzia", "sam-env");
+/**
+ * Windows: PyTorch ma pliki ok. 130 znaków w głąb środowiska (torch/include/ATen/...), a bez włączonych długich ścieżek
+ * limit to 260 znaków. Za głęboki folder = błąd pip „No such file or directory” w połowie instalacji, więc instalatory
+ * środowisk (instaluj-sam, instaluj-clearvoice) sprawdzają to przed pobraniem. Zwraca { stan: ok|uwaga|blad, tekst, rada }.
+ */
+export function sprawdzDlugoscSciezki(folderSrodowiska) {
+  if (!IS_WIN) return { stan: "ok" };
+  const dl = path.resolve(folderSrodowiska).length;
+  if (dl <= 100) return { stan: "ok" };
+  const klucz = String.raw`SYSTEM\CurrentControlSet\Control\FileSystem`;
+  const r = uruchom("reg", ["query", "HKLM\\" + klucz, "/v", "LongPathsEnabled"], { cicho: true });
+  if (/LongPathsEnabled\s+REG_DWORD\s+0x1\b/i.test(r.stdout)) return { stan: "ok" };
+  const tekst = `Ścieżka folderu środowiska jest długa (${dl} zn.: ${path.resolve(folderSrodowiska)}), a Windows bez długich ścieżek obsługuje 260 znaków, z czego pliki PyTorch zajmują w środowisku ok. 130.`;
+  const rada = "Przenieś folder panelu płycej (np. C:\\panel-rolek) albo włącz długie ścieżki w Windows: PowerShell jako administrator > " +
+    "New-ItemProperty -Path HKLM:\\" + klucz + " -Name LongPathsEnabled -Value 1 -PropertyType DWORD -Force";
+  return { stan: dl + 130 > 259 ? "blad" : "uwaga", tekst, rada };
+}
+
 export function pythonSamEnv() { return path.join(SAM_ENV, IS_WIN ? "Scripts/python.exe" : "bin/python"); }
 /** { py, env } do uruchomienia obiekt.py / sam3_wskaz.py. */
 export function pythonSam() {

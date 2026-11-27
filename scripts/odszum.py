@@ -5,7 +5,8 @@
 import os
 import sys
 
-KAT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "narzedzia", "clearvoice")
+# ROLKI_NARZEDZIA = inny folder zamiast narzedzia/ (testy instalatora scripts/instaluj-clearvoice.mjs)
+KAT = os.path.join(os.environ.get("ROLKI_NARZEDZIA") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "narzedzia"), "clearvoice")
 
 
 def main():

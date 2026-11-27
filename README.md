@@ -25,6 +25,7 @@ Aplikacja do robienia rolek na Instagram i TikTok dla gabinetu beauty: od nagra�
 5. **Wpisz kod licencyjny** (`ROLKI-XXXX-XXXX-XXXX`). Wystarczy raz na komputerze.
 6. Przejdź kreator: imię, gabinet, konta, wygląd marki (także ze strony www). Na końcu kreator sprawdzi programy i pokaże komendy do brakujących.
 7. (Opcjonalnie) SAM 3, czyli wyróżnianie przedmiotów słowem, w folderze panelu: `npm run instaluj-sam`. Instalator stawia osobne środowisko `narzedzia/sam-env` z PyTorch dobranym do komputera: z kartą NVIDIA wersja CUDA (ok. 2,5 GB, kilka-kilkanaście razy szybciej), bez niej wersja na procesor. Wagi SAM 3 (`narzedzia/sam3/sam3.pt`, 3,45 GB) pobierasz ręcznie z huggingface.co/facebook/sam3 po zgodzie Meta. Wagi SAM 2 instalator pobierze sam.
+8. (Opcjonalnie) Odszumianie głosu AI (ClearerVoice), w folderze panelu: `npm run instaluj-clearvoice`. Stawia osobne środowisko `narzedzia/clearvoice-env` (PyTorch na procesor, ok. 0,5 GB) i pobiera model (212 MB). Osobne, bo ClearerVoice potrzebuje starszego numpy i własnego OpenCV, które popsułyby MediaPipe. Wymaga Pythona 3.10-3.12. Bez niego normalizacja czyści głos filtrami FFmpeg.
 
 ## Instalacja (Mac)
 
@@ -40,6 +41,7 @@ Aplikacja do robienia rolek na Instagram i TikTok dla gabinetu beauty: od nagra�
 2. Rozpakuj paczkę i uruchom **`Uruchom panel.command`**: za pierwszym razem prawy przycisk > Otwórz (plik z internetu), później dwuklik.
 3. Kod licencyjny i kreator jak na Windows (punkty 5-6).
 4. (Opcjonalnie) SAM 3: `npm run instaluj-sam` w folderze panelu. Mac z Apple Silicon (M1-M5) dostaje PyTorch z MPS (karta graficzna Maca). Mac z Intelem dostaje PyTorch 2.2.2 na procesor (nowszego dla Intela nie ma) i potrzebuje Pythona 3.10-3.12: `brew install python@3.12`. Na procesorze jedna klatka SAM 3 trwa ok. minuty, ale wszystko działa.
+5. (Opcjonalnie) Odszumianie głosu AI: `npm run instaluj-clearvoice` w folderze panelu (Python 3.10-3.12: `brew install python@3.12`). Mac z Intelem dostaje PyTorch 2.2.2. Gdy któraś wersja pakietu nie ma wydania dla Maca, instalator sam bierze najbliższą pasującą.
 
 Na Macu upscaling AI (Real-ESRGAN) i slow motion RIFE potrzebują wersji tych programów dla macOS w `narzedzia/`; bez nich slow motion używa FFmpeg (minterpolate), a ulepszanie trybu szybkiego.
 

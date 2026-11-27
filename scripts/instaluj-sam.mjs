@@ -14,7 +14,7 @@
 // instalator pobiera sam z wydań Ultralytics, gdy ich brak (paczka ZIP nie zawiera narzedzia/).
 import fs from "node:fs";
 import path from "node:path";
-import { ROOT, IS_WIN, blad, ok, info, uwaga, uruchom, SAM_ENV, pythonSamEnv, stanSam } from "./lib.mjs";
+import { ROOT, IS_WIN, blad, ok, info, uwaga, uruchom, SAM_ENV, pythonSamEnv, stanSam, sprawdzDlugoscSciezki } from "./lib.mjs";
 
 const args = process.argv.slice(2);
 const CPU = args.includes("--cpu"), OD_NOWA = args.includes("--od-nowa"), SPRAWDZ = args.includes("--sprawdz");
@@ -90,6 +90,10 @@ if (!py0) {
     INTEL_MAC ? "brew install python@3.12   i uruchom jeszcze raz: npm run instaluj-sam" : IS_WIN ? "winget install Python.Python.3.12" : "brew install python@3.12");
 }
 info(`System: ${process.platform} ${process.arch}, Python ${py0.tekst} (${[py0.cmd, ...py0.pre].join(" ")})`);
+
+const sciezka = sprawdzDlugoscSciezki(SAM_ENV);
+if (sciezka.stan === "blad") blad(sciezka.tekst + " Instalacja PyTorch by się nie udała.", sciezka.rada);
+if (sciezka.stan === "uwaga") uwaga(sciezka.tekst + " Może się nie udać. " + sciezka.rada);
 
 if (OD_NOWA && fs.existsSync(SAM_ENV)) { info("Usuwam stare narzedzia/sam-env …"); fs.rmSync(SAM_ENV, { recursive: true, force: true }); }
 if (!fs.existsSync(pythonSamEnv())) {

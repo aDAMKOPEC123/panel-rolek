@@ -59,7 +59,7 @@ export const MODELE = [
   { id: "sam-env", nazwa: "Środowisko SAM (PyTorch dobrany do komputera)", po_co: "SAM 2 i SAM 3 na karcie NVIDIA / Apple Silicon", licencja: "BSD (PyTorch), AGPL-3.0 (Ultralytics)", dostep: "srodowisko", wersja: 1,
     komenda: "npm run instaluj-sam" },
   { id: "clearvoice", nazwa: "Odszumianie głosu AI (ClearerVoice)", po_co: "czysty głos przy normalizacji (bez niego: filtry FFmpeg)", licencja: "Apache-2.0", dostep: "srodowisko", wersja: 1,
-    sprawdz: [IS_WIN ? "clearvoice-env/Scripts/python.exe" : "clearvoice-env/bin/python"], komenda: null, uwaga: "model (212 MB) pobiera się sam przy pierwszym użyciu; środowisko instaluje na razie autor" },
+    sprawdz: [IS_WIN ? "clearvoice-env/Scripts/python.exe" : "clearvoice-env/bin/python"], komenda: "npm run instaluj-clearvoice", uwaga: "ok. 0,5 GB (PyTorch na procesor) + model 212 MB, który instalator pobiera przy teście" },
   { id: "siglip2", nazwa: "Wyszukiwarka kadrów (SigLIP 2)", po_co: "„znajdź ujęcie” opisem, dopasowanie ujęć do scen", licencja: "Apache-2.0", dostep: "sam", wersja: "auto",
     sprawdz: ["siglip2"], uwaga: "pobiera się sama przy pierwszym wyszukiwaniu (ok. 400 MB)" },
 ];
@@ -76,9 +76,11 @@ export function stanModeli() {
     const pl = plikiPlatformy(m);
     const rozmiar = m.rozmiar || (pl ? pl.reduce((s, p) => s + (p.rozmiar || 0), 0) : 0);
     let stan;
-    if (m.id === "sam-env") {
-      const plik = path.join(N, "sam-env", IS_WIN ? "Scripts/python.exe" : "bin/python");
-      const wer = Number(czytaj(path.join(N, "sam-env", ".wersja.json"), {})?.wersja || (fs.existsSync(plik) ? 1 : 0));
+    if (m.id === "sam-env" || m.id === "clearvoice") {
+      // środowiska Pythona: wersję zapisuje instalator (scripts/instaluj-sam.mjs, instaluj-clearvoice.mjs) w .wersja.json
+      const env = m.id === "sam-env" ? "sam-env" : "clearvoice-env";
+      const plik = path.join(N, env, IS_WIN ? "Scripts/python.exe" : "bin/python");
+      const wer = Number(czytaj(path.join(N, env, ".wersja.json"), {})?.wersja || (fs.existsSync(plik) ? 1 : 0));
       stan = !fs.existsSync(plik) ? "brak" : wer < m.wersja ? "nowsza" : "jest";
     } else {
       const jest = (m.sprawdz || []).every((s) => fs.existsSync(path.join(N, s)));

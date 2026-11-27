@@ -53,6 +53,7 @@
     "montuj": "node scripts/montuj.mjs",
     "obiekty-auto": "node scripts/obiekty-auto.mjs",
     "instaluj-sam": "node scripts/instaluj-sam.mjs",
+    "instaluj-clearvoice": "node scripts/instaluj-clearvoice.mjs",
     "modele": "node scripts/modele.mjs",
     "mapa-przedmiotow": "node scripts/mapa-przedmiotow.mjs",
     "gesty-auto": "node scripts/gesty-auto.mjs"
