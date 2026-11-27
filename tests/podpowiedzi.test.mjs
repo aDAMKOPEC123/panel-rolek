@@ -50,11 +50,18 @@ test("obiekt: ujęcie z obiektem już nie dostaje podpowiedzi", () => {
   assert.equal(znajdz(w, "obiekt").length, 0);
 });
 
-test("kamera dla małego przedmiotu: zoom_na z nazwą i startem od początku ujęcia", () => {
-  const [p] = znajdz(podpowiedziRolki(stan()), "kamera_na_przedmiot");
-  assert.ok(p);
-  assert.equal(p.gdzie.ujecie, 2);
-  assert.deepEqual(p.akcja.kroki[0], { typ: "rolka", zmiany: [{ sciezka: ["ujecia", 1, "zoom_na"], wartosc: { przedmiot: "wkładka", start: 0 } }] });
+test("kamera dla małego przedmiotu w chwili słowa: najazd od słowa", () => {
+  const w = podpowiedziRolki(stan());
+  const p = znajdz(w, "kamera_na_przedmiot");
+  assert.equal(p.length, 1);
+  assert.equal(p[0].id, "kamera_na_przedmiot:2:4.0");
+  assert.deepEqual(p[0].akcja.kroki[0], { typ: "rolka", zmiany: [{ sciezka: ["ujecia", 1, "zoom_na"], wartosc: { przedmiot: "wkładka", start: 1 } }] });
+  assert.match(p[0].dlaczego, /mało miejsca/);
+});
+
+test("kamera: przedmiot, o którym nikt nie mówi, nie dostaje podpowiedzi", () => {
+  const w = podpowiedziRolki(stan((s) => { s.zloz.slowa = [["Dziś", 0.2, 0.5]]; }));
+  assert.equal(znajdz(w, "kamera_na_przedmiot").length, 0);
 });
 
 test("kamera: duży przedmiot (pole >= 0.04) nie dostaje podpowiedzi", () => {

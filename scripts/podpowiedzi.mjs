@@ -11,7 +11,6 @@ const DLUGIE_UJECIE = 6;     // s źródła bez mowy = warto przyspieszyć środ
 const SILA = { mapa_przedmiotow: 6, obiekt: 5, kamera_na_przedmiot: 4, zajawka: 4, przed_po: 4, tekst_za_postacia: 3, operator: 3, krzywa: 2, gest: 2 };
 const WYKLUCZONE_NATURALNY = new Set(["obiekt", "tekst_za_postacia", "gest"]);
 const MODEL = { obiekt: "sam2", gest: "dlonie", mapa_przedmiotow: "sam3" };
-const STALE = new Set(["twarz", "dłoń", "ekran"]); // przedmioty z mapy, na których nie robimy kamery na przedmiot
 
 const r1 = (x) => Math.round(x * 10) / 10;
 const pl = (x) => String(r1(x)).replace(".", ",");
@@ -35,21 +34,30 @@ const latka = (zmiany) => ({ typ: "rolka", zmiany });
 const skrypt = (nazwa, args = []) => ({ typ: "skrypt", skrypt: nazwa, args });
 
 // ---------- reguły: stan -> lista podpowiedzi ----------
+// Słowa o przedmiotach z ujęciem na ekranie (jak w obiekty-auto: w chwili słowa albo do 0,5 s po nim, wygrywa to, które
+// dłużej zostaje) i odcinkiem mapy, w którym przedmiot widać: [{ slowo, start, p, z (ujęcie z .zloz.json), u, o (odcinek) }].
+function slowaWidoczne(s) {
+  if (!s.zloz?.slowa || !s.maMape) return [];
+  const out = [];
+  for (const [slowo, start] of s.zloz.slowa) {
+    const p = przedmiotZeSlowa(slowo);
+    if (!p) continue;
+    const zostaje = (x) => x.start + x.dur - Math.max(x.start, start - 0.15);
+    const z = (s.zloz.ujecia || []).filter((x) => x.typ === "wideo" && x.start <= start + 0.5 && start < x.start + x.dur).sort((a, b) => zostaje(b) - zostaje(a))[0];
+    const u = z && s.rolka.ujecia?.[z.rolka];
+    if (!u) continue;
+    const ts = z.od + (start - z.start) * (z.tempo || 1);
+    const o = odcinkiKlipu(s.przedmioty, z.src).find((x) => x.pojecie === p.pojecie && ts >= x.od - 0.5 && ts <= x.do + 0.5);
+    if (o) out.push({ slowo, start, p, z, u, o });
+  }
+  return out;
+}
+
 const REGULY = {
   obiekt(s) {
-    if (!s.zloz?.slowa || !s.maMape) return [];
     const out = [], uzyte = new Set();
-    for (const [slowo, start] of s.zloz.slowa) {
-      const p = przedmiotZeSlowa(slowo);
-      if (!p) continue;
-      // to samo ujęcie co w obiekty-auto: na ekranie w chwili słowa albo do 0,5 s po nim, wygrywa to, które dłużej zostaje
-      const zostaje = (x) => x.start + x.dur - Math.max(x.start, start - 0.15);
-      const z = (s.zloz.ujecia || []).filter((x) => x.typ === "wideo" && x.start <= start + 0.5 && start < x.start + x.dur).sort((a, b) => zostaje(b) - zostaje(a))[0];
-      if (!z || uzyte.has(z.rolka)) continue;
-      const u = s.rolka.ujecia?.[z.rolka];
-      if (!u || u.obiekty?.length) continue;
-      const ts = z.od + (start - z.start) * (z.tempo || 1);
-      if (!odcinkiKlipu(s.przedmioty, z.src).some((o) => o.pojecie === p.pojecie && ts >= o.od - 0.5 && ts <= o.do + 0.5)) continue;
+    for (const { slowo, start, p, z, u } of slowaWidoczne(s)) {
+      if (uzyte.has(z.rolka) || u.obiekty?.length) continue;
       uzyte.add(z.rolka);
       out.push(pod("obiekt", { ujecie: z.rolka + 1, t: start, czas: "ok. 2 min",
         dlaczego: `mówisz „${slowo}” w ${pl(start)} s, a ${p.nazwa} jest wtedy w kadrze`,
@@ -57,22 +65,16 @@ const REGULY = {
     }
     return out;
   },
+  // Najazd tylko na przedmiot, o którym właśnie mówisz, gdy w kadrze jest mały: najazd od tego słowa.
   kamera_na_przedmiot(s) {
-    if (!s.maMape) return [];
-    const wMowie = new Set((s.zloz?.slowa || []).map(([w]) => przedmiotZeSlowa(w)?.pojecie).filter(Boolean));
-    const out = [];
-    (s.rolka.ujecia || []).forEach((u, i) => {
-      if (!jestWideo(u.src) || u.zoom_na || u.kadr) return;
-      const od = Number(u.od || 0), doo = Number(u.do ?? od), tempo = u.tempo || 1;
-      const kand = odcinkiKlipu(s.przedmioty, u.src).filter((o) => !STALE.has(o.nazwa) && o.pole != null && o.pole < PROG_MALY && o.do >= od && o.od <= doo)
-        .sort((a, b) => (wMowie.has(b.pojecie) ? 1 : 0) - (wMowie.has(a.pojecie) ? 1 : 0) || b.max - a.max)[0];
-      if (!kand) return;
-      const start = r1(Math.max(0, kand.od - od) / tempo);
-      const z = (s.zloz?.ujecia || []).find((x) => x.rolka === i);
-      out.push(pod("kamera_na_przedmiot", { ujecie: i + 1, t: z ? z.start + start : null,
-        dlaczego: `${kand.nazwa} jest w tym ujęciu, ale mała w kadrze`,
-        kroki: [latka([{ sciezka: ["ujecia", i, "zoom_na"], wartosc: { przedmiot: kand.nazwa, start } }])] }));
-    });
+    const out = [], uzyte = new Set();
+    for (const { slowo, start, p, z, u, o } of slowaWidoczne(s)) {
+      if (uzyte.has(z.rolka) || u.zoom_na || u.kadr || o.pole == null || o.pole >= PROG_MALY) continue;
+      uzyte.add(z.rolka);
+      out.push(pod("kamera_na_przedmiot", { ujecie: z.rolka + 1, t: start,
+        dlaczego: `mówisz „${slowo}”, a w kadrze jest ${p.nazwa}, ale zajmuje mało miejsca`,
+        kroki: [latka([{ sciezka: ["ujecia", z.rolka, "zoom_na"], wartosc: { przedmiot: p.nazwa, start: r1(Math.max(0, start - z.start)) } }])] }));
+    }
     return out;
   },
   operator(s) {

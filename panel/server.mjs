@@ -40,6 +40,8 @@ import { stanModeli } from "../scripts/modele.mjs";
 import { sprawdzAktualizacje, oznaczWidziane } from "../scripts/aktualizacje.mjs";
 import { zapiszKoszt, podsumowanieKosztow } from "../scripts/koszty-ai.mjs";
 import { roznicaRolki } from "../scripts/zmiany-rolki.mjs";
+import { stanPodpowiedzi } from "../scripts/stan-podpowiedzi.mjs";
+import { podpowiedziRolki } from "../scripts/podpowiedzi.mjs";
 import { funkcjeDlaMaterialu } from "../scripts/katalog-funkcji.mjs";
 
 globalThis.__ROLKI_RZUCAJ = true;
@@ -208,7 +210,15 @@ function projektInfo(nazwa) {
   const przebieg = czytajJson(path.join(p, "kompozycja", "przebieg.json"), null);
   const kontrolaNagran = czytajJson(path.join(p, "kompozycja", "kontrola-nagran.json"), null);
   const zgodnosc = czytajJson(path.join(p, "kompozycja", "zgodnosc.json"), null);
-  return { nazwa, sciezka: rel(p), pola, sekcje: sekcje(txt), rolka, rolkaZmiana, pliki, zrodloNapisow: zrodlo, scenariusz, obraz, kontrolaHooka, wyniki, skladniki, vlog, rozpoznanie, kontrolaObrazu, audytAutopilota, dopasowaniaUjec, planMontazu, przebieg, kontrolaNagran, zgodnosc };
+  return { nazwa, sciezka: rel(p), pola, sekcje: sekcje(txt), rolka, rolkaZmiana, pliki, zrodloNapisow: zrodlo, scenariusz, obraz, kontrolaHooka, wyniki, skladniki, vlog, rozpoznanie, kontrolaObrazu, audytAutopilota, dopasowaniaUjec, planMontazu, przebieg, kontrolaNagran, zgodnosc, podpowiedzi: podpowiedziProjektu(p, nazwa) };
+}
+// Podpowiedzi narzędzi (scripts/podpowiedzi.mjs): liczone przy każdym otwarciu rolki z plików, „Nie teraz” w kompozycja/podpowiedzi.json.
+const trwaZadanieRolki = (nazwa) => [...zadania.values()].some((z) => z.projekt === nazwa && !z.koniec);
+function podpowiedziProjektu(p, nazwa) {
+  try {
+    const pominiete = czytajJson(path.join(p, "kompozycja", "podpowiedzi.json"), {})?.pominiete || [];
+    return podpowiedziRolki(stanPodpowiedzi(p, { trwaZadanie: trwaZadanieRolki(nazwa) }), { pominiete });
+  } catch (e) { console.error("Podpowiedzi:", e.message); return null; }
 }
 
 // ---------- szablony, formaty, hooki, checklista ----------
@@ -837,6 +847,28 @@ trasa("POST", /^\/api\/aktualizacja\/zamknij$/, () => {
   console.log("  (dwuklik „Uruchom panel”). Projekty i ustawienia zostają.");
   console.log("================================================================\n");
   setTimeout(() => process.exit(0), 800);
+  return { ok: true };
+});
+// „Dodaj” podpowiedzi: świeże przeliczenie, blokada przy pracy Claude, kroki w scripts/podpowiedz.mjs jako jedno zadanie.
+trasa("POST", /^\/api\/projekt\/([^/]+)\/podpowiedz\/([^/]+)$/, async (m, req) => {
+  const nazwa = decodeURIComponent(m[1]), id = decodeURIComponent(m[2]);
+  const p = projektDir(nazwa);
+  const b = await body(req);
+  if (trwaZadanieRolki(nazwa)) throw Object.assign(new Error("Claude pracuje nad rolką, spróbuj po zakończeniu."), { status: 409 });
+  const w = podpowiedziProjektu(p, nazwa);
+  const pod = w?.mozesz.find((x) => x.id === id);
+  if (!pod) throw Object.assign(new Error("Ta podpowiedź jest już nieaktualna."), { status: 404 });
+  if (pod.wymaga) throw blad400(`Najpierw pobierz model: ${pod.wymaga.nazwa} (⚙ Opcje > 🧠 Modele AI).`);
+  const kroki = Buffer.from(JSON.stringify(pod.akcja.kroki), "utf8").toString("base64");
+  return zadanieJson(noweZadanie(`Podpowiedź: ${pod.nazwa}`, process.execPath, [path.join(ROOT, "scripts", "podpowiedz.mjs"), p, "--kroki", kroki, ...(b.tryb === "prosty" ? ["--render"] : [])], { projekt: nazwa }));
+});
+trasa("POST", /^\/api\/projekt\/([^/]+)\/podpowiedz\/([^/]+)\/pomin$/, (m) => {
+  const p = projektDir(decodeURIComponent(m[1])), id = decodeURIComponent(m[2]);
+  const plik = path.join(p, "kompozycja", "podpowiedzi.json");
+  const d = czytajJson(plik, {}) || {};
+  d.pominiete = [...new Set([...(d.pominiete || []), id])];
+  fs.mkdirSync(path.dirname(plik), { recursive: true });
+  piszJson(plik, d);
   return { ok: true };
 });
 trasa("GET", /^\/api\/koszty$/, (m, req, url) => podsumowanieKosztow(/^\d{4}-\d{2}$/.test(url.searchParams.get("m") || "") ? url.searchParams.get("m") : undefined));
