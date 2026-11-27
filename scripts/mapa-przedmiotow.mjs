@@ -162,14 +162,18 @@ export function odcinki(mapa, prog = PROG_WIDAC) {
   for (const p of (mapa.pojecia || []).filter((x) => NAZWY.has(x))) { // pojęcia spoza obecnej listy (np. stare „face”) pomijane
     let cur = null;
     for (const k of mapa.klatki) {
-      const c = Math.max(0, ...k.w.filter((x) => x.p === p).map((x) => x.c));
+      const najl = k.w.filter((x) => x.p === p).sort((a, b) => b.c - a.c)[0];
+      const c = najl?.c || 0;
       if (c >= prog) {
         if (cur && k.t - cur.do <= krok * 1.6) { cur.do = k.t; cur.max = Math.max(cur.max, c); }
-        else { cur = { pojecie: p, nazwa: nazwaPojecia(p), od: k.t, do: k.t, max: c }; out.push(cur); }
+        else { cur = { pojecie: p, nazwa: nazwaPojecia(p), od: k.t, do: k.t, max: c, pola: [] }; out.push(cur); }
+        if (najl.pole != null) cur.pola.push(najl.pole);
       }
     }
   }
-  return out.map((o) => ({ ...o, od: r2(o.od), do: r2(o.do), max: r2(o.max) })).sort((a, b) => a.od - b.od || b.max - a.max);
+  // pole: mediana udziału ramki w kadrze (podpowiedzi: mały przedmiot = warto podjechać kamerą)
+  const med = (a) => { if (!a.length) return null; const b = [...a].sort((x, y) => x - y); return Math.round(b[Math.floor(b.length / 2)] * 10000) / 10000; };
+  return out.map(({ pola, ...o }) => ({ ...o, od: r2(o.od), do: r2(o.do), max: r2(o.max), pole: med(pola) })).sort((a, b) => a.od - b.od || b.max - a.max);
 }
 
 /** Podsumowanie wszystkich map rolki (dla karty reżyserskiej i autopilota). */
