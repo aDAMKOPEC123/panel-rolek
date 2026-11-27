@@ -24,6 +24,11 @@ import { wczytajMape, wykrycieW } from "./mapa-przedmiotow.mjs";
 const args = process.argv.slice(2);
 const flaga = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args.splice(i, 2)[1] : d; };
 const MAKS = Math.max(1, Math.min(4, Number(flaga("--maks", 2)) || 2));
+// --ujecie N (1-based): tylko kandydaci z tego ujęcia, przy --zapisz sprzątane są tylko automatyczne wpisy tego ujęcia,
+// raport kompozycja/obiekty-auto.json zostaje nienaruszony (podpowiedzi panelu dla innych ujęć nie znikają).
+const UJ_ARG = flaga("--ujecie", null);
+const FILTR = UJ_ARG == null ? null : Number(UJ_ARG) - 1;
+if (FILTR != null && !(Number.isInteger(FILTR) && FILTR >= 0)) blad("--ujecie to numer ujęcia od 1.", "np. --ujecie 3");
 const zapisz = args.includes("--zapisz"), wymus = args.includes("--wymus");
 const proj = znajdzProjekt(args.find((a) => !a.startsWith("--")));
 const czytaj = (p, d = null) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return d; } };
@@ -75,6 +80,7 @@ for (const [slowo, t0] of slowa) {
   const u = Z.ujecia.filter((x) => x.start <= t0 + 0.5 && t0 < x.start + x.dur && x.typ === "wideo").sort((a, b) => zostaje(b) - zostaje(a))[0];
   if (!u) { k.powod = "na ekranie nie ma nagrania wideo"; continue; }
   k.ujecie = u.rolka + 1;
+  if (FILTR != null && u.rolka !== FILTR) { k.powod = `inne ujęcie (--ujecie ${FILTR + 1})`; continue; }
   if (u.krzywa) { k.powod = "ujęcie z krzywą prędkości"; continue; }
   if (pierwszySegment.get(u.rolka) !== u.i) { k.powod = "dalszy kawałek mikrocięcia"; continue; }
   if (reczne(rolka.ujecia[u.rolka] || {})) { k.powod = "ujęcie ma już ręcznie dodany obiekt"; continue; }
@@ -169,18 +175,19 @@ for (const k of raport.kandydaci.filter((x) => x.powod)) info(`  pominięte ${k.
 
 // Automatyczne wpisy z poprzedniego uruchomienia znikają (ręczne zostają), przejście wraca do poprzedniego.
 function sprzatnij(R) {
-  for (const u of R.ujecia) {
+  for (const u of FILTR == null ? R.ujecia : [R.ujecia[FILTR]].filter(Boolean)) {
     if (u.obiekty?.some((o) => o.auto)) { u.obiekty = u.obiekty.filter((o) => !o.auto); if (!u.obiekty.length) delete u.obiekty; }
     if (u.sledzenie?.some((x) => x.auto === "obiekty")) { u.sledzenie = u.sledzenie.filter((x) => x.auto !== "obiekty"); if (!u.sledzenie.length) delete u.sledzenie; }
     if (u.napisy_na?.some((x) => x.auto)) { u.napisy_na = u.napisy_na.filter((x) => !x.auto); if (!u.napisy_na.length) delete u.napisy_na; }
     if (u.przejscie_ai?.zrodlo === "obiekty-auto") { u.przejscie_po = u.przejscie_ai.poprzednie || "ciecie"; delete u.przejscie_obiekt; delete u.przejscie_ai; }
   }
-  if (Array.isArray(R.sceny_ukryte_auto)) { R.sceny = [...(R.sceny || []), ...R.sceny_ukryte_auto]; delete R.sceny_ukryte_auto; }
+  if (FILTR == null && Array.isArray(R.sceny_ukryte_auto)) { R.sceny = [...(R.sceny || []), ...R.sceny_ukryte_auto]; delete R.sceny_ukryte_auto; }
 }
 const pyt = IS_WIN ? "python" : "python3";
 const SAFE = { gora: 220, dol: 420, prawo: 140 };
 
-if (zapisz) {
+if (FILTR != null && !wybrane.length) info(`· Brak propozycji dla ujęcia ${FILTR + 1}`);
+else if (zapisz) {
   fs.copyFileSync(RJ, path.join(KOMP, "rolka.przed-obiekty-auto.json"));
   const R = czytaj(RJ);
   sprzatnij(R);
@@ -237,4 +244,4 @@ if (zapisz) {
   raport.wybrane = wybrane.filter((k) => k.zapisany).map((k) => ({ slowo: k.slowo, t: k.tEf, czas: k.dl, przedmiot: k.przedmiot, ujecie: k.rIdx + 1, efekt: k.efekt, etykieta: k.etykieta || null, napis: k.napis || null, przejscie: !!k.przejscie, pewnosc: k.sam3.pewnosc }));
   ok(`Dodane do rolka.json: ${raport.wybrane.length}${raport.wybrane.some((w) => w.przejscie) ? " + przejście przez kształt przedmiotu" : ""}. Kopia: kompozycja/rolka.przed-obiekty-auto.json. Złóż rolkę (zloz), żeby zobaczyć efekt.`);
 } else if (wybrane.length) info("To propozycje. Dodaj je: npm run obiekty-auto -- <projekt> --zapisz");
-zapiszJSONAtomowo(path.join(KOMP, "obiekty-auto.json"), raport);
+if (FILTR == null) zapiszJSONAtomowo(path.join(KOMP, "obiekty-auto.json"), raport);

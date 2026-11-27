@@ -42,7 +42,9 @@ const REGULY = {
     for (const [slowo, start] of s.zloz.slowa) {
       const p = przedmiotZeSlowa(slowo);
       if (!p) continue;
-      const z = (s.zloz.ujecia || []).find((x) => x.typ !== "kolor" && x.start <= start + 0.5 && start < x.start + x.dur);
+      // to samo ujęcie co w obiekty-auto: na ekranie w chwili słowa albo do 0,5 s po nim, wygrywa to, które dłużej zostaje
+      const zostaje = (x) => x.start + x.dur - Math.max(x.start, start - 0.15);
+      const z = (s.zloz.ujecia || []).filter((x) => x.typ === "wideo" && x.start <= start + 0.5 && start < x.start + x.dur).sort((a, b) => zostaje(b) - zostaje(a))[0];
       if (!z || uzyte.has(z.rolka)) continue;
       const u = s.rolka.ujecia?.[z.rolka];
       if (!u || u.obiekty?.length) continue;

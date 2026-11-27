@@ -14,6 +14,10 @@ import { przedmiotZeSlowa } from "./katalog-funkcji.mjs";
 
 const args = process.argv.slice(2);
 const zapisz = args.includes("--zapisz");
+// --ujecie N (1-based): tylko gesty z tego ujęcia, sprzątanie automatycznych wpisów tylko w nim, raport bez zmian (podpowiedzi panelu).
+const iU = args.indexOf("--ujecie");
+const FILTR = iU >= 0 ? Number(args.splice(iU, 2)[1]) - 1 : null;
+if (FILTR != null && !(Number.isInteger(FILTR) && FILTR >= 0)) blad("--ujecie to numer ujęcia od 1.", "np. --ujecie 3");
 const proj = znajdzProjekt(args.find((a) => !a.startsWith("--")));
 const czytaj = (p, d = null) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return d; } };
 const mtime = (p) => fs.statSync(p, { throwIfNoEntry: false })?.mtimeMs || 0;
@@ -79,6 +83,7 @@ for (const [ri, u] of pierwszy) {
 }
 // limity: 2 przejścia (najpierw machnięcia), 2 wskazania; jedno przejście na ujęcie
 const przejscia = [], wsk = [];
+if (FILTR != null) propozycje.splice(0, propozycje.length, ...propozycje.filter((p) => p.ri === FILTR));
 for (const p of propozycje.filter((x) => x.typ !== "wskazanie").sort((a, b) => (a.typ === "whip" ? 0 : 1) - (b.typ === "whip" ? 0 : 1))) if (przejscia.length < 2 && !przejscia.some((x) => x.ri === p.ri)) przejscia.push(p);
 for (const p of propozycje.filter((x) => x.typ === "wskazanie")) if (wsk.length < 2 && !wsk.some((x) => Math.abs(x.t - p.t) < 2)) wsk.push(p);
 
@@ -88,10 +93,11 @@ for (const p of raport.przejscia) ok(`ujęcie ${p.ujecie}, ${p.t.toFixed(1)} s: 
 for (const p of raport.wskazania) ok(`ujęcie ${p.ujecie}, ${p.t.toFixed(1)} s: ${p.powod} -> ${p.tekst ? `etykieta „${p.tekst}”` : "kółko"} jedzie za palcem`);
 if (!przejscia.length && !wsk.length) info(`Nie znalazłam gestów do użycia (${raport.gesty} gestów w ${klipy.length} klipach, żaden nie wypadł na końcu ujęcia ani nie był wskazaniem).`);
 
-if (zapisz) {
+if (FILTR != null && !przejscia.length && !wsk.length) info(`· Brak propozycji dla ujęcia ${FILTR + 1}`);
+else if (zapisz) {
   fs.copyFileSync(RJ, path.join(KOMP, "rolka.przed-gesty-auto.json"));
   const R = czytaj(RJ);
-  for (const u of R.ujecia) {
+  for (const u of FILTR == null ? R.ujecia : [R.ujecia[FILTR]].filter(Boolean)) {
     if (u.przejscie_ai?.zrodlo === "gesty-auto") { u.przejscie_po = u.przejscie_ai.poprzednie || "ciecie"; delete u.przejscie_kierunek; delete u.przejscie_ai; delete u.przejscie_recznie; }
     if (u.sledzenie?.some((s) => s.auto === "gesty")) { u.sledzenie = u.sledzenie.filter((s) => s.auto !== "gesty"); if (!u.sledzenie.length) delete u.sledzenie; }
   }
@@ -111,4 +117,4 @@ if (zapisz) {
   raport.zapisane = true;
   ok(`Zapisane: przejścia ${przejscia.length}, wskazania ${wsk.length}. Kopia: kompozycja/rolka.przed-gesty-auto.json.`);
 }
-zapiszJSONAtomowo(path.join(KOMP, "gesty-auto.json"), raport);
+if (FILTR == null) zapiszJSONAtomowo(path.join(KOMP, "gesty-auto.json"), raport);

@@ -175,3 +175,10 @@ test("zastosujZmiany: ustawia zagnieżdżone pole, dopisuje do listy, nie zmieni
 test("zastosujZmiany: nieistniejące ujęcie to błąd", () => {
   assert.throws(() => zastosujZmiany({ ujecia: [] }, [{ sciezka: ["ujecia", 4, "krzywa"], wartosc: "efekt" }]), /nieaktualn|Nie ma/);
 });
+
+test("obiekt: słowo tuż przed cięciem trafia w ujęcie, które dłużej zostaje (jak obiekty-auto)", () => {
+  const w = podpowiedziRolki(stan((s) => { s.zloz.slowa = [["wkładka", 2.8, 3.1]]; }));
+  const [p] = znajdz(w, "obiekt");
+  assert.ok(p, "brak podpowiedzi");
+  assert.deepEqual(p.gdzie, { ujecie: 2, t: 2.8 });
+});
