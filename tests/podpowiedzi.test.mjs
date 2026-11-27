@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { podpowiedziRolki, zastosujZmiany } from "../scripts/podpowiedzi.mjs";
+import { podpowiedziRolki, zastosujZmiany, pustyKrok } from "../scripts/podpowiedzi.mjs";
 
 const MODELE_OK = ["sam2", "sam3", "dlonie"].map((id) => ({ id, stan: "jest", nazwa: id, rozmiarTxt: "1 MB" }));
 
@@ -198,4 +198,51 @@ test("nie_pasuje: narzędzie już użyte nie jest na liście, wpisy mają nazwę
   }));
   for (const f of ["operator", "przed_po", "krzywa"]) assert.equal(w.nie_pasuje[f], undefined, f);
   assert.ok(Object.values(w.nie_pasuje).every((x) => x.nazwa && !x.nazwa.includes("_")));
+});
+
+// ---------- poprawki po przeglądzie całości ----------
+const PP = [{ plik: "raw/przed.jpg", przed_po: "przed" }, { plik: "raw/po.jpg", przed_po: "po", twarz_klientki: true }];
+test("przed i po z twarzą klientki bez zgody: brak podpowiedzi, powód w nie_pasuje", () => {
+  const w = podpowiedziRolki(stan({ rozpoznanie: { pliki: PP } }));
+  assert.equal(znajdz(w, "przed_po").length, 0);
+  assert.match(w.nie_pasuje.przed_po.powod, /zgod/);
+  const w2 = podpowiedziRolki(stan({ rozpoznanie: { pliki: PP.map((x) => ({ ...x, twarz_klientki: false })) }, pola: { "twarz klientki w kadrze": "tak" } }));
+  assert.equal(znajdz(w2, "przed_po").length, 0);
+});
+test("przed i po z twarzą klientki i zgodą: jest podpowiedź", () => {
+  const w = podpowiedziRolki(stan({ rozpoznanie: { pliki: PP }, pola: { "zgoda na wizerunek": "tak" } }));
+  assert.equal(znajdz(w, "przed_po").length, 1);
+});
+test("obiekt i kamera: ujęcia, które obiekty-auto pomija, nie dostają podpowiedzi", () => {
+  // krzywa prędkości
+  let w = podpowiedziRolki(stan((s) => { s.zloz.ujecia[1].krzywa = "efekt"; }));
+  assert.equal(znajdz(w, "obiekt").length, 0);
+  // plan montażu pomija obiekty
+  w = podpowiedziRolki(stan({ planPominiete: ["obiekt"] }));
+  assert.equal(znajdz(w, "obiekt").length, 0);
+  // SAM 3 już odrzucił to słowo w raporcie
+  w = podpowiedziRolki(stan((s) => { s.raporty.obiektyAuto = { kandydaci: [{ slowo: "wkładka", t: 4, ujecie: 2, powod: "SAM 3 nie widzi przedmiotu w kadrze" }] }; }));
+  assert.equal(znajdz(w, "obiekt").length, 0);
+  // konkurencja z innym ujęciem to nie odrzucenie
+  w = podpowiedziRolki(stan((s) => { s.raporty.obiektyAuto = { kandydaci: [{ slowo: "wkładka", t: 4, ujecie: 2, powod: "limit efektów na rolkę" }] }; }));
+  assert.equal(znajdz(w, "obiekt").length, 1);
+});
+test("mikrocięcie: słowo w dalszym kawałku ujęcia nie daje obiektu ani najazdu", () => {
+  const w = podpowiedziRolki(stan((s) => {
+    s.zloz.ujecia.splice(1, 1, { i: 2, rolka: 1, typ: "wideo", src: "proxy/M4_grzanie.mp4", start: 3, dur: 0.8, od: 1, tempo: 1 },
+      { i: 3, rolka: 1, typ: "wideo", src: "proxy/M4_grzanie.mp4", start: 3.8, dur: 2.2, od: 2, tempo: 1 });
+    s.zloz.ujecia[3].i = 4;
+  }));
+  assert.equal(znajdz(w, "obiekt").length, 0);
+  assert.equal(znajdz(w, "kamera_na_przedmiot").length, 0);
+});
+test("model w nowszej wersji działa: podpowiedź bez wymaga", () => {
+  const w = podpowiedziRolki(stan({ modele: MODELE_OK.map((m) => (m.id === "sam2" ? { ...m, stan: "nowsza" } : m)) }));
+  assert.equal(znajdz(w, "obiekt")[0].wymaga, undefined);
+});
+test("pustyKrok: skrypt, który nic nie zmienił w rolce, to pusty krok", () => {
+  const k = [{ typ: "skrypt", skrypt: "obiekty-auto", args: [] }];
+  assert.equal(pustyKrok(k, "{\"a\":1}", "{\"a\":1}"), true);
+  assert.equal(pustyKrok(k, "{\"a\":1}", "{\"a\":2}"), false);
+  assert.equal(pustyKrok([{ typ: "skrypt", skrypt: "mapa-przedmiotow", args: [] }], "x", "x"), false);
 });

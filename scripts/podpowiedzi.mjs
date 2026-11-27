@@ -31,6 +31,12 @@ function pod(funkcja, { ujecie = null, t = null, dlaczego, kroki, czas = "ok. 1 
     dlaczego, efekt: efekt || f.daje, czas, akcja: { kroki }, sila: SILA[funkcja] || 1 };
 }
 const latka = (zmiany) => ({ typ: "rolka", zmiany });
+// Pusta lista z własnym powodem do „Teraz nie pasuje” (zamiast ogólnego z katalogu).
+const brak = (powod) => Object.assign([], { powod });
+// Zgoda na twarz klientki: brief albo rozpoznanie widzi twarz, a w briefie nie ma „zgoda na wizerunek: tak”.
+const bezZgody = (s, pliki) => (/^tak/i.test(s.pola?.["twarz klientki w kadrze"] || "") || pliki.some((x) => x?.twarz_klientki)) && !/^tak/i.test(s.pola?.["zgoda na wizerunek"] || "");
+// Kandydat odrzucony przez obiekty-auto z powodu samego miejsca (SAM 3, krzywa, przebitka...), a nie konkurencji z innym.
+const KONKURENCJA = /limit|za blisko|inne ujęcie/i;
 const skrypt = (nazwa, args = []) => ({ typ: "skrypt", skrypt: nazwa, args });
 
 // ---------- reguły: stan -> lista podpowiedzi ----------
@@ -45,7 +51,9 @@ function slowaWidoczne(s) {
     const zostaje = (x) => x.start + x.dur - Math.max(x.start, start - 0.15);
     const z = (s.zloz.ujecia || []).filter((x) => x.typ === "wideo" && x.start <= start + 0.5 && start < x.start + x.dur).sort((a, b) => zostaje(b) - zostaje(a))[0];
     const u = z && s.rolka.ujecia?.[z.rolka];
-    if (!u) continue;
+    if (!u || z.krzywa) continue;
+    const pierwszy = Math.min(...s.zloz.ujecia.filter((x) => x.rolka === z.rolka).map((x) => x.i ?? Infinity));
+    if (z.i != null && z.i !== pierwszy) continue;
     const ts = z.od + (start - z.start) * (z.tempo || 1);
     const o = odcinkiKlipu(s.przedmioty, z.src).find((x) => x.pojecie === p.pojecie && ts >= x.od - 0.5 && ts <= x.do + 0.5);
     if (o) out.push({ slowo, start, p, z, u, o });
@@ -55,9 +63,12 @@ function slowaWidoczne(s) {
 
 const REGULY = {
   obiekt(s) {
+    if ((s.planPominiete || []).includes("obiekt")) return brak("plan montażu tej rolki pomija wyróżnianie przedmiotów");
     const out = [], uzyte = new Set();
+    const odrzucone = (s.raporty?.obiektyAuto?.kandydaci || []).filter((k) => k.powod && !KONKURENCJA.test(k.powod));
     for (const { slowo, start, p, z, u } of slowaWidoczne(s)) {
       if (uzyte.has(z.rolka) || u.obiekty?.length) continue;
+      if (odrzucone.some((k) => k.ujecie === z.rolka + 1 && Math.abs(Number(k.t) - start) < 0.3)) continue;
       uzyte.add(z.rolka);
       out.push(pod("obiekt", { ujecie: z.rolka + 1, t: start, czas: "ok. 2 min",
         dlaczego: `mówisz „${slowo}”, a ${p.nazwa} jest wtedy w kadrze`,
@@ -104,8 +115,10 @@ const REGULY = {
   przed_po(s) {
     if ((s.rolka.sceny || []).some((x) => x.szablon === "przed-po")) return [];
     const pliki = s.rozpoznanie?.pliki || [];
-    const przed = pliki.find((x) => x.przed_po === "przed")?.plik, po = pliki.find((x) => x.przed_po === "po")?.plik;
+    const przedP = pliki.find((x) => x.przed_po === "przed"), poP = pliki.find((x) => x.przed_po === "po");
+    const przed = przedP?.plik, po = poP?.plik;
     if (!przed || !po) return [];
+    if (bezZgody(s, [przedP, poP])) return brak("na zdjęciach przed i po widać twarz klientki, a nie ma zgody na wizerunek (zaznacz ją w danych rolki)");
     const koniec = (s.zloz?.ujecia || []).reduce((m, x) => Math.max(m, x.start + x.dur), 0);
     return [pod("przed_po", { dlaczego: "w nagraniach jest stan przed i po zabiegu",
       kroki: [latka([{ sciezka: ["sceny"], dopisz: { szablon: "przed-po", start: r1(Math.max(0, koniec - 3)), czas: 3, dane: { tryb: "wipe", dopisek: "efekt indywidualny" }, media: { przed, po } } }])] })];
@@ -187,12 +200,12 @@ export function podpowiedziRolki(s, { pominiete = [] } = {}) {
     const lista = naturalny && WYKLUCZONE_NATURALNY.has(f) ? [] : regula(s);
     if (!lista.length && f !== "mapa_przedmiotow" && !UZYTE[f]?.(s.rolka || {})) {
       const opis = funkcjaPanelu(f);
-      if (opis?.nie_pasuje) nie_pasuje[f] = { nazwa: opis.nazwa, powod: opis.nie_pasuje, co_nagrac: opis.nagraj || "" };
+      if (lista.powod || opis?.nie_pasuje) nie_pasuje[f] = { nazwa: opis?.nazwa || f, powod: lista.powod || opis.nie_pasuje, co_nagrac: lista.powod ? "" : opis.nagraj || "" };
     }
     for (const p of lista) {
       if (pomin.has(p.id)) continue;
       const m = MODEL[f] && modele.get(MODEL[f]);
-      if (m && m.stan !== "jest") p.wymaga = { model: m.id, nazwa: m.nazwa, rozmiarTxt: m.rozmiarTxt };
+      if (m && (m.stan === "brak" || m.stan === "niedostepny")) p.wymaga = { model: m.id, nazwa: m.nazwa, rozmiarTxt: m.rozmiarTxt };
       mozesz.push(p);
     }
   }
@@ -224,4 +237,11 @@ export function zastosujZmiany(rolka, zmiany) {
     } else o[ost] = z.wartosc;
   }
   return r;
+}
+
+// Skrypty, które mają zmienić rolkę: gdy rolka.json po nich jest taki sam, „Dodaj” nic nie dało (podpowiedz.mjs).
+const ZMIENIA_ROLKE = new Set(["obiekty-auto", "gesty-auto"]);
+/** Czy kroki ze skryptem zmieniającym rolkę zostawiły ją bez zmian (tekst rolka.json przed i po). */
+export function pustyKrok(kroki, przed, po) {
+  return (kroki || []).some((k) => k.typ === "skrypt" && ZMIENIA_ROLKE.has(k.skrypt)) && przed === po;
 }

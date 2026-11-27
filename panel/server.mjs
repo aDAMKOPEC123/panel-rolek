@@ -860,7 +860,7 @@ trasa("POST", /^\/api\/projekt\/([^/]+)\/podpowiedz\/([^/]+)$/, async (m, req) =
   if (!pod) throw Object.assign(new Error("Ta podpowiedź jest już nieaktualna."), { status: 404 });
   if (pod.wymaga) throw blad400(`Najpierw pobierz model: ${pod.wymaga.nazwa} (⚙ Opcje > 🧠 Modele AI).`);
   const kroki = Buffer.from(JSON.stringify(pod.akcja.kroki), "utf8").toString("base64");
-  return zadanieJson(noweZadanie(`Podpowiedź: ${pod.nazwa}`, process.execPath, [path.join(ROOT, "scripts", "podpowiedz.mjs"), p, "--kroki", kroki, ...(b.tryb === "prosty" ? ["--render"] : [])], { projekt: nazwa }));
+  return zadanieJson(noweZadanie(`Podpowiedź: ${pod.nazwa}`, process.execPath, [path.join(ROOT, "scripts", "podpowiedz.mjs"), p, "--kroki", kroki, "--id", id, ...(b.tryb === "prosty" ? ["--render"] : [])], { projekt: nazwa }));
 });
 trasa("POST", /^\/api\/projekt\/([^/]+)\/podpowiedz\/([^/]+)\/pomin$/, (m) => {
   const p = projektDir(decodeURIComponent(m[1])), id = decodeURIComponent(m[2]);

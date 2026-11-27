@@ -26,6 +26,7 @@ export function stanPodpowiedzi(projDir, { trwaZadanie = false } = {}) {
   let pola = {};
   try { pola = czytajBrief(projDir).pola || {}; } catch {}
   const zmiany = czytaj(path.join(K, "zmiany-claude.json"), []) || [];
+  const plan = czytaj(path.join(K, "plan-montazu.json"), null);
   return {
     projekt: path.basename(projDir),
     rolka: { ujecia: [], sceny: [], efekty: {}, ...rolka },
@@ -34,6 +35,7 @@ export function stanPodpowiedzi(projDir, { trwaZadanie = false } = {}) {
     maMape: !!klipy && Object.keys(klipy).length > 0,
     maKarte: maKarte(),
     raporty: { obiektyAuto: czytaj(path.join(K, "obiekty-auto.json")), gestyAuto: czytaj(path.join(K, "gesty-auto.json")) },
+    planPominiete: (Array.isArray(plan?.narzedzia) ? plan.narzedzia : []).filter((n) => n?.decyzja === "pomin").map((n) => n.id),
     rozpoznanie: czytaj(path.join(K, "rozpoznanie.json")),
     scenariusz: czytaj(path.join(projDir, "scenariusz.json")),
     modele: stanModeli().map(({ id, stan, nazwa, rozmiarTxt }) => ({ id, stan, nazwa, rozmiarTxt })),

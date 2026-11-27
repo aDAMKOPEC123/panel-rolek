@@ -44,3 +44,11 @@ test("prawdziwa rolka z wkładką: kamera i obiekt w ujęciu 4", { skip: !fs.exi
   assert.ok(w.mozesz.some((p) => p.funkcja === "obiekt" && p.gdzie.ujecie === 4), "obiekt na ujęciu 4");
   assert.ok(!w.mozesz.some((p) => p.funkcja === "obiekt" && [3, 9].includes(p.gdzie.ujecie)), "ujęcia z obiektami bez podpowiedzi");
 });
+
+test("plan montażu: narzędzia z decyzją pomiń trafiają do stanu", () => {
+  const d = rolkaTymczasowa();
+  try {
+    fs.writeFileSync(path.join(d, "kompozycja", "plan-montazu.json"), JSON.stringify({ narzedzia: [{ id: "obiekt", decyzja: "pomin" }, { id: "operator", decyzja: "uzyj" }] }));
+    assert.deepEqual(stanPodpowiedzi(d).planPominiete, ["obiekt"]);
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
