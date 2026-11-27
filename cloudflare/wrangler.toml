@@ -1,0 +1,8 @@
+# Serwer wydań Panelu rolek (Cloudflare Workers + R2). Instrukcja: cloudflare/README.md
+name = "panel-rolek-wydania"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[[r2_buckets]]
+binding = "WYDANIA"
+bucket_name = "panel-rolek-wydania"

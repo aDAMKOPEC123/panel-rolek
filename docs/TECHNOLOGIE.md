@@ -1,6 +1,6 @@
 # Technologie: co robi każde narzędzie
 
-Stan na 2026-11-12. HyperFrames CLI 0.9.39 (przypięte w `config.json` -> `hyperframes.wersja`).
+Stan na 2026-11-26. HyperFrames CLI 0.9.99 (przypięte w `config.json` -> `hyperframes.wersja`).
 
 | Narzędzie | Co robi | Krok | Komenda w systemie |
 |---|---|---|---|

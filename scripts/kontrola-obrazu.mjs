@@ -3,13 +3,15 @@
 // Jak: dwa szybkie rendery w 4 fps (draft): pełny i czysty (index.qa.html bez napisów, scen i ozdób; znak wodny
 // zostaje). Różnica = dokładna mapa nakładek. scripts/kontrola_obrazu.py liczy na klatkę: nakładka na twarzy
 // (rdzeń: oczy, brwi, nos, usta), nakładka w strefach UI Instagrama, czarna / ciemna / przepalona klatka, skok
-// jasności bez cięcia. Do tego hyperframes check (kontrast WCAG tekstu, tekst poza kadrem, błędy w przeglądarce).
+// jasności bez cięcia. Gdy pada nazwa przedmiotu: czy nakładka go nie zasłania (SAM 3 na czystej klatce, karta graficzna
+// kilkanaście sekund). Do tego hyperframes check (kontrast WCAG tekstu, tekst poza kadrem, błędy w przeglądarce).
 // Wynik: kompozycja/kontrola-obrazu.json + miniatury kompozycja/kontrola/*.jpg (problem zaznaczony na czerwono).
 // --znaczniki: każdy problem jako znacznik w rolka.json (autor "kontrola") do „✦ Claude: popraw znaczniki”.
 // Ok. 1-2 min, darmowe (lokalnie).
 import fs from "node:fs";
 import path from "node:path";
-import { ROOT, blad, ok, info, uwaga, znajdzProjekt, uruchom, hf, wczytajConfig, katalogProbyMontazu, znacznikiKontroli } from "./lib.mjs";
+import { ROOT, blad, ok, info, uwaga, znajdzProjekt, uruchom, hf, wczytajConfig, katalogProbyMontazu, znacznikiKontroli, pythonSam, stanSam } from "./lib.mjs";
+import { przedmiotZeSlowa } from "./katalog-funkcji.mjs";
 
 const args = process.argv.slice(2);
 const proj = znajdzProjekt(args.find((a) => !a.startsWith("--")));
@@ -55,6 +57,59 @@ const py = process.platform === "win32" ? "python" : "python3";
 const r = uruchom(py, [path.join(ROOT, "scripts", "kontrola_obrazu.py"), pelnyMp4, czystyMp4, ust, kat], { cicho: true, timeout: 20 * 60 * 1000 });
 if (r.code !== 0) blad("Analiza klatek się nie udała.", (r.stderr || "").slice(-500));
 const wynik = JSON.parse(r.stdout.trim().split("\n").pop());
+
+// --- przedmiot pod nakładką (SAM 3, scripts/kontrola_przedmiotow_obraz.py): gdy pada nazwa przedmiotu (wkładka, krem…),
+// czy napis albo scena go nie zasłania. Chwile z kompozycja/.zloz.json -> slowa; okna zamierzonych efektów na przedmiocie
+// (obiekty, napisy_na, ozdoba za obiektem) pomijane, bo tam nakładka na przedmiocie jest celowa.
+let przedmiotySprawdzone = false;
+{
+  const Z = (() => { try { return JSON.parse(fs.readFileSync(path.join(komp, ".zloz.json"), "utf8")); } catch { return null; } })();
+  const S = stanSam();
+  const naCpu = (S.test?.urzadzenie || "cpu") === "cpu";
+  if (cfg.sam?.kontrola === false) info("Przedmioty pod nakładką: wyłączone (config sam.kontrola: false).");
+  else if (!S.wagi_sam3 || !S.test?.sam3) info("Przedmioty pod nakładką: pomijam (brak SAM 3, npm run instaluj-sam).");
+  else if (Array.isArray(Z?.slowa) && Z.slowa.length) {
+    const rolkaJ = (() => { try { return JSON.parse(fs.readFileSync(RJ, "utf8")); } catch { return {}; } })();
+    const D = Math.max(0, ...(Z.ujecia || []).map((u) => u.start + u.dur));
+    const okna = [];
+    for (const u of Z.ujecia || []) {
+      const r = rolkaJ.ujecia?.[u.rolka] || {};
+      for (const o of [...(r.obiekty || []), ...(r.napisy_na || []), ...(r.sledzenie || []).filter((x) => x.obiekt)]) {
+        const od = u.start + Math.max(0, Number(o.start) || 0);
+        okna.push([od, Number(o.czas) > 0 ? od + Number(o.czas) : u.start + u.dur]);
+      }
+    }
+    const MAKS = naCpu ? 4 : 8, KLATEK = naCpu ? 2 : 4, momenty = [], pominiete = [];
+    for (const [tekst, start] of Z.slowa) {
+      const p = przedmiotZeSlowa(tekst);
+      if (!p || momenty.length >= MAKS) continue;
+      if (momenty.some((m) => m.pojecie === p.pojecie && Math.abs(m.t0 - start) < 2)) continue;
+      if (okna.some(([a, b]) => start >= a - 0.2 && start < b)) { pominiete.push(`${tekst} ${pl(start)} s`); continue; }
+      const t = [];
+      for (let k = Math.ceil(start * 4); t.length < KLATEK && k / 4 < Math.min(D - 0.05, start + 1.1); k += naCpu ? 2 : 1) t.push(k / 4);
+      if (t.length) momenty.push({ t, t0: start, pojecie: p.pojecie, nazwa: p.nazwa, slowo: tekst });
+    }
+    if (pominiete.length) info(`Przedmioty pod nakładką: pomijam chwile z celowym efektem na przedmiocie (${pominiete.join(", ")}).`);
+    if (momenty.length) {
+      info(`Przedmioty pod nakładką: SAM 3 sprawdza ${momenty.length} ${momenty.length === 1 ? "chwilę" : "chwil"} (${[...new Set(momenty.map((m) => m.nazwa))].join(", ")}) ...`);
+      const SP = pythonSam();
+      const rp = uruchom(SP.py, ["-X", "utf8", path.join(ROOT, "scripts", "kontrola_przedmiotow_obraz.py"), pelnyMp4, czystyMp4, kat], { input: JSON.stringify({ fps: 4, momenty }), cicho: true, env: SP.env, timeout: 30 * 60 * 1000 });
+      let wp = null;
+      try { wp = JSON.parse(rp.stdout.trim().split(/\r?\n/).pop()); } catch {}
+      if (!wp?.momenty) uwaga("Przedmioty pod nakładką: SAM 3 nie zadziałał (" + (wp?.blad || (rp.stderr || "").trim().split("\n").pop() || "?").slice(0, 160) + ").");
+      else {
+        przedmiotySprawdzone = true;
+        fs.writeFileSync(path.join(kat, "przedmioty.json"), JSON.stringify(wp, null, 1));
+        for (const m of wp.momenty) {
+          // przedmiot widoczny na czystej klatce przez większość chwili (pojedyncze słabe trafienie SAM 3 to nie dowód)
+          if (m.widac < Math.max(2, Math.ceil((m.sprawdzone || 0) / 2)) || m.zakryte < 0.3) continue;
+          wynik.problemy.push({ typ: "przedmiot", od: Math.round(m.t0 * 100) / 100, do: Math.round((m.t0 + 1) * 100) / 100, ile: m.zakryte, obraz: m.obraz,
+            opis: `Nakładka zasłania ${Math.round(m.zakryte * 100)}% przedmiotu (${m.nazwa}) akurat, gdy mówisz „${m.slowo}”` });
+        }
+      }
+    } else przedmiotySprawdzone = true;
+  } else przedmiotySprawdzone = true; // brak mowy: nie ma czego sprawdzać
+}
 for (const f of [czystyMp4, ust, ...(proba ? [] : [pelnyMp4])]) fs.rmSync(f, { force: true });
 
 // --- hyperframes check: kontrast tekstu, tekst poza kadrem, błędy w przeglądarce ---
@@ -83,8 +138,9 @@ for (const [k, typ] of Object.entries(NAZWY)) {
 }
 
 // --- zapis, znaczniki ---
-const WAGA = { usta: "wazne", twarz: "krytyczne", czarna: "krytyczne", blad: "krytyczne", strefa_ig: "wazne", kontrast: "wazne", uklad: "wazne", przepalenie: "wazne", ciemno: "kosmetyka", skok: "kosmetyka" };
+const WAGA = { przedmiot: "wazne", usta: "wazne", twarz: "krytyczne", czarna: "krytyczne", blad: "krytyczne", strefa_ig: "wazne", kontrast: "wazne", uklad: "wazne", przepalenie: "wazne", ciemno: "kosmetyka", skok: "kosmetyka" };
 const PROPOZYCJA = {
+  przedmiot: "Przesuń napis albo scenę, żeby nie zasłaniała przedmiotu, o którym mówisz (napisy.od_dolu, pozycja / y sceny), albo przesuń scenę o sekundę; jeśli przykrycie jest celowe, daj efekt na przedmiocie (obiekty, napisy_na).",
   twarz: "Przesuń napis albo scenę wyżej lub niżej, żeby nie zasłaniała oczu i ust (napisy: napisy.od_dolu, sceny: pozycja / y).",
   usta: "Przesuń napisy niżej albo wyżej (napisy.od_dolu), żeby nie zasłaniały ust mówiącej osoby; przy zbliżeniu twarzy można też odsunąć kadr.",
   strefa_ig: "Przesuń element do środka kadru: 220 px od góry, 420 px od dołu i 140 px od prawej to strefy przycisków i opisu Instagrama.",
@@ -99,7 +155,7 @@ const PROPOZYCJA = {
 for (const p of wynik.problemy) { p.waga = WAGA[p.typ] || "wazne"; p.propozycja = PROPOZYCJA[p.typ] || ""; }
 wynik.problemy.sort((a, b) => a.od - b.od);
 const ocena = Math.max(0, 100 - wynik.problemy.reduce((s, p) => s + ({ krytyczne: 20, wazne: 8, kosmetyka: 3 }[p.waga] || 5), 0));
-const zakres = { twarze: wynik.twarze === true, hyperframes: sprawdzonoUklad };
+const zakres = { twarze: wynik.twarze === true, hyperframes: sprawdzonoUklad, przedmioty: przedmiotySprawdzone };
 const zapis = { data: new Date().toISOString(), klatek: wynik.klatek, ocena, zakres, problemy: wynik.problemy };
 fs.writeFileSync(path.join(komp, "kontrola-obrazu.json"), JSON.stringify(zapis, null, 2));
 

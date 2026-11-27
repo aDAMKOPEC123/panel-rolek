@@ -3,7 +3,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { ROOT, IS_WIN, wczytajConfig, zapiszConfig } from "../scripts/lib.mjs";
+import { ROOT, IS_WIN, wczytajConfig, zapiszConfig, stanSam } from "../scripts/lib.mjs";
+import { stanModeli } from "../scripts/modele.mjs";
 
 const CONFIG = path.join(ROOT, "config.json");
 const czytaj = () => JSON.parse(fs.readFileSync(CONFIG, "utf8"));
@@ -55,6 +56,31 @@ function sprawdz(cmd, args, { czas = 20000, shell = false } = {}) {
 const pierwsza = (s) => String(s || "").trim().split(/\r?\n/)[0].slice(0, 80);
 const inst = (win, mac, lin) => (IS_WIN ? win : process.platform === "darwin" ? mac : lin);
 
+// Modele AI z narzedzia/ (scripts/modele.mjs): ile publicznych brakuje; pobiera się je w panelu (⚙ Opcje > 🧠 Modele AI).
+function modeleWpis() {
+  const M = stanModeli().filter((m) => m.dostep === "publiczny" && m.stan !== "niedostepny");
+  const brak = M.filter((m) => m.stan !== "jest");
+  return { id: "modele", nazwa: "Modele AI (twarz, gesty, głębia, obiekty, ulepszanie)", po_co: "efekty dodatkowe; bez nich panel działa prościej",
+    ok: !brak.length, wymagany: false, wersja: `${M.length - brak.length} z ${M.length}`, jak: "npm run modele -- --brakujace",
+    uwaga: brak.length ? `Brakuje: ${brak.map((m) => m.nazwa.split(" (")[0]).join(", ")}. Najprościej: ⚙ Opcje > 🧠 Modele AI w panelu.` : null };
+}
+
+// SAM 2 / SAM 3 na karcie graficznej (narzedzia/sam-env, scripts/instaluj-sam.mjs): test z cache, więc lista się nie spowalnia.
+function samWpis() {
+  const s = stanSam();
+  const t = s.test;
+  const naKarcie = t && t.urzadzenie !== "cpu";
+  return {
+    id: "sam", nazwa: "SAM 3 (przedmioty słowem)", po_co: "wyróżnianie przedmiotów, wycinanie obiektów; szybko na karcie NVIDIA albo Apple",
+    ok: !!(s.srodowisko && t?.sam3 && s.wagi_sam3), wymagany: false,
+    wersja: t ? `${t.opis}, PyTorch ${t.torch}` : "",
+    jak: "npm run instaluj-sam",
+    uwaga: !s.srodowisko ? "Instalator dobiera PyTorch do komputera: CUDA (Windows z NVIDIA), MPS (Mac M1-M5), procesor (Mac z Intelem). Ok. 0,5-2,5 GB."
+      : !s.wagi_sam3 ? "Brak wag narzedzia/sam3/sam3.pt (huggingface.co/facebook/sam3, dostęp po zgodzie Meta). Bez nich działa SAM 2 (klik w kadr)."
+      : !naKarcie && t ? "Liczy na procesorze: jedna klatka ok. 1 min. Działa, tylko wolniej." : null,
+  };
+}
+
 /** Lista: {id, nazwa, po_co, ok, wersja, wymagany, jak}. Wymagane blokują montaż, opcjonalne tylko niektóre funkcje. */
 export async function sprawdzProgramy(claudeBin) {
   const cfg = wczytajConfig();
@@ -81,6 +107,8 @@ export async function sprawdzProgramy(claudeBin) {
     { id: "mediapipe", nazwa: "MediaPipe", po_co: "mapa twarzy, proporcje brwi, przed/po", ok: mp.kod === 0, wersja: pierwsza(mp.out), wymagany: false, jak: pip("--no-deps mediapipe absl-py") },
     { id: "onnxruntime", nazwa: "ONNX Runtime", po_co: "zdjęcie 3D (głębia)", ok: onnx.kod === 0, wersja: pierwsza(onnx.out), wymagany: false, jak: pip("onnxruntime") },
     { id: "ultralytics", nazwa: "Ultralytics", po_co: "wycinanie obiektów, przejścia przez postać", ok: ultra.kod === 0, wersja: pierwsza(ultra.out), wymagany: false, jak: pip("ultralytics") },
+    samWpis(),
+    modeleWpis(),
     { id: "whisper", nazwa: "faster-whisper", po_co: "zapasowa transkrypcja mowy", ok: fw.kod === 0, wersja: pierwsza(fw.out), wymagany: false, jak: pip("faster-whisper") },
   ];
   for (const x of L) if (!x.ok) x.wersja = "";

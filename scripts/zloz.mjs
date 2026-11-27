@@ -16,6 +16,9 @@ import { zastosujStyl } from "./style-marki.mjs";
 import { czyNaturalny, naturalnyMontaz } from "./montaz-naturalny.mjs";
 import { stylMontazu, zastosujStylMontazu } from "./style-montazu.mjs";
 import { mapaTwarzy, punktyKotwicy, pozycjaKotwicy, klatkiTwarzy, wielkoscTwarzy } from "./twarz-dane.mjs";
+import { klipZKrzywa } from "./krzywa-tempa.mjs";
+import { przedmiotZeSlowa } from "./katalog-funkcji.mjs";
+import { wczytajMape, zbudujMape, pojecieZNazwy, zapewnijMape, punktPrzedmiotu, torPrzedmiotu, skalaNaPrzedmiot, nazwaPojecia } from "./mapa-przedmiotow.mjs";
 
 const args = process.argv.slice(2);
 const force = args.includes("--force");
@@ -141,9 +144,9 @@ const nazwaGab = czyTodo(cfg.gabinet?.nazwa) ? "Twój Gabinet" : cfg.gabinet.naz
 const skin = (() => { try { return JSON.parse(fs.readFileSync(path.join(BRAND, "caption-skin.json"), "utf8")).domyslny; } catch { return null; } })();
 
 // --- ujęcia (ścieżka A-roll) ---
-const PRZEJSCIA = ["ciecie", "przenikanie", "zoom", "przyciemnienie", "swiatlo", "flash", "swipe", "swipe_gora", "whip", "fala", "ostrosc", "przez_postac"];
+const PRZEJSCIA = ["ciecie", "przenikanie", "zoom", "przyciemnienie", "swiatlo", "flash", "swipe", "swipe_gora", "whip", "fala", "ostrosc", "przez_postac", "przez_przedmiot"];
 // Przejścia z zakładką: następne ujęcie wchodzi wcześniej o tyle sekund (oba widać naraz).
-const ZAKLADKA = { przenikanie: 0.3, fala: 0.45, ostrosc: 0.4, przez_postac: 0.6 };
+const ZAKLADKA = { przenikanie: 0.3, fala: 0.45, ostrosc: 0.4, przez_postac: 0.6, przez_przedmiot: 0.6 };
 // Przejście przez postać potrzebuje wycięcia tego ujęcia (npm run wytnij-tlo): wyciete/<klip>.webm.
 // Wersje _kolor/_hd/_stab mają ten sam czas co oryginał, więc pasuje też wycięcie oryginału.
 function wyciecieDla(src) {
@@ -161,7 +164,7 @@ const ujecia = [];
 (rolka.ujecia || []).forEach((u, g) => {
   const seg = Array.isArray(u.segmenty) ? u.segmenty.filter((x) => Array.isArray(x) && Number(x[1]) > Number(x[0])) : [];
   if (seg.length < 2 || !u.src) { ujecia.push({ ...u, grupa: g }); return; }
-  seg.forEach(([a, b], k) => ujecia.push({ ...u, od: Number(a), do: Number(b), segmenty: undefined, przejscie_po: k === seg.length - 1 ? u.przejscie_po : "ciecie", skala: u.skala ?? (k % 2 ? 1.08 : 1), przebitki: k === 0 ? u.przebitki : undefined, sledzenie: k === 0 ? u.sledzenie : undefined, obiekty: k === 0 ? u.obiekty : undefined, zoom_na: k === 0 ? u.zoom_na : undefined, stopklatka: k === seg.length - 1 ? u.stopklatka : undefined, grupa: g }));
+  seg.forEach(([a, b], k) => ujecia.push({ ...u, od: Number(a), do: Number(b), segmenty: undefined, przejscie_po: k === seg.length - 1 ? u.przejscie_po : "ciecie", skala: u.skala ?? (k % 2 ? 1.08 : 1), przebitki: k === 0 ? u.przebitki : undefined, sledzenie: k === 0 ? u.sledzenie : undefined, obiekty: k === 0 ? u.obiekty : undefined, napisy_na: k === 0 ? u.napisy_na : undefined, zoom_na: k === 0 ? u.zoom_na : undefined, stopklatka: k === seg.length - 1 ? u.stopklatka : undefined, grupa: g }));
 });
 // Stopklatka: "stopklatka": { "czas": 0.8 } -> po ujęciu wideo jego ostatnia klatka stoi (z lekkim najazdem),
 // np. tuż przed odsłonięciem efektu. Klatkę wyciągamy do kompozycja/stopklatki/.
@@ -179,6 +182,16 @@ for (let i = ujecia.length - 1; i >= 0; i--) {
   }
   ujecia.splice(i + 1, 0, { src: rel, czas: Math.min(3, Math.max(0.3, Number(u.stopklatka.czas) || 0.8)), przejscie_po: u.przejscie_po, grupa: u.grupa, kadr: u.kadr, stopklatkaZ: true });
   u.przejscie_po = "ciecie";
+}
+// Krzywa prędkości (scripts/krzywa-tempa.mjs): ujęcie dostaje wygenerowany klip z płynnym tempem i gra go w tempie 1.
+// Śledzenie wzorcem i obiekty są liczone na czasie oryginału, więc na takim ujęciu wypadają (mapa twarzy liczy się na nowo).
+for (const [i, u] of ujecia.entries()) {
+  if (!u.krzywa || !u.src || !ROZSZ_WIDEO.test(u.src)) continue;
+  try {
+    const k = klipZKrzywa(proj, u, FPS);
+    if ((u.sledzenie || []).some((s) => s.plik || s.obiekt) || u.obiekty?.length) uwaga(`Ujęcie ${i + 1}: przy krzywej prędkości pomijam śledzenie wzorcem i obiekty (są liczone na czasie oryginału).`);
+    Object.assign(u, { src: k.src, od: 0, do: k.dlugosc, tempo: 1, dzwiek: false, krzywaZ: u.src, sledzenie: (u.sledzenie || []).filter((s) => !s.plik && !s.obiekt), obiekty: undefined, napisy_na: undefined });
+  } catch (e) { uwaga(`Ujęcie ${i + 1}: krzywa prędkości nie wyszła (${e.message.slice(0, 160)}). Zostaje stałe tempo.`); }
 }
 if (!ujecia.length && !(rolka.sceny || []).length) blad("rolka.json nie ma ani ujęć, ani scen.", "Dodaj ujęcia z proxy/ albo sceny z szablonów.");
 let t = 0;
@@ -214,7 +227,7 @@ ujecia.forEach((u, i) => {
   const start = naKlatke(Math.max(0, t - zakladka));
   const dur = naKlatke(czas);
   if (tempoU !== 1 && dzwiekUjecia) uwaga(`Ujęcie ${i + 1}: przyspieszone (tempo ${tempoU}), więc bez dźwięku.`);
-  uj.push({ i: i + 1, typ, src, start, dur, end: r3(start + dur), od: Number(u.od || 0), tempo: tempoU, skala: Number(u.skala) || 1, grupa: u.grupa, przebitki: u.przebitki, sledzenie: u.sledzenie, obiekty: u.obiekty, zoom_na: u.zoom_na, kadr: u.kadr, przejscie, wyciecie: wyciecie ? asset(wyciecie) : null, kierunek: u.przejscie_kierunek, dzwiek: !!dzwiekUjecia && tempoU === 1, wczesniej: Math.max(0, Math.min(1, Number(u.dzwiek_wczesniej) || 0)), foley: Array.isArray(u.foley) ? u.foley : [], glosnosc: u.glosnosc ?? 1, kolor: u.kolor, etykieta: u.etykieta || "", zrodlo: u.src });
+  uj.push({ i: i + 1, typ, src, start, dur, end: r3(start + dur), od: Number(u.od || 0), tempo: tempoU, skala: Number(u.skala) || 1, grupa: u.grupa, przebitki: u.przebitki, sledzenie: u.sledzenie, obiekty: u.obiekty, zoom_na: u.zoom_na, kadr: u.kadr, operator_na: u.operator_na, przejscie, wyciecie: wyciecie ? asset(wyciecie) : null, kierunek: u.przejscie_kierunek, przejscie_obiekt: u.przejscie_obiekt, napisy_na: u.napisy_na, dzwiek: !!dzwiekUjecia && tempoU === 1, wczesniej: Math.max(0, Math.min(1, Number(u.dzwiek_wczesniej) || 0)), foley: Array.isArray(u.foley) ? u.foley : [], glosnosc: u.glosnosc ?? 1, kolor: u.kolor, etykieta: u.etykieta || "", zrodlo: u.src });
   t = start + dur;
 });
 const koniecUjec = uj.length ? uj[uj.length - 1].end : 0;
@@ -248,6 +261,62 @@ for (const u of uj) {
       const k = u.kadr, s = k ? Math.min(2.5, Math.max(1, Number(k.skala) || 1.3)) : 1;
       u.zoom_na = { ...u.zoom_na, x: k ? W / 2 + s * (p.x - k.x) : p.x, y: k ? H / 2 + s * (p.y - k.y) : p.y };
     } else { uwaga(`Ujęcie ${u.i}: zoom na „${u.zoom_na.twarz}” pominięty (brak twarzy).`); u.zoom_na = null; }
+  }
+}
+
+// --- mapa przedmiotów (SAM 3, scripts/mapa-przedmiotow.mjs, cache kompozycja/przedmioty/) ---
+// Przedmiot zamiast pikseli: "kadr": { "przedmiot": "wkładka" } (stały kadr na przedmiocie, skala sama tak, żeby zajmował
+// ok. 55% kadru), "zoom_na": { "przedmiot": "stopa", "start": 0.3 } (najazd na przedmiot w tej chwili). Nazwa po polsku
+// (PRZEDMIOTY, stopa, dłoń, ekran) albo pojęcie SAM 3 po angielsku. Brakującą mapę liczy od razu (na karcie kilka sekund).
+const mapyPrz = new Map();
+// Najpierw wszystkie brakujące pojęcia naraz: jedno wczytanie SAM 3 (ok. 13 s) zamiast osobnego na każde ujęcie.
+{
+  const brak = new Map();
+  for (const u of uj) {
+    if (u.typ !== "wideo" || !u.zrodlo) continue;
+    for (const n of [u.kadr?.przedmiot, u.zoom_na?.przedmiot, ef.operator ? u.operator_na : null]) {
+      const poj = n && pojecieZNazwy(n);
+      if (poj && !wczytajMape(proj, u.zrodlo)?.pojecia?.includes(poj)) brak.set(u.zrodlo, new Set([...(brak.get(u.zrodlo) || []), poj]));
+    }
+  }
+  if (brak.size) {
+    try {
+      const w = zbudujMape(proj, { klip: [...brak.keys()], dodatkowe: [...new Set([...brak.values()].flatMap((s) => [...s]))], log: info });
+      if (w.pominieto) uwaga(`Mapa przedmiotów: ${w.powod}.`);
+    } catch (e) { uwaga(`Mapa przedmiotów: ${e.message}`); }
+  }
+}
+function przedmiotUj(u, nazwa) {
+  const poj = pojecieZNazwy(nazwa);
+  if (!poj || !u.zrodlo || u.typ !== "wideo") return { blad: !poj ? "nieznana nazwa przedmiotu" : "to nie nagranie wideo" };
+  const klucz = u.zrodlo + "|" + poj;
+  if (!mapyPrz.has(klucz)) {
+    const w = zapewnijMape(proj, u.zrodlo, poj, info);
+    mapyPrz.set(klucz, w.mapa ? { mapa: w.mapa, poj } : { blad: w.blad });
+  }
+  return mapyPrz.get(klucz);
+}
+const niewidac = (n) => (pojecieZNazwy(n) === String(n).trim().toLowerCase() && !nazwaPojecia(n).match(/[ąćęłńóśźż]/) && /^[a-z ]+$/.test(n) && nazwaPojecia(n) === n
+  ? `SAM 3 nie widzi „${n}”; jeśli to polska nazwa spoza listy, wpisz ją po angielsku (np. watch)` : "przedmiotu nie widać w tym ujęciu");
+for (const u of uj) {
+  if (u.kadr?.przedmiot) {
+    const m = przedmiotUj(u, u.kadr.przedmiot), p = m.mapa && punktPrzedmiotu(m.mapa, m.poj, ...oknoKlipu(u));
+    if (p) {
+      const skala = Number(u.kadr.skala) || skalaNaPrzedmiot(p, 1.15, 1.8); // powyżej ok. 1,8 nagranie 1080p traci ostrość
+      u.kadr = { ...u.kadr, x: Math.round(p.cx), y: Math.round(p.cy), skala };
+    } else { uwaga(`Ujęcie ${u.i}: kadr na „${u.kadr.przedmiot}” pominięty (${m.blad || niewidac(u.kadr.przedmiot)}).`); u.kadr = null; }
+  }
+  if (u.zoom_na?.przedmiot) {
+    const m = przedmiotUj(u, u.zoom_na.przedmiot), tk = u.od + Math.max(0, Number(u.zoom_na.start ?? 0.3)) * u.tempo;
+    const p = m.mapa && punktPrzedmiotu(m.mapa, m.poj, ...oknoKlipu(u), tk);
+    if (p) {
+      const k = u.kadr, s = k ? Math.min(2.5, Math.max(1, Number(k.skala) || 1.3)) : 1;
+      // skala najazdu liczona względem tego, co już jest na ekranie (w stałym kadrze przedmiot jest s razy większy)
+      const skala = Number(u.zoom_na.skala) || skalaNaPrzedmiot({ w: p.w * s, h: p.h * s }, 1.2, Math.max(1.2, 1.6 / Math.max(1, s)));
+      // środek kadru tak jak w wKadrze (przesunięty od brzegu nagrania)
+      const kx = k && Math.min(W - W / 2 / s, Math.max(W / 2 / s, k.x)), ky = k && Math.min(H - H / 2 / s, Math.max(H / 2 / s, k.y));
+      u.zoom_na = { ...u.zoom_na, skala, x: k ? W / 2 + s * (p.cx - kx) : p.cx, y: k ? H / 2 + s * (p.cy - ky) : p.cy };
+    } else { uwaga(`Ujęcie ${u.i}: zoom na „${u.zoom_na.przedmiot}” pominięty (${m.blad || niewidac(u.zoom_na.przedmiot)}).`); u.zoom_na = null; }
   }
 }
 
@@ -532,10 +601,39 @@ function kierunekRuchu(u) {
   ruchCache[klucz] = kier;
   return kier;
 }
+// Przejście przez kształt przedmiotu: następne ujęcie pojawia się WEWNĄTRZ konturu przedmiotu (np. wkładki) w tym samym
+// miejscu kadru, a kształt rośnie, aż wypełni ekran. Kontur z kompozycja/obiekty/<id>.json (scripts/kontur.py) z chwili cięcia.
+function ksztaltPrzejscia(u, cut) {
+  const id = u.przejscie_obiekt || (u.obiekty || [])[0]?.id;
+  if (!id) return null;
+  let d = null;
+  try { d = JSON.parse(fs.readFileSync(path.join(proj, "kompozycja", "obiekty", `${String(id).replace(/[^\w-]/g, "")}.json`), "utf8")); } catch {}
+  if (!d?.kontury?.length || d.src !== u.zrodlo) return null;
+  const tKl = u.od + (cut - u.start) * u.tempo;
+  const k = d.kontury.filter((x) => x.p).sort((a, b) => Math.abs(a.t - tKl) - Math.abs(b.t - tKl))[0];
+  if (!k || Math.abs(k.t - tKl) > 0.35) return null;
+  const cx = k.p.reduce((s, p) => s + p[0], 0) / k.p.length, cy = k.p.reduce((s, p) => s + p[1], 0) / k.p.length;
+  const rMin = Math.max(8, Math.min(...k.p.map(([x, y]) => Math.hypot(x - cx, y - cy))));
+  const rMax = Math.max(...[[0, 0], [W, 0], [0, H], [W, H]].map(([x, y]) => Math.hypot(x - cx, y - cy)));
+  const s = Math.min(80, (rMax / rMin) * 1.35);
+  const sciezka = (sk) => `path('M${k.p.map(([x, y]) => `${r3(cx + (x - cx) * sk)} ${r3(cy + (y - cy) * sk)}`).join(" L")} Z')`;
+  return { od: sciezka(1), do: sciezka(s) };
+}
 uj.forEach((u, i) => {
   const next = uj[i + 1];
   if (!next) return;
   const cut = next.start;
+  if (u.przejscie === "przez_przedmiot") {
+    const k = ksztaltPrzejscia(u, cut), Z = r3(Math.max(0.3, u.end - cut));
+    if (!k) uwaga(`Ujęcie ${u.i}: przejście przez przedmiot potrzebuje wyciętego obiektu z konturem w chwili cięcia (npm run obiekt, pole przejscie_obiekt). Daję zoom.`);
+    else {
+      tweens.push(`tl.set("#u${next.i}-w", { zIndex: ${uj.length + 2}, clipPath: "${k.od}" }, ${r3(cut)});`);
+      tweens.push(`tl.to("#u${next.i}-w", { clipPath: "${k.do}", duration: ${Z}, ease: "power2.in" }, ${r3(cut)});`);
+      tweens.push(`tl.set("#u${next.i}-w", { clipPath: "none" }, ${r3(cut + Z + 0.02)});`);
+      return;
+    }
+    tweens.push(`tl.fromTo("#u${u.i}-w", { scale: 1 }, { scale: 1.3, duration: 0.3, ease: "power2.in" }, ${r3(cut - 0.3)});`);
+  }
   if (u.przejscie === "swiatlo") { const c = 1.6; const inst = instancja("przejscie-swiatlo", c); host(inst, Math.max(0, cut - 0.3 * c), c, 70); }
   if (u.przejscie === "flash") { const c = 1.0; const inst = instancja("przejscie-flash", c); host(inst, Math.max(0, cut - 0.58 * c), c, 70); }
   if (u.przejscie === "przenikanie") tweens.push(`tl.fromTo("#u${next.i}-w", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "none" }, ${r3(cut)});`);
@@ -650,11 +748,14 @@ for (const { pb, st, cz } of listaPb) {
 
 // Zoom na punkt: "zoom_na": { "x": 540, "y": 800, "skala": 1.35, "start": 0.3, "czas": 0.5 } (piksele kadru 1080x1920,
 // start względem początku ujęcia). Kadr płynnie wjeżdża na wskazany detal (brew, paznokieć) i zostaje.
+// Najazd idzie na #uN-fx (nie #uN-w): przejścia na końcu ujęcia (zoom, whip, fala…) animują skalę #uN-w od 1
+// i cofały najazd skokiem. Warstwa przejścia przez postać (#uN-pp) jedzie razem z najazdem.
 uj.filter((u) => u.zoom_na && isFinite(Number(u.zoom_na.x)) && isFinite(Number(u.zoom_na.y))).forEach((u) => {
   const z = u.zoom_na, sk = Math.min(2.5, Math.max(1.05, Number(z.skala) || 1.35));
   const st = r3(u.start + Math.min(Math.max(0, Number(z.start ?? 0.3)), Math.max(0, u.dur - 0.3)));
-  tweens.push(`tl.set("#u${u.i}-w", { transformOrigin: "${Math.round(z.x)}px ${Math.round(z.y)}px" }, ${u.start});`);
-  tweens.push(`tl.fromTo("#u${u.i}-w", { scale: 1 }, { scale: ${sk}, duration: ${r3(Math.min(1.5, Math.max(0.2, Number(z.czas) || 0.5)))}, ease: "power2.inOut", immediateRender: false }, ${st});`);
+  const n = uj.indexOf(u), cel = `#u${u.i}-fx${u.przejscie === "przez_postac" && u.wyciecie && uj[n + 1] ? `, #u${u.i}-pp` : ""}`;
+  tweens.push(`tl.set("${cel}", { transformOrigin: "${Math.round(z.x)}px ${Math.round(z.y)}px" }, ${u.start});`);
+  tweens.push(`tl.fromTo("${cel}", { scale: 1 }, { scale: ${sk}, duration: ${r3(Math.min(1.5, Math.max(0.2, Number(z.czas) || 0.5)))}, ease: "power2.inOut", immediateRender: false }, ${st});`);
   zmianyPrzebitek.push(st);
 });
 // Śledzenie: "sledzenie": [{ "plik": "kompozycja/sledzenie/s1.json" | "twarz": "brew_lewa_luk", "element": "kolko|punkt|strzalka|etykieta", "tekst": "...",
@@ -840,6 +941,19 @@ function obiektDane(id) {
   return obiektyCache.get(id);
 }
 const AKCENT = cfg.kolory?.akcent || "#B07A6E";
+// Efekty wplecione w scenę (kontury z scripts/kontur.py, środek i ramka z obiekt.py):
+//   obrys   = złota linia rysuje się po konturze przedmiotu (jak Trim Paths) i jedzie z nim, nad przedmiotem,
+//   aureola = miękkie światło ZA przedmiotem (między nagraniem a wycięciem), jedzie za środkiem,
+//   iskry   = drobne iskry ZA przedmiotem i wokół niego, migoczą.
+const sciezkaZ = (p) => "M" + p.map(([x, y]) => `${x} ${y}`).join(" L") + " Z";
+const klatkiW = (lista, a, b) => (lista || []).filter((k) => k.t >= a - 0.04 && k.t <= b + 0.04);
+function ruchZaSrodkiem(sel, d, a, b, tR, rozmiar) {
+  const kl = klatkiW(d.klatki, a, b).filter((k) => k.ok);
+  if (!kl.length) return [];
+  const t = [`tl.set("${sel}", { x: ${r3(kl[0].x - rozmiar / 2)}, y: ${r3(kl[0].y - rozmiar / 2)} }, ${tR(kl[0].t)});`];
+  for (let i = 1; i < kl.length; i++) t.push(`tl.to("${sel}", { x: ${r3(kl[i].x - rozmiar / 2)}, y: ${r3(kl[i].y - rozmiar / 2)}, duration: ${r3(Math.max(0.02, tR(kl[i].t) - tR(kl[i - 1].t)))}, ease: "none" }, ${tR(kl[i - 1].t)});`);
+  return t;
+}
 for (const u of uj.filter((x) => x.obiekty?.length && x.typ === "wideo")) {
   const tR = (t) => r3(u.start + Math.max(0, t - u.od) / u.tempo);
   const [ok0, ok1] = oknoKlipu(u);
@@ -865,16 +979,92 @@ for (const u of uj.filter((x) => x.obiekty?.length && x.typ === "wideo")) {
       tweens.push(`tl.fromTo("#${id}-t", { opacity: 0, y: 50 }, { opacity: 1, y: 0, duration: 0.6, ease: "${RUCH.we}" }, ${r3(st + 0.1)});`);
       tweens.push(`tl.to("#${id}-t", { opacity: 0, duration: 0.3, ease: "${RUCH.wy}" }, ${r3(Math.max(st + 0.8, kon - 0.32))});`);
     }
+    if (efekt === "aureola" || efekt === "iskry") {
+      const k0 = klatkiW(d.klatki, a, b).find((k) => k.ok);
+      const roz = k0 ? Math.round(Math.min(900, Math.max(260, Math.max(k0.box[2] - k0.box[0], k0.box[3] - k0.box[1]) * (efekt === "aureola" ? 1.5 : 1.25)))) : 500;
+      if (efekt === "aureola") {
+        html.push(`<div id="${id}-ac" class="clip ob-c" ${okno} data-track-index="${199 + nOb}"></div>`);
+        tweens.push(`tl.fromTo("#${id}-ac", { opacity: 0 }, { opacity: 0.38, duration: 0.5, ease: "${RUCH.we}" }, ${st});`);
+        tweens.push(`tl.to("#${id}-ac", { opacity: 0, duration: 0.35, ease: "${RUCH.wy}" }, ${r3(Math.max(st + 0.6, kon - 0.37))});`);
+        html.push(`<div id="${id}-a" class="clip ob-aur" ${okno} data-track-index="${200 + nOb}" style="width:${roz}px;height:${roz}px"></div>`);
+        tweens.push(`tl.fromTo("#${id}-a", { opacity: 0, scale: 0.55 }, { opacity: ${Math.min(1, Math.max(0.4, Number(o.sila) || 0.9))}, scale: 1, duration: 0.55, ease: "${RUCH.we}" }, ${st});`);
+        tweens.push(`tl.to("#${id}-a", { opacity: 0, scale: 1.15, duration: 0.35, ease: "${RUCH.wy}" }, ${r3(Math.max(st + 0.6, kon - 0.37))});`);
+        tweens.push(...ruchZaSrodkiem(`#${id}-a`, d, a, b, tR, roz));
+      } else {
+        // 9 iskier na okręgu wokół przedmiotu (stałe kąty i fazy: render deterministyczny)
+        const isk = Array.from({ length: 12 }, (_, j) => { const kat = (j * 137.5) % 360 * Math.PI / 180, r = roz * (0.3 + 0.18 * ((j * 7) % 5) / 4), s = 34 + ((j * 5) % 4) * 14; return { x: r3(roz / 2 + Math.cos(kat) * r - s / 2), y: r3(roz / 2 + Math.sin(kat) * r - s / 2), s }; });
+        html.push(`<div id="${id}-i" class="clip ob-isk" ${okno} data-track-index="${200 + nOb}" style="width:${roz}px;height:${roz}px">${isk.map((s, j) => `<i id="${id}-i${j}" style="left:${s.x}px;top:${s.y}px;width:${s.s}px;height:${s.s}px"></i>`).join("")}</div>`);
+        isk.forEach((_, j) => {
+          const t0 = r3(st + 0.08 * j);
+          tweens.push(`tl.fromTo("#${id}-i${j}", { scale: 0, opacity: 0, rotation: 0 }, { scale: 1, opacity: 1, rotation: 90, duration: 0.35, ease: "${RUCH.ak}" }, ${t0});`);
+          tweens.push(`tl.to("#${id}-i${j}", { scale: 0.4, opacity: 0.5, duration: 0.3, ease: "${RUCH.pl}", yoyo: true, repeat: ${Math.max(0, Math.floor((dl - 0.9) / 0.6))} }, ${r3(t0 + 0.35)});`);
+        });
+        tweens.push(`tl.to("#${id}-i", { opacity: 0, duration: 0.3, ease: "${RUCH.wy}" }, ${r3(Math.max(st + 0.6, kon - 0.32))});`);
+        tweens.push(...ruchZaSrodkiem(`#${id}-i`, d, a, b, tR, roz));
+      }
+    }
     html.push(`<div id="${id}-w" class="ob-w"><video id="${id}" class="clip ob-v" src="${asset(d.plik)}" ${okno} data-media-start="${r3(a - d.od)}"${u.tempo !== 1 ? ` data-playback-rate="${u.tempo}"` : ""} data-track-index="${220 + nOb}" muted playsinline></video></div>`);
     if (efekt === "poswiata") {
       const c = AKCENT, sila = Math.min(2, Math.max(0.5, Number(o.sila) || 1));
       tweens.push(`tl.fromTo("#${id}-w", { filter: "drop-shadow(0px 0px 0px ${c}) drop-shadow(0px 0px 0px ${c})" }, { filter: "drop-shadow(0px 0px ${r3(10 * sila)}px ${c}) drop-shadow(0px 0px ${r3(28 * sila)}px ${c})", duration: 0.5, ease: "${RUCH.we}" }, ${st});`);
       tweens.push(`tl.to("#${id}-w", { filter: "drop-shadow(0px 0px 0px ${c}) drop-shadow(0px 0px 0px ${c})", duration: 0.35, ease: "${RUCH.wy}" }, ${r3(Math.max(st + 0.55, kon - 0.37))});`);
     }
+    if (efekt === "obrys") {
+      const kon0 = klatkiW(d.kontury, a, b).filter((k) => k.p);
+      if (kon0.length < 2) uwaga(`Ujęcie ${u.i}: obiekt „${o.id}” nie ma konturów (npm run obiekt liczy je sam; starsze wycięcia: python scripts/kontur.py). Obrys pominięty.`);
+      else {
+        // nad przedmiotem: linia rysuje się w 0,7 s (pathLength 1), potem kształt płynnie podąża za konturem z każdej klatki
+        html.push(`<svg id="${id}-o" class="clip ob-obr" ${okno} data-track-index="${240 + nOb}" viewBox="0 0 ${W} ${H}"><path id="${id}-op" d="${sciezkaZ(kon0[0].p)}" pathLength="1" /></svg>`);
+        tweens.push(`tl.fromTo("#${id}-op", { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.7, ease: "${RUCH.pl}" }, ${st});`);
+        for (let j = 1; j < kon0.length; j++) tweens.push(`tl.to("#${id}-op", { attr: { d: "${sciezkaZ(kon0[j].p)}" }, duration: ${r3(Math.max(0.02, tR(kon0[j].t) - tR(kon0[j - 1].t)))}, ease: "none" }, ${tR(kon0[j - 1].t)});`);
+        tweens.push(`tl.to("#${id}-o", { opacity: 0, duration: 0.3, ease: "${RUCH.wy}" }, ${r3(Math.max(st + 0.8, kon - 0.32))});`);
+      }
+    }
     zmianyPrzebitek.push(st);
   }
 }
-const opisSledzenia = nSl || nTw || nOb ? [nSl ? `śledzenie punktu: ${nSl}` : "", nTw ? `ozdoby twarzy: ${nTw}` : "", nOb ? `obiekty (SAM 2): ${nOb}` : ""].filter(Boolean).join(", ") : null;
+// Napis „położony” na powierzchni (scripts/plaszczyzna.py): ujęcie "napisy_na": [{ "plik": "kompozycja/plaszczyzny/<id>.json",
+// "tekst": "3 mm *korekty*", "start": s od początku ujęcia, "czas": s }]. Div w×h w #uN-m, w każdej klatce matrix3d
+// z homografii prostokąt -> 4 rogi śledzonej płaszczyzny, więc tekst jedzie z matą/blatem/wkładką w perspektywie.
+function homografia(w, h, q) {
+  const z = [[0, 0], [w, 0], [w, h], [0, h]], A = [], B = [];
+  for (let i = 0; i < 4; i++) {
+    const [x, y] = z[i], [X, Y] = q[i];
+    A.push([x, y, 1, 0, 0, 0, -X * x, -X * y]); B.push(X);
+    A.push([0, 0, 0, x, y, 1, -Y * x, -Y * y]); B.push(Y);
+  }
+  for (let c = 0; c < 8; c++) {
+    let p = c; for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+    [A[c], A[p]] = [A[p], A[c]]; [B[c], B[p]] = [B[p], B[c]];
+    if (Math.abs(A[c][c]) < 1e-9) return null;
+    for (let r = 0; r < 8; r++) if (r !== c) { const f = A[r][c] / A[c][c]; for (let k = c; k < 8; k++) A[r][k] -= f * A[c][k]; B[r] -= f * B[c]; }
+  }
+  const [a, b, c, d, e, f, g, hh] = B.map((v, i) => v / A[i][i]);
+  return `matrix3d(${[a, d, 0, g, b, e, 0, hh, 0, 0, 1, 0, c, f, 0, 1].map((v) => +v.toFixed(7)).join(",")})`;
+}
+let nPl = 0;
+for (const u of uj.filter((x) => x.napisy_na?.length && x.typ === "wideo")) {
+  const tR = (t) => r3(u.start + Math.max(0, t - u.od) / u.tempo);
+  for (const n of u.napisy_na) {
+    let d = null;
+    try { d = JSON.parse(fs.readFileSync(path.join(proj, n.plik), "utf8")); } catch {}
+    if (!d?.klatki?.length) { uwaga(`Ujęcie ${u.i}: brak śledzenia płaszczyzny ${n.plik} (npm run plaszczyzna).`); continue; }
+    const [ok0, ok1] = oknoKlipu(u);
+    const a = Math.max(ok0 + Math.max(0, Number(n.start) || 0) * u.tempo, d.od), b = Math.min(ok1, d.do, Number(n.czas) > 0 ? a + Number(n.czas) * u.tempo : Infinity);
+    const kl = d.klatki.filter((k) => k.t >= a - 0.02 && k.t <= b + 0.02);
+    if (b - a < 0.4 || kl.length < 3) { uwaga(`Ujęcie ${u.i}: napis na powierzchni nie pokrywa tego fragmentu.`); continue; }
+    nPl++;
+    const id = `pl${nPl}`, st = tR(a), kon = Math.min(u.end, tR(b)), w = Math.round(d.w), h = Math.round(d.h);
+    const t = bezHtml(n.tekst || "").replace(/\*(.+?)\*/g, "<em>$1</em>");
+    const rozm = Math.round(Math.min(h * 0.62, (w / Math.max(4, bezHtml(n.tekst || "").length)) * 1.75));
+    (obiektyUj[u.i] ||= []).push(`<div id="${id}" class="clip ob-pl" data-start="${st}" data-duration="${r3(kon - st)}" data-track-index="${260 + nPl}" style="width:${w}px;height:${h}px;font-size:${rozm}px">${t}</div>`);
+    for (const k of kl) { const m = homografia(w, h, k.q); if (m) tweens.push(`tl.set("#${id}", { transform: "${m}" }, ${tR(k.t)});`); }
+    tweens.push(`tl.fromTo("#${id}", { opacity: 0 }, { opacity: 1, duration: 0.45, ease: "${RUCH.we}" }, ${st});`);
+    tweens.push(`tl.to("#${id}", { opacity: 0, duration: 0.3, ease: "${RUCH.wy}" }, ${r3(Math.max(st + 0.6, kon - 0.32))});`);
+    zmianyPrzebitek.push(st);
+  }
+}
+const opisSledzenia = nSl || nTw || nOb || nPl ? [nSl ? `śledzenie punktu: ${nSl}` : "", nTw ? `ozdoby twarzy: ${nTw}` : "", nOb ? `obiekty (SAM 2): ${nOb}` : "", nPl ? `napisy na powierzchni: ${nPl}` : ""].filter(Boolean).join(", ") : null;
 
 // --- efekty montażu (rolka.efekty) ---
 const efektyHtml = [];
@@ -915,20 +1105,39 @@ if (ef.zajawka && D > 4) {
 // za ruchem przy pracy, najeżdża na akcentach głosu; sprężyna zamiast skoków. Ujęcia z operatorem nie dostają punch_in.
 const operatorUj = new Set();
 if (ef.operator) {
-  let nT = 0, nR = 0;
+  let nT = 0, nR = 0, nP = 0;
+  const przNazwy = new Set();
   for (const u of uj.filter((x) => x.typ === "wideo" && x.dur >= 0.8)) {
     const mowa = czyMowa(u.zrodlo);
     const akcenty = mowa ? slowaRolki.filter((w) => w.n > 0 && w.start >= u.start + 0.15 && w.start < u.end - 0.4).map((w) => ({ t: w.start, n: w.n })) : [];
     const d = mowa ? twarzUj(u) : null;
-    const k = sciezkaKamery({ proj, u, twarz: d, mowa, akcenty }).klatki;
+    // Bez mowy do kamery: przedmiot zamiast środka ruchu. "operator_na": "wkładka" w ujęciu (mapa liczona w razie braku)
+    // albo sam: przedmiot, o którym pada słowo w czasie ujęcia, widoczny w mapie w co najmniej połowie klatek ujęcia.
+    let tor = null, torNazwa = null;
+    if (!(mowa && d)) {
+      const [od, doo] = oknoKlipu(u);
+      const kand = [];
+      if (u.operator_na) { const m = przedmiotUj(u, u.operator_na); if (m.mapa) kand.push([m.mapa, m.poj]); else uwaga(`Ujęcie ${u.i}: operator na „${u.operator_na}” pominięty (${m.blad}).`); }
+      else {
+        const mapa = wczytajMape(proj, u.zrodlo);
+        const pojecia = [...new Set((slowaPelne.length ? slowaPelne : slowaRolki).filter((w) => w.start >= u.start - 0.5 && w.start < u.end).map((w) => przedmiotZeSlowa(w.text)?.pojecie).filter(Boolean))];
+        for (const poj of pojecia) if (mapa) kand.push([mapa, poj]);
+      }
+      for (const [mapa, poj] of kand) {
+        const t = torPrzedmiotu(mapa, poj, od, doo), wszystkie = mapa.klatki.filter((k) => k.t >= od - 0.05 && k.t <= doo + 0.05).length;
+        if (t.length && (u.operator_na || t.length >= Math.max(1, wszystkie * 0.5))) { tor = t; torNazwa = nazwaPojecia(poj); break; }
+      }
+    }
+    const sc = sciezkaKamery({ proj, u, twarz: d, mowa, akcenty, przedmiot: tor });
+    const k = sc.klatki;
     if (k.length < 2) continue;
     operatorUj.add(u.i);
-    if (mowa && d) nT++; else nR++;
+    if (mowa && d) nT++; else if (sc.cel === "przedmiot") { nP++; przNazwy.add(torNazwa); } else nR++;
     tweens.push(`tl.set("#u${u.i}-m", { transformOrigin: "0px 0px", x: ${k[0].x}, y: ${k[0].y}, scale: ${k[0].s} }, ${u.start});`);
     const kfs = k.slice(1).map((q, j) => ({ x: q.x, y: q.y, scale: q.s, duration: r3(Math.max(0.01, q.t - k[j].t)), ease: "none" }));
     tweens.push(`tl.to("#u${u.i}-m", { keyframes: ${JSON.stringify(kfs)} }, ${u.start});`);
   }
-  efektyOpis.push(`operator kamery: ${nT} za twarzą, ${nR} za ruchem`);
+  efektyOpis.push(`operator kamery: ${nT} za twarzą, ${nP ? `${nP} za przedmiotem (${[...przNazwy].join(", ")}), ` : ""}${nR} za ruchem`);
 }
 // Zbliżenia: co drugie ujęcie z mową bliżej (jak druga kamera) + krótki "wjazd" na słowach kluczowych i liczbach.
 if (ef.punch_in) {
@@ -1009,7 +1218,7 @@ if (ef.dzwieki) {
     const n = uj[i + 1];
     if (!n || u.przejscie === "ciecie") return;
     if (u.przejscie.startsWith("swipe") || u.przejscie === "whip") momenty.push({ t: n.start - 0.15, plik: "swipe_wlasny.wav", dur: 0.35, vol: u.przejscie === "whip" ? 0.6 : 0.5, tor: 5 });
-    else if (["fala", "ostrosc", "przez_postac"].includes(u.przejscie)) {
+    else if (["fala", "ostrosc", "przez_postac", "przez_przedmiot"].includes(u.przejscie)) {
       // whoosh na długość przejścia: narasta do 60% i gaśnie, szczyt w środku zakładki
       const d = Math.round((u.end - n.start + 0.35) * 20) / 20, plik = `whoosh_${Math.round(d * 1000)}_${u.przejscie === "fala" ? "nisko" : "jasno"}_wlasny.wav`;
       if (!fs.existsSync(path.join(SFX, plik))) {
@@ -1244,6 +1453,13 @@ const html = `<!doctype html>
       .ob-w { position: absolute; left: 0; top: 0; width: ${W}px; height: ${H}px; }
       .ob-v { position: absolute; left: 0; top: 0; width: ${W}px; height: ${H}px; object-fit: cover; }
       .ob-c { position: absolute; left: 0; top: 0; width: ${W}px; height: ${H}px; background: rgba(24, 16, 14, 1); opacity: 0; }
+      .ob-pl { position: absolute; left: 0; top: 0; transform-origin: 0 0; opacity: 0; display: flex; align-items: center; justify-content: center; text-align: center; white-space: nowrap; font-family: var(--font-naglowki), serif; font-weight: 700; line-height: 1; color: #fff; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.4); }
+      .ob-pl em { font-style: italic; color: #ffe3a8; }
+      .ob-aur { position: absolute; left: 0; top: 0; border-radius: 50%; opacity: 0; background: radial-gradient(circle, rgba(255, 246, 225, 1) 0%, rgba(255, 222, 170, 0.92) 26%, rgba(255, 196, 135, 0.5) 48%, rgba(255, 190, 130, 0) 70%); }
+      .ob-isk { position: absolute; left: 0; top: 0; }
+      .ob-isk i { position: absolute; transform-origin: 50% 50%; opacity: 0; filter: drop-shadow(0 0 6px rgba(255, 230, 170, 1)) drop-shadow(0 0 14px rgba(255, 200, 120, 0.8)); background: radial-gradient(circle, #fff 0%, #ffe9b8 35%, rgba(255, 220, 150, 0) 70%); clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); }
+      .ob-obr { position: absolute; left: 0; top: 0; width: ${W}px; height: ${H}px; overflow: visible; filter: drop-shadow(0 0 6px rgba(255, 214, 150, 0.95)) drop-shadow(0 0 18px rgba(255, 190, 120, 0.6)); }
+      .ob-obr path { fill: none; stroke: #ffe3a8; stroke-width: 7; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
       .ob-t { position: absolute; left: var(--safe-left); right: var(--safe-right); text-align: center; font-family: var(--font-naglowki), serif; font-weight: 700; font-size: 104px; line-height: 1.02; color: var(--bialy); text-shadow: 0 6px 30px rgba(0, 0, 0, 0.35); }
       .ob-t em { font-style: italic; color: var(--zloto-jasne); }
       .tw { position: absolute; left: 0; top: 0; width: ${W}px; height: ${H}px; pointer-events: none; }
@@ -1297,6 +1513,8 @@ const u0k = uj[0];
 fs.writeFileSync(STAN, JSON.stringify({ indexHash: hash(INDEX), data: new Date().toISOString(), dlugosc: D,
   pierwszyKadr: zajawka ? { src: zajawka.src, od: zajawka.od ?? 0, zajawka: true, czas: ZAJ } : u0k ? { src: u0k.zrodlo || null, od: u0k.od, typ: u0k.typ, tempo: u0k.tempo, kadr: u0k.kadr || null } : null,
   pierwszeUjecie: u0k ? { src: u0k.zrodlo || null, od: u0k.od, start: u0k.start, dur: u0k.dur, tempo: u0k.tempo, typ: u0k.typ } : null,
+  // Oś ujęć w czasie rolki (scripts/obiekty-auto.mjs: które ujęcie jest na ekranie, gdy pada dane słowo). i = numer w rolka.json od 1.
+  ujecia: uj.map((u) => ({ i: u.i, rolka: u.grupa, src: u.zrodlo || null, typ: u.typ, start: u.start, dur: u.dur, od: u.od, tempo: u.tempo, krzywa: !!ujecia[u.i - 1]?.krzywaZ, przebitki: (u.przebitki || []).map((b) => ({ src: b.src, od: Number(b.od) || 0, start: r3(u.start + (Number(b.start) || 0)), czas: Number(b.czas) || 0, tempo: Number(b.tempo) || 1 })) })),
   hookScena: hookSc ? { start: Number(hookSc.start || 0), czas: Number(hookSc.czas || 0), tekst: hookSc.dane?.tekst || "" } : null,
   slowa: slowaPelne.map((w) => [w.text, w.start, w.end]) }, null, 1));
 

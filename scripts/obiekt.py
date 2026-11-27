@@ -1,4 +1,4 @@
-# Wycinanie dowolnego obiektu w wideo (SAM 2.1 tiny przez Ultralytics, lokalnie na CPU): klik w obiekt
+# Wycinanie dowolnego obiektu w wideo (SAM 2.1 tiny przez Ultralytics, lokalnie: karta NVIDIA / Apple Silicon / procesor): klik w obiekt
 # (brew, paznokieć, pęseta, urządzenie, dłoń) w chwili t, maska w każdej klatce od --od do --do.
 # Wywołuje scripts/obiekt.mjs. Użycie:
 #   python obiekt.py <wideo 1080x1920> <wyjście.webm> <wyjście.json> --x 540 --y 900 --t 1.2 [--od 0] [--do 5] [--imgsz 512]
@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 
+from sam_urzadzenie import urzadzenie, za_malo_pamieci  # przed ultralytics
 import cv2
 import numpy as np
 
@@ -35,13 +36,30 @@ def ffmpeg(*a):
         raise SystemExit(f"ffmpeg: {r.stderr[-400:]}")
 
 
+DEV, HALF, OPIS = urzadzenie()
+print(f"SAM2 urządzenie: {OPIS}", file=sys.stderr, flush=True)
+
+
 def maski(klip, x, y, imgsz):
-    """Maski SAM 2 dla każdej klatki klipu; prompt = punkt w pierwszej klatce."""
+    """Maski SAM 2 dla każdej klatki klipu; prompt = punkt w pierwszej klatce. Brak pamięci karty = raz jeszcze na procesorze."""
+    global DEV, HALF
+    try:
+        return _maski(klip, x, y, imgsz)
+    except Exception as e:
+        if DEV == "cpu" or not za_malo_pamieci(e):
+            raise
+        print("SAM2: za mało pamięci karty, przechodzę na procesor", file=sys.stderr, flush=True)
+        DEV, HALF = "cpu", False
+        return _maski(klip, x, y, imgsz)
+
+
+def _maski(klip, x, y, imgsz):
     from ultralytics.models.sam import SAM2VideoPredictor
-    p = SAM2VideoPredictor(overrides=dict(conf=0.25, task="segment", mode="predict", imgsz=int(imgsz), model=MODEL, save=False, verbose=False))
+    p = SAM2VideoPredictor(overrides=dict(conf=0.25, task="segment", mode="predict", imgsz=int(imgsz), model=MODEL, device=DEV, half=HALF,
+                                          save=False, verbose=False))
     out = []
     for r in p(source=klip, points=[[x, y]], labels=[1], stream=True):
-        m = r.masks.data[0].cpu().numpy() if r.masks is not None and len(r.masks.data) else None
+        m = r.masks.data[0].float().cpu().numpy() if r.masks is not None and len(r.masks.data) else None
         if m is not None and m.shape != (H, W):
             m = cv2.resize(m.astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR)
         out.append(None if m is None or m.mean() < 1e-5 else (m > 0.5).astype(np.uint8))

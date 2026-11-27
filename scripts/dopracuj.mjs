@@ -13,7 +13,7 @@ import { spawnSync } from "node:child_process";
 import { ROOT, blad, ok, info, uwaga, znajdzProjekt, osobaZConfigu } from "./lib.mjs";
 import { claudeJson, ZASADY_TRESCI, OBIETNICE } from "./claude-json.mjs";
 import { ocenScenariusz, podpisScenariusza, wynikLaczny, PROGI } from "./ocena-scenariusza.mjs";
-import { WYTYCZNE_REZYSERII, porzadkujRezyserie } from "./rezyseria-montazu.mjs";
+import { WYTYCZNE_REZYSERII, polaczPropozycje, porzadkujRezyserie } from "./rezyseria-montazu.mjs";
 import { kontekstAI, promptKontekstuAI } from "./kontekst-ai.mjs";
 // imię z ustawień (config.json -> gabinet.osoba) w przypadkach: OS.mian, OS.dop, OS.cel, OS.bier; czytane przy każdym użyciu
 const OS = new Proxy({}, { get: (_, k) => osobaZConfigu()[k] });
@@ -83,6 +83,7 @@ ${promptKontekstuAI(kontekstAI({ katalog: KAT, projekt: plik === pom ? undefined
 ZASADY
 - Zmieniaj tylko miejsca potrzebne do tych poprawek. Resztę przepisz bez zmian (te same teksty, czasy, materiały).
 - Elementy z "zablokowany": true zostawiasz słowo w słowo.
+- Zachowaj decyzje nagraniowe z zaakceptowanych zdarzeń oraz przypisane do nich identyfikatory materiałów, także "wskazowki_nagrania" i "do_efektu".
 - Gdy zmieniasz to, co ${OS.mian} mówi, popraw "teleprompter" w materiale, który to nagrywa (kwestie słowo w słowo jak "mowisz"). Nowy materiał tylko, gdy bez niego się nie da (id M kolejne, "nazwa_pliku" jak inne).
 - Progi oceny: tekst hooka 3-7 słów z jednym *akcentem*, zdanie hooka maks. 10 słów, pierwszy wiersz (hook) do ${PROGI.hookCiecie} s, fragment maks. ${PROGI.zmianaObrazu} s albo z "bodziec", mowa ${PROGI.tempoMowy.join("-")} słowa na sekundę fragmentu (licz!), przy mowie na ekranie maks. ${PROGI.tekstPrzyMowie} słowa, "rola": "rehook" w 35-65% długości, "rola": "nagroda" w ostatnich 30%, jedno CTA na końcu.
 - ${ZASADY_TRESCI}
@@ -110,7 +111,18 @@ ${JSON.stringify(wersja(P), null, 1)}`;
   // Runda oceny nie zastępuje zapisanych planów niezmienionych scen.
   for (const w of nowa.scenariusz) {
     const poprzednia = P.scenariusz.find((s) => s.od === w.od && s.do === w.do && s.mowisz === w.mowisz && s.co_widac === w.co_widac && s.na_ekranie === w.na_ekranie);
-    if (poprzednia?.rezyseria) w.rezyseria = poprzednia.rezyseria;
+    if (poprzednia?.rezyseria) { w.rezyseria = poprzednia.rezyseria; continue; }
+    const poprzedniPlan = P.scenariusz.find((s) => s.od === w.od && s.do === w.do)?.rezyseria;
+    if (w.rezyseria && poprzedniPlan?.zdarzenia?.some((z) => ["przyjeta", "pominieta"].includes(z.sugestia_nagrania?.stan))) {
+      w.rezyseria = polaczPropozycje(poprzedniPlan, w.rezyseria, w);
+    }
+  }
+  for (const m of P.materialy || []) {
+    if (!m.do_efektu && !m.wskazowki_nagrania?.length) continue;
+    const i = nowa.materialy.findIndex((x) => x.id === m.id);
+    if (i < 0) nowa.materialy.push(m);
+    else if (m.do_efektu) nowa.materialy[i] = m;
+    else nowa.materialy[i] = { ...nowa.materialy[i], wskazowki_nagrania: m.wskazowki_nagrania, ...(m.pliki ? { pliki: m.pliki } : {}), ...(!nowa.materialy[i].pod_funkcje && m.pod_funkcje ? { pod_funkcje: m.pod_funkcje } : {}) };
   }
   if (!nowa.hooki.some((h) => h.wybrany)) nowa.hooki[0].wybrany = true;
   const tekst = JSON.stringify({ h: nowa.hooki, s: nowa.scenariusz.map((w) => [w.mowisz, w.na_ekranie]), m: nowa.materialy.map((m) => m.teleprompter) });

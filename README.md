@@ -24,6 +24,7 @@ Aplikacja do robienia rolek na Instagram i TikTok dla gabinetu beauty: od nagra�
 4. Uruchom **`Uruchom panel.bat`**. Otworzy się przeglądarka z panelem.
 5. **Wpisz kod licencyjny** (`ROLKI-XXXX-XXXX-XXXX`). Wystarczy raz na komputerze.
 6. Przejdź kreator: imię, gabinet, konta, wygląd marki (także ze strony www). Na końcu kreator sprawdzi programy i pokaże komendy do brakujących.
+7. (Opcjonalnie) SAM 3, czyli wyróżnianie przedmiotów słowem, w folderze panelu: `npm run instaluj-sam`. Instalator stawia osobne środowisko `narzedzia/sam-env` z PyTorch dobranym do komputera: z kartą NVIDIA wersja CUDA (ok. 2,5 GB, kilka-kilkanaście razy szybciej), bez niej wersja na procesor. Wagi SAM 3 (`narzedzia/sam3/sam3.pt`, 3,45 GB) pobierasz ręcznie z huggingface.co/facebook/sam3 po zgodzie Meta. Wagi SAM 2 instalator pobierze sam.
 
 ## Instalacja (Mac)
 
@@ -38,6 +39,7 @@ Aplikacja do robienia rolek na Instagram i TikTok dla gabinetu beauty: od nagra�
    Zaloguj Claude Code: `claude`. (`--break-system-packages` jest potrzebne, bo Python z Homebrew nie pozwala instalować bibliotek bez tego; `--user` kładzie je w katalogu użytkownika.)
 2. Rozpakuj paczkę i uruchom **`Uruchom panel.command`**: za pierwszym razem prawy przycisk > Otwórz (plik z internetu), później dwuklik.
 3. Kod licencyjny i kreator jak na Windows (punkty 5-6).
+4. (Opcjonalnie) SAM 3: `npm run instaluj-sam` w folderze panelu. Mac z Apple Silicon (M1-M5) dostaje PyTorch z MPS (karta graficzna Maca). Mac z Intelem dostaje PyTorch 2.2.2 na procesor (nowszego dla Intela nie ma) i potrzebuje Pythona 3.10-3.12: `brew install python@3.12`. Na procesorze jedna klatka SAM 3 trwa ok. minuty, ale wszystko działa.
 
 Na Macu upscaling AI (Real-ESRGAN) i slow motion RIFE potrzebują wersji tych programów dla macOS w `narzedzia/`; bez nich slow motion używa FFmpeg (minterpolate), a ulepszanie trybu szybkiego.
 
@@ -45,6 +47,9 @@ Skille HyperFrames dla Claude (montaż): `npx hyperframes skills update`.
 Modele AI do efektów dodatkowych (mapa twarzy, zdjęcie 3D, wycinanie obiektów, upscaling) trafiają do folderu `narzedzia/`; opis w `CLAUDE.md` (sekcja „Jak to działa”).
 
 ## Aktualizacja istniejącej instalacji
+
+Od wersji z serwerem wydań panel aktualizuje się sam: pasek „🎁 Nowa wersja” u góry, „Co nowego”, „Zaktualizuj teraz”, potem ponowne uruchomienie panelu. Modele AI pobierasz w ⚙ Opcje > 🧠 Modele AI. Ręcznie (poniżej) tylko pierwszy raz albo bez internetu. Serwer wydań dla autora: `cloudflare/README.md`.
+
 
 1. Zamknij okno, z którego uruchamiasz panel.
 2. Pobierz `panel-rolek.zip` i rozpakuj paczkę do **osobnego folderu**. [Pobierz najnowszą wersję](https://github.com/aDAMKOPEC123/panel-rolek/releases/latest/download/panel-rolek.zip)

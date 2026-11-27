@@ -14,6 +14,8 @@ const liczbaZdarzenRez = (n) => n ? `${n} ${n === 1 ? "zdarzenie" : [2, 3, 4].in
 const typRez = (id) => S.start.rezyseria.typy[id] || id;
 const statusRez = (id) => S.start.rezyseria.statusy[id] || id;
 const pochodzenieRez = (id) => S.start.rezyseria.pochodzenie[id] || id;
+const widoczneZdarzeniaRez = (plan) => plan?.zdarzenia.filter((z) => z.stan === "zatwierdzony" || z.sugestia_nagrania?.stan !== "pominieta") || [];
+const brakiRezyseriiSceny = (w) => w && !w.zablokowany && czasScenyRez(w) > 0 && (!w.rezyseria?.zdarzenia.length || !w.rezyseria.sugestie_przejrzane);
 
 function etykietaRez(z, plan) {
   const m = plan.materialy.find((a) => a.id === z.material);
@@ -25,10 +27,11 @@ function etykietaRez(z, plan) {
 
 function pasekRezyserii(sceny) {
   const plany = sceny.some((w) => w?.rezyseria?.zdarzenia.length || w?.rezyseria?.materialy.length || w?.rezyseria?.koncepcja || w?.rezyseria?.wskazowki);
-  const braki = sceny.some((w) => w && czasScenyRez(w) > 0 && !w.rezyseria?.zdarzenia.length);
+  const braki = sceny.some(brakiRezyseriiSceny);
+  const brakPlanu = sceny.some((w) => brakiRezyseriiSceny(w) && !w.rezyseria?.zdarzenia.length);
   if (!plany && !braki) return "";
   return `<div class="rzad rez-toolbar" data-rez-pasek>
-    ${braki ? '<button type="button" class="btn maly" data-zadanie data-rez-gen="braki">Uzupełnij reżyserię AI</button>' : '<button type="button" class="btn maly jasny" data-zadanie data-rez-gen="wszystko">Odśwież propozycje AI</button>'}
+    ${braki ? `<button type="button" class="btn maly" data-zadanie data-rez-gen="braki">${brakPlanu ? "Uzupełnij reżyserię AI" : "Zaproponuj ujęcia przed nagraniem"}</button>` : '<button type="button" class="btn maly jasny" data-zadanie data-rez-gen="wszystko">Odśwież propozycje AI</button>'}
     ${plany ? '<button type="button" class="btn maly jasny" data-rez-pobierz>Pobierz plan montażu</button>' : ""}
   </div>`;
 }
@@ -36,11 +39,27 @@ function pasekRezyserii(sceny) {
 function rezyseriaSceny(w, i, projekt) {
   const D = czasScenyRez(w);
   if (!Number.isFinite(D) || D <= 0) return "";
-  const n = w.rezyseria?.zdarzenia.length || 0;
-  return `<details class="rezyseria-sceny" data-rez-scena="${i}">
+  const n = widoczneZdarzeniaRez(w.rezyseria).length;
+  return `<div class="rez-sugestie-nagran" data-rez-nagrania="${i}">${kartySugestiiNagran(w)}</div><details class="rezyseria-sceny" data-rez-scena="${i}">
     <summary>Reżyseria montażu <small data-rez-liczba>${liczbaZdarzenRez(n)}</small></summary>
     <div class="rezyseria-body">${trescRezyserii(w, i, projekt)}</div>
   </details>`;
+}
+
+function kartySugestiiNagran(w) {
+  return (w.rezyseria?.zdarzenia || []).flatMap((z) => {
+    const s = z.sugestia_nagrania;
+    if (!s || s.stan === "pominieta") return [];
+    const przyjeta = s.stan === "przyjeta";
+    const zakres = `${sekRez(Number(w.od) + z.od)}–${sekRez(Number(w.od) + z.do)} s`;
+    return [`<article class="rez-sugestia-nagrania">
+      <div class="rzad"><small>${przyjeta ? "Dodano do nagrań" : "Sugestia AI przed nagraniem"} · ${zakres}</small></div>
+      <b>${esc(s.tytul)}</b><p>${esc(s.cel)}</p>
+      ${z.synchronizacja ? `<p class="podpowiedz">Moment w scenie · ${esc(z.synchronizacja)}</p>` : ""}
+      <ol>${s.ujecia.map((u) => `<li><b>${esc(u.opis)}</b> <small>${esc(u.czas_s)} s${u.material ? ` · ${esc(u.material)}` : ""}</small><p>${esc(u.jak)}</p></li>`).join("")}</ol>
+      ${!przyjeta && !w.zablokowany ? `<div class="rzad"><button type="button" class="btn maly" data-zadanie data-rez-sugestia="${esc(z.id)}" data-decyzja="przyjeta">Dodaj do nagrań</button><button type="button" class="link" data-zadanie data-rez-sugestia="${esc(z.id)}" data-decyzja="pominieta">Pomiń</button></div>` : ""}
+    </article>`];
+  }).join("");
 }
 
 function osRezyserii(zdarzenia, D) {
@@ -79,6 +98,7 @@ function kartaDopasowaniaSceny(projekt, i) {
 
 function trescRezyserii(w, i, projekt) {
   const plan = w.rezyseria || nowaRezyseria();
+  const zdarzenia = widoczneZdarzeniaRez(plan);
   return `<div class="rez-koncepcja">
     ${plan.koncepcja ? `<p><b>Koncepcja</b> ${esc(plan.koncepcja)}</p>` : ""}
     ${plan.wskazowki ? `<p><b>Wskazówki</b> ${esc(plan.wskazowki)}</p>` : ""}
@@ -90,9 +110,9 @@ function trescRezyserii(w, i, projekt) {
     <button class="btn maly jasny" data-zadanie data-rez-material="">Dodaj materiał</button>
   </div>
   ${kartaDopasowaniaSceny(projekt, i)}
-  ${osRezyserii(plan.zdarzenia, czasScenyRez(w))}
-  ${plan.zdarzenia.length ? `<ul class="rez-lista" aria-label="Zdarzenia w kolejności">
-    ${plan.zdarzenia.map((z) => {
+  ${osRezyserii(zdarzenia, czasScenyRez(w))}
+  ${zdarzenia.length ? `<ul class="rez-lista" aria-label="Zdarzenia w kolejności">
+    ${zdarzenia.map((z) => {
       const ozn = etykietaRez(z, plan);
       return `<li><button type="button" class="rez-pozycja" data-zadanie data-rez-zdarzenie="${esc(z.id)}"><span class="rez-czas">${sekRez(z.od)}–${sekRez(z.do)} s</span>
         <span><b>${esc(typRez(z.typ))}</b> · ${esc(z.opis)}${ozn ? `<small class="rez-uwaga">${esc(ozn)}</small>` : ""}</span>
@@ -143,7 +163,7 @@ function edytujZdarzenieRez(plan, id, D, zapisz) {
     <div class="kolumny">${polaZdarzenia.slice(1).map(([k, n, l]) => poleRez(k, n, z[k], l)).join("")}</div>
     <label class="pole"><span>Materiał powiązany</span><select name="material"><option value="">Bez materiału</option>${wyboryRez(Object.fromEntries(plan.materialy.map((m) => [m.id, m.opis])), z.material)}</select></label>
     <p class="podpowiedz rez-uwaga" data-rez-zrodlo></p>`, (d) => {
-    const nowy = { ...d, id: id || crypto.randomUUID(), od: Number(d.od), do: Number(d.do) };
+    const nowy = { ...z, ...d, id: id || crypto.randomUUID(), od: Number(d.od), do: Number(d.do) };
     const zdarzenia = id ? plan.zdarzenia.map((x) => x.id === id ? nowy : x) : [...plan.zdarzenia, nowy];
     return zapisz({ ...plan, zdarzenia });
   }, id ? () => zapisz({ ...plan, zdarzenia: plan.zdarzenia.filter((x) => x.id !== id) }) : null);
@@ -190,13 +210,18 @@ function pobierzRezyserie(P) {
     if (!plan) return;
     if (plan.koncepcja) tresc.push(linia(plan.koncepcja), "");
     if (plan.wskazowki) tresc.push(`Wskazówki — ${linia(plan.wskazowki)}`, "");
-    for (const z of plan.zdarzenia) {
+    for (const z of widoczneZdarzeniaRez(plan)) {
       const ozn = etykietaRez(z, plan);
       tresc.push(`### +${sekRez(z.od)}–${sekRez(z.do)} s · ${typRez(z.typ)}`, "",
         `- Stan — ${z.stan === "zatwierdzony" ? "Zatwierdzone" : "Propozycja"}`);
       if (ozn) tresc.push(`- Oznaczenie — ${ozn}`);
       for (const [k, label] of polaZdarzenia) if (z[k]) tresc.push(`- ${label} — ${linia(z[k])}`);
       if (z.material) tresc.push(`- Materiał — ${z.material}`);
+      const s = z.sugestia_nagrania;
+      if (s && s.stan !== "pominieta") {
+        tresc.push(`- ${s.stan === "przyjeta" ? "Do nagrania" : "Sugestia nagrania"} — ${linia(s.tytul)}. ${linia(s.cel)}`);
+        for (const u of s.ujecia) tresc.push(`  - ${u.material ? `${u.material} · ` : ""}${linia(u.opis)} (${u.czas_s} s) · ${linia(u.jak)}`);
+      }
       tresc.push("");
     }
     if (plan.materialy.length) tresc.push("**Materiały**", "",
@@ -216,11 +241,25 @@ function podepnijRezyserie(box, { url, dokument, odswiez, projekt }) {
     const P = dokument();
     if (!P) return;
     if (b.hasAttribute("data-rez-pobierz")) return pobierzRezyserie(P);
+    const pobierzOtwarte = () => new Set([...box.querySelectorAll("[data-rez-scena][open]")].map((d) => d.dataset.rezScena));
+    if (b.hasAttribute("data-rez-sugestia")) {
+      if (S.zadanie || (!projekt && PM.pracuje)) return;
+      const i = Number(b.closest("[data-rez-nagrania]").dataset.rezNagrania);
+      const decyzja = b.dataset.decyzja, otwarte = pobierzOtwarte();
+      b.disabled = true;
+      try {
+        await api(`${url}/rezyseria/${i}/nagranie`, { method: "POST", body: { wersja: JSON.stringify(P.scenariusz[i]), zdarzenie: b.dataset.rezSugestia, decyzja } });
+        await odswiez(otwarte, decyzja === "przyjeta");
+        toast(decyzja === "przyjeta" ? "Dodano efekt i instrukcje do listy nagrań" : "Pominięto sugestię");
+      } catch (err) { blad(err); }
+      finally { if (b.isConnected) b.disabled = !!S.zadanie; }
+      return;
+    }
     if (b.hasAttribute("data-rez-gen") || b.hasAttribute("data-rez-dopasuj")) {
       b.disabled = true;
       const dopasuj = b.hasAttribute("data-rez-dopasuj"), v = b.dataset.rezGen;
       const zakres = /^\d+$/.test(v) ? Number(v) : v;
-      const otwarte = new Set([...box.querySelectorAll("[data-rez-scena][open]")].map((d) => d.dataset.rezScena));
+      const otwarte = pobierzOtwarte();
       try {
         const z = await api(`${url}/${dopasuj ? "dopasuj-ujecia" : "rezyseria"}`, { method: "POST", body: dopasuj ? undefined : { zakres } });
         const { kod } = await sledz(z, dopasuj ? "Dopasowanie ujęć do scen" : "Reżyseria montażu");
@@ -245,9 +284,11 @@ function podepnijRezyserie(box, { url, dokument, odswiez, projekt }) {
       teraz.scenariusz[i] = scena;
       const obecne = $(`[data-rez-scena="${i}"]`, box);
       if (obecne) {
-        $("[data-rez-liczba]", obecne).textContent = liczbaZdarzenRez(scena.rezyseria.zdarzenia.length);
+        $("[data-rez-liczba]", obecne).textContent = liczbaZdarzenRez(widoczneZdarzeniaRez(scena.rezyseria).length);
         $(".rezyseria-body", obecne).innerHTML = trescRezyserii(scena, i, projekt);
       }
+      const sugestie = $(`[data-rez-nagrania="${i}"]`, box);
+      if (sugestie) sugestie.innerHTML = kartySugestiiNagran(scena);
       const pasek = $("[data-rez-pasek]", box);
       if (pasek) pasek.outerHTML = pasekRezyserii(teraz.scenariusz);
       toast("Zapisano reżyserię sceny");
@@ -282,11 +323,16 @@ function podepnijRezyserieProjektu(root) {
   const P = S.projekt, url = `/api/projekt/${encodeURIComponent(P.nazwa)}`;
   podepnijRezyserie(host, {
     url, projekt: P, dokument: () => S.projekt === P ? P.scenariusz : null,
-    odswiez: async (otwarte) => {
+    odswiez: async (otwarte, zmienioneNagrania) => {
       const p = await api(url);
       if (S.projekt !== P || !host.isConnected) return;
       P.scenariusz = p.scenariusz;
       P.dopasowaniaUjec = p.dopasowaniaUjec;
+      if (zmienioneNagrania) {
+        pokaz();
+        otworzRezyserie(otwarte, $("#rezyseriaProjektu"));
+        return;
+      }
       host.outerHTML = kartaRezyseriiProjektu();
       otworzRezyserie(otwarte, $("#rezyseriaProjektu", root));
       podepnijRezyserieProjektu(root);

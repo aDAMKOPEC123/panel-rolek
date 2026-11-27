@@ -7,6 +7,8 @@ import { claudeJson } from "./claude-json.mjs";
 import { zapiszDokumentRezyserii } from "./rezyseruj.mjs";
 import { kontekstAI, promptKontekstuAI } from "./kontekst-ai.mjs";
 import { wczytajDopasowaniaUjec } from "./dopasuj-ujecia.mjs";
+import { zgodnoscProjektu } from "./zgodnosc-scenariusza.mjs";
+import { katalogDoPromptu } from "./katalog-funkcji.mjs";
 
 const czytaj = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
 const plikRolki = (p) => path.join(p, "kompozycja", "rolka.json");
@@ -122,7 +124,9 @@ async function recenzuj(proba, proj, r, obraz, dzwiek, D, generuj) {
   const zlozenie = czytaj(path.join(proba, ".zloz.json"));
   const prompt = `Jesteś niezależną montażystką recenzującą wersję roboczą rolki. Użyj Read i obejrzyj przeglad.jpg (klatki od lewej do prawej, wierszami, w odstępie ok. ${coIle.toFixed(2)} s). W tym katalogu są także miniatury wykrytych problemów. Masz pomiar dźwięku i tekst z czasami, nie możesz usłyszeć miksu.
 Oceń rzeczywisty obraz i zgodność z wypowiedzią: hook i pierwszy kadr, rytm i oddech, przebitki i sens użycia efektów, czytelność, domknięcie. Podaj tylko istotne uwagi z czasem od/do i konkretną zmianą. Uwzględnij cel i dostępny materiał. Nie wymyślaj ujęć, które rzekomo widziałaś. Pomijaj drobiazgi, jeśli nie poprawią odbioru. Zachowaj lektora, ręczny montaż i zatwierdzone zabiegi. Wynik 100 oznacza brak istotnych uwag w sprawdzonym zakresie.
-Autopoprawki tylko: napisy_od_dolu w px (${wczytajConfig().safe_zone?.dol ?? 420}–960), glosnosc (0.55–1.5), glosnosc_muzyki (tylko obniżenie) oraz wyłączenie zbędnego efektu ${ruch.join(", ")} (wartosc 0). To propozycje dopóki analiza wersji po zmianie nie wykaże korzyści. Każdą inną zmianę opisz w uwagach, bez fikcyjnych obietnic. Zwróć JSON.
+Autopoprawki tylko: napisy_od_dolu w px (${wczytajConfig().safe_zone?.dol ?? 420}–960), glosnosc (0.55–1.5), glosnosc_muzyki (tylko obniżenie) oraz wyłączenie zbędnego efektu ${ruch.join(", ")} (wartosc 0). To propozycje dopóki analiza wersji po zmianie nie wykaże korzyści. Każdą inną zmianę opisz w uwagach, bez fikcyjnych obietnic. Gdy słaby moment poprawi funkcja montażu panelu albo dogranie ujęcia pod nią, w "zalecenie" podaj jej nazwę i co nagrać (lista poniżej). Zwróć JSON.
+FUNKCJE MONTAŻU PANELU:
+${katalogDoPromptu()}
 ${promptKontekstuAI(brief)}
 Długość ${D}. Dane: ${JSON.stringify({ sceny, obraz: obraz.problemy.slice(0, 20), dzwiek, hook: zlozenie.hookScena, slowa: zlozenie.slowa?.slice(0, 160),
     montaz: r.montaz, format: r.format, ujecia: (r.ujecia || []).map((u) => [u.src, u.od, u.do, u.przejscie_po]), efekty: r.efekty, napisy: r.napisy, muzyka: r.muzyka?.glosnosc })}`;
@@ -209,9 +213,13 @@ export async function audytAutopilota(proj, generuj = claudeJson) {
     }
     obraz.data = new Date().toISOString();
     zapiszDokumentRezyserii(path.join(komp, "kontrola-obrazu.json"), obraz);
+    // Zgodność ze scenariuszem na zapisanym montażu (null, gdy rolka nie ma scenariusza).
+    let zgodnosc = null;
+    try { zgodnosc = zgodnoscProjektu(proj); if (zgodnosc) zapiszDokumentRezyserii(path.join(komp, "zgodnosc.json"), zgodnosc); }
+    catch (e) { console.log("! Zgodność ze scenariuszem: " + e.message); }
     const recenzja = najlepszy.recenzja && { ocena: najlepszy.recenzja.ocena, podsumowanie: najlepszy.recenzja.podsumowanie, uwagi: najlepszy.recenzja.uwagi };
     const wynik = { data: obraz.data, podpis: podpisMontazuAutopilota(proj), plik: `render/${plik}`,
-      poczatkowy: wynikPoczatkowy, obraz, recenzja, bladAi, rundy, dzwiek: { ...najlepszy.dzwiek, ...(metryka.hasAudio ? glosnosc(path.join(katRenderu, plik)) : {}) } };
+      poczatkowy: wynikPoczatkowy, obraz, recenzja, zgodnosc, bladAi, rundy, dzwiek: { ...najlepszy.dzwiek, ...(metryka.hasAudio ? glosnosc(path.join(katRenderu, plik)) : {}) } };
     zapiszDokumentRezyserii(raport, wynik);
     return wynik;
   } catch (err) {

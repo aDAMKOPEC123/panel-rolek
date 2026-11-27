@@ -28,11 +28,17 @@ import { listaStylow, wczytajStyl, zapiszStyl, nowyStyl, usunStyl, ustawDlaNowyc
 import { STYLE_MONTAZU, stylMontazu } from "../scripts/style-montazu.mjs";
 import { TYPY_ZDARZEN, STATUSY_MATERIALOW, POCHODZENIE, WYTYCZNE_REZYSERII, normalizujRezyserie, porzadkujRezyserie } from "../scripts/rezyseria-montazu.mjs";
 import { zapiszDokumentRezyserii } from "../scripts/rezyseruj.mjs";
+import { zapiszDecyzjeONagraniu } from "../scripts/sugestie-nagran.mjs";
 import { podpisMontazuAutopilota, stanAudytuAutopilota } from "../scripts/audyt-autopilota.mjs";
 import { CHARAKTERY_MONTAZU, EFEKTY, NARZEDZIA_MONTAZU, dostepneNarzedzia, ograniczeniaEfektow } from "../scripts/opcje-montazu.mjs";
 import { kontekstAI, promptKontekstuAI, czytajPreferencjeAI, zapiszPreferencjeAI } from "../scripts/kontekst-ai.mjs";
 import { wczytajDopasowaniaUjec } from "../scripts/dopasuj-ujecia.mjs";
 import { pokazJakoscPublikacji } from "../scripts/jakosc-publikacji.mjs";
+import { kontrolaNagrania } from "../scripts/kontrola-nagrania.mjs";
+import { czySprawdzac, zapiszWpis, PLIK_KONTROLI } from "../scripts/kontrola-przedmiotow.mjs";
+import { stanModeli } from "../scripts/modele.mjs";
+import { sprawdzAktualizacje, oznaczWidziane } from "../scripts/aktualizacje.mjs";
+import { funkcjeDlaMaterialu } from "../scripts/katalog-funkcji.mjs";
 
 globalThis.__ROLKI_RZUCAJ = true;
 const PORT = Number(process.env.PANEL_PORT || 4321);
@@ -196,7 +202,11 @@ function projektInfo(nazwa) {
   try { skladniki = czytajJson(path.join(p, "final", "skladniki.json"), null) || skladnikiRolki(p); } catch {}
   const audytAutopilota = stanAudytuAutopilota(p);
   const dopasowaniaUjec = wczytajDopasowaniaUjec(p, scenariusz);
-  return { nazwa, sciezka: rel(p), pola, sekcje: sekcje(txt), rolka, rolkaZmiana, pliki, zrodloNapisow: zrodlo, scenariusz, obraz, kontrolaHooka, wyniki, skladniki, vlog, rozpoznanie, kontrolaObrazu, audytAutopilota, dopasowaniaUjec };
+  const planMontazu = czytajJson(path.join(p, "kompozycja", "plan-montazu.json"), null);
+  const przebieg = czytajJson(path.join(p, "kompozycja", "przebieg.json"), null);
+  const kontrolaNagran = czytajJson(path.join(p, "kompozycja", "kontrola-nagran.json"), null);
+  const zgodnosc = czytajJson(path.join(p, "kompozycja", "zgodnosc.json"), null);
+  return { nazwa, sciezka: rel(p), pola, sekcje: sekcje(txt), rolka, rolkaZmiana, pliki, zrodloNapisow: zrodlo, scenariusz, obraz, kontrolaHooka, wyniki, skladniki, vlog, rozpoznanie, kontrolaObrazu, audytAutopilota, dopasowaniaUjec, planMontazu, przebieg, kontrolaNagran, zgodnosc };
 }
 
 // ---------- szablony, formaty, hooki, checklista ----------
@@ -262,7 +272,7 @@ function biblioteka() {
 }
 
 // ---------- zadania w tle (SSE) ----------
-const SKRYPTY = new Set(["plan-tygodnia", "szybkie-pomysly", "nowa-rolka", "inbox", "normalizuj", "transkrybuj", "wytnij-tlo", "zloz", "render", "okladka", "sprawdz", "archiwizuj", "podglad", "dopasuj-kwestie", "warianty-hooka", "vlog", "stabilizuj", "sledz", "ulepsz", "zwolnij", "bity", "kolor", "wzor", "przejscia-ai", "recenzent", "turniej-hookow", "dopracuj", "kontrola-hooka", "research-hook", "twarz", "obiekt", "rozpoznaj", "akcja", "kontrola-obrazu"]);
+const SKRYPTY = new Set(["plan-tygodnia", "szybkie-pomysly", "nowa-rolka", "inbox", "normalizuj", "transkrybuj", "wytnij-tlo", "zloz", "render", "okladka", "sprawdz", "archiwizuj", "podglad", "dopasuj-kwestie", "warianty-hooka", "vlog", "stabilizuj", "sledz", "ulepsz", "zwolnij", "bity", "kolor", "wzor", "przejscia-ai", "recenzent", "turniej-hookow", "dopracuj", "kontrola-hooka", "research-hook", "twarz", "obiekt", "rozpoznaj", "akcja", "kontrola-obrazu", "obiekty-auto", "gesty-auto", "modele", "aktualizacje"]);
 const zadania = new Map();
 const czysc = (s) => s.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "");
 function noweZadanie(opis, cmd, args, opts = {}) {
@@ -690,6 +700,16 @@ trasa("PUT", /^\/api\/(pomysl|projekt)\/([^/]+)\/rezyseria\/(\d+)$/, async (m, r
   zapiszDokumentRezyserii(plik, P);
   return { scena: P.scenariusz[i] };
 });
+trasa("POST", /^\/api\/(pomysl|projekt)\/([^/]+)\/rezyseria\/(\d+)\/nagranie$/, async (m, req) => {
+  const plik = plikRezyserii(m[1], decodeURIComponent(m[2])), b = await body(req);
+  if ([...zadania.values()].some((z) => z.rezyseria === plik && !z.koniec)) throw konflikt("Poczekaj na zapis aktualnej reżyserii.");
+  const P = czytajJson(plik, null);
+  let scena;
+  try { scena = zapiszDecyzjeONagraniu(P, Number(m[3]), b || {}); }
+  catch (e) { throw e.status ? e : blad400(e.message); }
+  zapiszDokumentRezyserii(plik, P);
+  return { scena, materialy: P.materialy || [] };
+});
 trasa("POST", /^\/api\/(pomysl|projekt)\/([^/]+)\/rezyseria$/, async (m, req) => {
   const id = decodeURIComponent(m[2]);
   const plik = plikRezyserii(m[1], id);
@@ -762,10 +782,13 @@ const apiTelefonu = {
         teleprompter: (Array.isArray(m.teleprompter) ? m.teleprompter : []).map((k) => (typeof k === "string" ? { tekst: k } : k)).filter((k) => k?.tekst),
         // pliki wpisane do scenariusza + nagrania z prefiksem materiału w raw/ (np. po „Przypisz” z rozpoznania)
         wgrane: new Set([...(m.pliki || []).filter((f) => fs.existsSync(path.join(p, f))), ...listaPlikow(path.join(p, "raw")).filter((n) => n.toLowerCase().startsWith(String(m.id).toLowerCase() + "_")).map((n) => `raw/${n}`)]).size,
+        // co nagrać, żeby zadziałały funkcje montażu (scripts/katalog-funkcji.mjs)
+        funkcje: funkcjeDlaMaterialu(m, sc?.scenariusz || []).map((f) => ({ ikona: f.ikona, nazwa: f.nazwa, nagraj: f.nagraj })),
       })),
     };
   },
   wgrajMaterial, wgrajRaw,
+  kontrola: (projekt) => czytajJson(PLIK_KONTROLI(projektDir(projekt)), {}),
   wgrajInbox: async (nazwaOrg, req) => {
     const org = bezpiecznaNazwa(nazwaOrg || "nagranie.mp4");
     if (!/\.(mp4|mov|m4v|webm|jpe?g|png|webp|heic|m4a|mp3|wav)$/i.test(org)) throw blad400("To nie jest nagranie ani zdjęcie.");
@@ -776,6 +799,21 @@ const apiTelefonu = {
     return { ok: true, plik: `00_INBOX/${nazwa}` };
   },
 };
+trasa("GET", /^\/api\/projekt\/([^/]+)\/kontrola-nagran$/, (m) => czytajJson(PLIK_KONTROLI(projektDir(decodeURIComponent(m[1]))), {}));
+// Aktualizacje (scripts/aktualizacje.mjs, serwer wydań cloudflare/worker.js) i modele AI (scripts/modele.mjs).
+// Instalacja i pobieranie modeli idą jako zwykłe zadania (/api/uruchom: "aktualizacje --zainstaluj", "modele --pobierz <id>").
+// Po aktualizacji panel prosi o zamknięcie serwera: nowy kod działa dopiero po ponownym uruchomieniu.
+trasa("GET", /^\/api\/aktualizacja$/, (m, req, url) => sprawdzAktualizacje({ wymus: url.searchParams.get("wymus") === "1" }));
+trasa("POST", /^\/api\/aktualizacja\/widziane$/, () => oznaczWidziane());
+trasa("POST", /^\/api\/aktualizacja\/zamknij$/, () => {
+  console.log("\n================================================================");
+  console.log("  Panel zaktualizowany. Zamknij to okno i uruchom panel ponownie");
+  console.log("  (dwuklik „Uruchom panel”). Projekty i ustawienia zostają.");
+  console.log("================================================================\n");
+  setTimeout(() => process.exit(0), 800);
+  return { ok: true };
+});
+trasa("GET", /^\/api\/modele$/, () => ({ modele: stanModeli(), system: process.platform }));
 // Kreator pierwszego uruchomienia (panel/kreator.mjs, panel/public/kreator.js)
 trasa("GET", /^\/api\/kreator$/, () => { const c = wczytajConfig(); return { ...stanKreatora(), gabinet: c.gabinet, cta: c.cta }; });
 trasa("PUT", /^\/api\/profil$/, async (m, req) => zapiszProfil(await body(req)));
@@ -926,7 +964,45 @@ async function wgrajMaterial(projekt, mid, nazwaOrg, req) {
   const mm = S1.materialy.find((x) => x.id === mid);
   mm.pliki = [...new Set([...(mm.pliki || []), `raw/${nazwa}`])];
   piszJson(sc, S1);
-  return { ok: true, plik: `raw/${nazwa}` };
+  // Szybka kontrola (pion, długość, światło, ostrość) wraca od razu do panelu i telefonu.
+  const kontrola = await kontrolaNagrania(p, `raw/${nazwa}`, mm).catch(() => null);
+  // Czy widać przedmioty z planu (SAM 3): w tle, po kolei; panel i telefon dopytują GET .../kontrola-nagran.
+  const przedmioty = kontrolujPrzedmiotyWTle(p, `raw/${nazwa}`, mid);
+  return { ok: true, plik: `raw/${nazwa}`, kontrola, przedmioty, przygotowanie: przygotujPoWgraniu(projekt, p, S1) };
+}
+// Kontrola przedmiotów (scripts/kontrola-przedmiotow.mjs) jedna naraz: SAM 3 zajmuje ok. 2-4 GB pamięci, a telefon
+// potrafi wysłać kilka nagrań pod rząd. Wpis dostaje od razu stan "w_trakcie", żeby panel wiedział, że ma czekać.
+let kolejkaPrzedmiotow = Promise.resolve();
+function kontrolujPrzedmiotyWTle(p, rel, mid) {
+  let wym = [];
+  try { wym = czySprawdzac(p, mid); } catch {}
+  if (!wym.length) return null;
+  const nazwy = wym.map((w) => w.nazwa);
+  try { zapiszWpis(p, rel, (e) => ({ ...e, przedmioty: { stan: "w_trakcie", wymagane: nazwy, od: new Date().toISOString() } })); } catch {}
+  kolejkaPrzedmiotow = kolejkaPrzedmiotow.then(() => new Promise((ok) => {
+    const ch = spawn(process.execPath, [path.join(ROOT, "scripts", "kontrola-przedmiotow.mjs"), p, rel, "--material", mid], { cwd: ROOT, windowsHide: true, stdio: "ignore" });
+    const t = setTimeout(() => ch.kill(), 20 * 60 * 1000);
+    const koniec = () => {
+      clearTimeout(t);
+      // przerwana albo zabita: nie zostawiamy „w trakcie” na zawsze
+      try { zapiszWpis(p, rel, (e) => (e.przedmioty?.stan === "w_trakcie" ? { ...e, przedmioty: { ...e.przedmioty, stan: "pominieto", powod: "kontrola przerwana" } } : e)); } catch {}
+      ok();
+    };
+    ch.on("close", koniec);
+    ch.on("error", koniec);
+  }));
+  return { sprawdzam: nazwy };
+}
+// Ostatni obowiązkowy materiał wgrany: przygotowanie montażu bez Claude (normalizacja, kwestie, ujęcia, karta reżyserska).
+// Montaż i rozpoznanie robi dopiero autopilot po kliknięciu, bo to kosztuje.
+function przygotujPoWgraniu(nazwa, p, S1) {
+  const obow = (S1.materialy || []).filter((m) => m.obowiazkowy !== false);
+  const raw = fs.existsSync(path.join(p, "raw")) ? fs.readdirSync(path.join(p, "raw")) : [];
+  const brak = obow.filter((m) => !(m.pliki || []).length && !raw.some((n) => n.toLowerCase().startsWith(m.id.toLowerCase() + "_")));
+  if (brak.length || !obow.length) return null;
+  const trwa = [...zadania.values()].find((z) => z.projekt === nazwa && !z.koniec);
+  if (trwa) return trwa.opis === "Przygotowanie montażu" ? trwa.id : null;
+  return noweZadanie("Przygotowanie montażu", process.execPath, [path.join(ROOT, "scripts", "montuj.mjs"), p, "--bez-ai"], { projekt: nazwa }).id;
 }
 // Samouczący się przepis (scripts/algorytm.mjs): przeliczany przy każdym zapytaniu, zapis do 05_ARCHIWUM/algorytm.json
 trasa("GET", /^\/api\/algorytm$/, () => policzAlgorytm());
@@ -1137,6 +1213,13 @@ trasa("PUT", /^\/api\/projekt\/([^/]+)\/dobierz-montaz$/, async (m, req) => {
   }
   r.efekty = { ...r.efekty, ...Object.fromEntries(wybrane.map(({ id, uzyj }) => [id, uzyj])) };
   zapiszDokumentRezyserii(plik, r);
+  // Pomysł na montaż zostaje dla agenta (autopilot, „ułóż wg scenariusza”, skrypt montuj): koncepcja i decyzje narzędzi.
+  zapiszDokumentRezyserii(path.join(p, "kompozycja", "plan-montazu.json"), {
+    data: new Date().toISOString(), koncepcja: propozycja.koncepcja,
+    montaz: { ...propozycja.montaz, przyjety: styl, obecny: r.montaz || "reklamowy" },
+    efekty: propozycja.efekty.map((e) => ({ ...e, przyjety: efekty.includes(e.id) })),
+    narzedzia: propozycja.narzedzia,
+  });
   if (zapamietaj) {
     const zapisy = wybrane.map(({ id, uzyj }) => ({ klucz: `efekt:${id}`, tresc: `Efekt ${EFEKTY.find(([e]) => e === id)?.[3] || id} (${id}) domyślnie ${uzyj ? "włączony" : "wyłączony"}.` }));
     if (styl) zapisy.push({ klucz: "styl-montazu", tresc: `Preferowany styl montażu: ${r.montaz || "reklamowy"}.` });
@@ -1265,6 +1348,7 @@ async function obsluz(req, res) {
     // moduł oceny scenariusza wspólny z CLI (scripts/), tylko ten jeden plik
     if (url.pathname === "/lib/osoba.mjs") return plik(req, res, path.join(ROOT, "scripts", "osoba.mjs"));
     if (url.pathname === "/lib/ocena-scenariusza.mjs") return plik(req, res, path.join(ROOT, "scripts", "ocena-scenariusza.mjs"));
+    if (url.pathname === "/lib/katalog-funkcji.mjs") return plik(req, res, path.join(ROOT, "scripts", "katalog-funkcji.mjs"));
     if (url.pathname === "/media") return plik(req, res, bezpieczna(url.searchParams.get("p")));
     if (url.pathname === "/thumb") {
       const p = bezpieczna(url.searchParams.get("p"));

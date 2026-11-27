@@ -83,3 +83,11 @@ desktop.ini
 # Stan i historia HyperFrames (ścieżki z nazwą użytkownika), cache przed/po z podglądu
 **/.hyperframes/
 04_SZABLONY_HF/_podglad/kompozycja/przed-po/
+
+# serwer wydań (cloudflare/): lokalne sekrety i stan wranglera, stan aktualizacji instalacji
+cloudflare/.dev.vars
+cloudflare/.wrangler/
+cloudflare/node_modules/
+.aktualizacja.json
+.kopia-aktualizacji-*/
+__pycache__/

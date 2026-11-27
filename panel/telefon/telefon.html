@@ -50,6 +50,13 @@
   .tele-pasek button.glowny { background: var(--akcent); flex: 1; }
   .tele-pasek input { width: 90px; accent-color: var(--akcent); }
   .tele-linia { position: absolute; left: 0; right: 0; top: 30vh; height: 0; border-top: 2px dashed rgba(255,255,255,.25); pointer-events: none; }
+  /* tekst przy aparacie: czytana linia tuż pod obiektywem, wzrok prawie w kamerze */
+  #tele.obiektyw .tele-linia { top: 7vh; }
+  #tele.obiektyw #teleTekst { padding-top: 7vh; }
+  .tele-pasek button.wl { background: var(--akcent); }
+.pod-funkcje{margin-top:8px;padding:8px 10px;border:1px dashed var(--akcent);border-radius:10px;font-size:13px;line-height:1.35}
+.pod-funkcje div{margin-top:4px}
+.uwagi-nagrania{color:#b3541e;font-size:.9em;margin-top:4px}
 </style>
 </head>
 <body>
@@ -57,7 +64,7 @@
 <main id="ekran"><p class="pusto">Ładuję…</p></main>
 <div class="kolejka" id="kolejka"></div>
 <div id="tele"><div class="tele-linia"></div><div id="teleTekst"></div>
-  <div class="tele-pasek"><button id="teleZamknij">✕</button><button id="teleMniej">A−</button><button id="teleWiecej">A+</button><input type="range" id="teleTempo" min="10" max="120" value="40" aria-label="Tempo"><button class="glowny" id="teleStart">▶ Przewijaj</button></div></div>
+  <div class="tele-pasek"><button id="teleZamknij">✕</button><button id="teleMniej">A−</button><button id="teleWiecej">A+</button><button id="teleObiektyw" title="Czytana linia tuż pod aparatem">👁</button><input type="range" id="teleTempo" min="10" max="120" value="40" aria-label="Tempo"><button class="glowny" id="teleStart">▶ Przewijaj</button></div></div>
 <script>
 "use strict";
 const $ = (s) => document.querySelector(s);
@@ -100,6 +107,7 @@ async function rolka(nazwa) {
     <div class="karta"><div class="mat-naglowek"><b>${esc(m.id)} · ${esc(m.opis ? m.opis.split(/[.,]/)[0] : m.nazwa_pliku)}</b>${m.wgrane ? `<span class="chip ok">✓ ${m.wgrane}</span>` : m.obowiazkowy ? `<span class="chip">potrzebne</span>` : `<span class="chip">opcjonalne</span>`}</div>
       ${m.opis ? `<div class="meta">${esc(m.opis)}</div>` : ""}
       ${m.jak || m.czas ? `<div class="jak">📐 ${esc([m.jak, m.czas].filter(Boolean).join(" · "))}</div>` : ""}
+      ${(m.funkcje || []).length ? `<div class="pod-funkcje"><b>🎬 Nagraj pod efekty</b>${m.funkcje.map((f) => `<div>${f.ikona} <b>${esc(f.nazwa)}</b>: ${esc(f.nagraj)}</div>`).join("")}</div>` : ""}
       ${m.teleprompter.length ? `<div class="tele-podglad">${m.teleprompter.map((k) => esc(k.tekst)).join(" ")}</div>` : ""}
       <div class="przyciski">${m.teleprompter.length ? `<button class="btn jasny" data-tele="${esc(m.id)}">📜 Tekst</button>` : ""}${przyciskPliku(cel(m.id), "🎥 Nagraj", m.typ === "mowa" ? "user" : "environment", false)}${przyciskPliku(cel(m.id), "🖼️ Z galerii", null, true)}</div></div>`).join("") : "")
     + `<h2>${R.materialy.length ? "Inne nagrania" : "Nagrania do tej rolki"}</h2><div class="karta"><div class="meta">${R.materialy.length ? "Coś spoza listy, np. dodatkowe ujęcie albo zdjęcie przed/po." : "Nagraj albo wybierz z galerii, Claude w panelu je obejrzy i ułoży."} W rolce: ${R.nagrania} plików.</div>
@@ -132,10 +140,23 @@ function rysujKolejke() {
   const gotowe = ST.kolejka.filter((x) => x.stan === "ok").length;
   k.innerHTML = `<b>Wysyłanie ${gotowe}/${ST.kolejka.length}</b>` + ST.kolejka.slice().reverse().map((x, i) => {
     const idx = ST.kolejka.length - 1 - i;
-    return `<div class="wys ${x.stan}">${x.stan === "ok" ? "✓" : x.stan === "blad" ? "✗" : "⏳"} ${esc(x.opis)} · ${esc(x.f.name)} (${MB(x.f.size)})${x.stan === "blad" ? ` ${esc(x.blad || "")}<button data-ponow="${idx}">Ponów</button>` : ""}<div class="pasek"><i style="width:${x.stan === "ok" ? 100 : Math.round(x.postep * 100)}%"></i></div></div>`;
+    return `<div class="wys ${x.stan}">${x.stan === "ok" ? "✓" : x.stan === "blad" ? "✗" : "⏳"} ${esc(x.opis)} · ${esc(x.f.name)} (${MB(x.f.size)})${x.stan === "blad" ? ` ${esc(x.blad || "")}<button data-ponow="${idx}">Ponów</button>` : ""}${x.uwagi?.length ? `<div class="uwagi-nagrania">⚠ ${x.uwagi.map(esc).join("<br>⚠ ")}</div>` : x.stan === "ok" && x.uwagi ? " · obraz OK" : ""}${x.sprawdzam ? `<div>⏳ Sprawdzam, czy widać: ${esc(x.sprawdzam.join(", "))}</div>` : x.przedmiotyOk ? `<div>✓ Widać: ${esc(x.przedmiotyOk.join(", "))}</div>` : ""}${x.przygotowanie ? "<div>✓ Wszystkie potrzebne nagrania są. Komputer przygotowuje montaż.</div>" : ""}<div class="pasek"><i style="width:${x.stan === "ok" ? 100 : Math.round(x.postep * 100)}%"></i></div></div>`;
   }).join("") + (gotowe === ST.kolejka.length ? `<div class="przyciski"><button class="btn jasny" id="wyczysc">Gotowe, wyczyść listę</button></div>` : "");
   k.querySelectorAll("[data-ponow]").forEach((b) => (b.onclick = () => { const x = ST.kolejka[Number(b.dataset.ponow)]; x.stan = "czeka"; x.postep = 0; rysujKolejke(); nastepny(); }));
   const w = $("#wyczysc"); if (w) w.onclick = () => { ST.kolejka = []; rysujKolejke(); if (ST.rolka) rolka(ST.rolka.nazwa); };
+}
+// Kontrola przedmiotów (SAM 3) liczy się na komputerze w tle: dopytujemy co 4 s, maks. 6 min.
+function czekajPrzedmioty(x, plik) {
+  const start = Date.now(), rolka = String(x.cel || "").split(":")[1];
+  if (!rolka) { x.sprawdzam = null; return; }
+  const krok = () => get(`rolka/${encodeURIComponent(rolka)}/kontrola`).catch(() => ({})).then((k) => {
+    const p = k[plik]?.przedmioty;
+    if ((!p || p.stan === "w_trakcie") && Date.now() - start < 6 * 60 * 1000) return setTimeout(krok, 4000);
+    if (p?.stan === "gotowe") { x.uwagi = [...(x.uwagi || []), ...(p.uwagi || [])]; if (!p.uwagi?.length) x.przedmiotyOk = p.wymagane; }
+    x.sprawdzam = null;
+    rysujKolejke();
+  });
+  setTimeout(krok, 4000);
 }
 function nastepny() {
   if (ST.trwa) return;
@@ -146,7 +167,7 @@ function nastepny() {
   xhr.open("POST", adresWysylki(x.cel, x.f));
   xhr.upload.onprogress = (e) => { if (e.lengthComputable) { x.postep = e.loaded / e.total; rysujKolejke(); } };
   const koniec = (ok, blad) => { ST.trwa = false; x.stan = ok ? "ok" : "blad"; x.blad = blad; rysujKolejke(); nastepny(); };
-  xhr.onload = () => { let j = {}; try { j = JSON.parse(xhr.responseText); } catch {} if (xhr.status === 200) koniec(true); else koniec(false, j.blad || "błąd " + xhr.status); };
+  xhr.onload = () => { let j = {}; try { j = JSON.parse(xhr.responseText); } catch {} if (xhr.status === 200) { x.uwagi = j.kontrola?.uwagi || []; x.przygotowanie = !!j.przygotowanie; if (j.przedmioty?.sprawdzam?.length) { x.sprawdzam = j.przedmioty.sprawdzam; czekajPrzedmioty(x, j.plik); } koniec(true); } else koniec(false, j.blad || "błąd " + xhr.status); };
   xhr.onerror = () => koniec(false, "brak połączenia z komputerem");
   xhr.send(x.f);
 }
@@ -155,6 +176,10 @@ let teleRaf = null, teleOst = 0, teleY = 0;
 function teleprompter(m) {
   $("#teleTekst").innerHTML = m.teleprompter.map((k) => `<p>${k.kiedy ? `<small>${esc(k.kiedy)}</small>` : ""}${esc(k.tekst)}</p>`).join("");
   $("#tele").classList.add("on");
+  const przyObiektywie = localStorage.getItem("teleObiektyw") !== "0";
+  $("#tele").classList.toggle("obiektyw", przyObiektywie);
+  $("#teleObiektyw").classList.toggle("wl", przyObiektywie);
+  $("#teleObiektyw").onclick = () => { const wl = !$("#tele").classList.contains("obiektyw"); $("#tele").classList.toggle("obiektyw", wl); $("#teleObiektyw").classList.toggle("wl", wl); localStorage.setItem("teleObiektyw", wl ? "1" : "0"); };
   $("#teleTekst").scrollTop = 0; teleY = 0;
   stopTele();
 }

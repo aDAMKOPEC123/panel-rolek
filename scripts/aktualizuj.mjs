@@ -51,7 +51,9 @@ function zastapPlik(zrodlo, cel, wykonywalny) {
   } finally { fs.rmSync(czesc, { force: true }); }
 }
 
-export function aktualizuj(zPaczką, instalacja) {
+// pomin: ścieżki, których nie podmieniamy (z panelu: pliki startowe, bo działający .bat/.command jest czytany z dysku
+// linia po linii i podmiana w trakcie by go popsuła). Wynik: { wersja, liczba, kopia, nowe, pominiete }.
+export function aktualizuj(zPaczką, instalacja, { pomin = [] } = {}) {
   const paczka = fs.realpathSync(zPaczką), cel = fs.realpathSync(instalacja);
   if (paczka === cel) throw new Error("Wybierz folder dotychczasowej instalacji. Paczkę rozpakuj osobno.");
   const serwer = stanPliku(cel, "panel/server.mjs"), ustawienia = stanPliku(cel, "package.json");
@@ -62,7 +64,7 @@ export function aktualizuj(zPaczką, instalacja) {
   if (!manifest.istnieje) throw new Error("Pobierz paczkę panel-rolek.zip z sekcji Releases na GitHubie.");
   const { format, wersja, algorytm, pliki } = JSON.parse(fs.readFileSync(manifest.plik, "utf8"));
   if (format !== 1 || !/^[a-f0-9]{7,64}$/u.test(wersja) || !["sha1", "sha256"].includes(algorytm) || !Array.isArray(pliki)) throw new Error("Paczka ma nieprawidłowy spis plików.");
-  const nazwy = new Set(), zmiany = [];
+  const nazwy = new Set(), zmiany = [], pominiete = [];
   for (const u of pliki) {
     const n = u?.sciezka;
     if (!plikAplikacji(n) || nazwy.has(n.toLowerCase())) throw new Error(`Niedozwolona lub powtórzona ścieżka w paczce: ${n}.`);
@@ -71,10 +73,13 @@ export function aktualizuj(zPaczką, instalacja) {
     if (!zrodlo.istnieje || !zgodnySkrot(zrodlo.plik, u.skrot, algorytm)) throw new Error(`Paczka jest niekompletna lub uszkodzona: ${n}.`);
     const wykonywalny = u.wykonywalny === true;
     const prawaPoprawne = !stan.istnieje || !wykonywalny || process.platform === "win32" || !!(fs.statSync(stan.plik).mode & 0o100);
-    if (!stan.istnieje || !prawaPoprawne || !zgodnySkrot(stan.plik, u.skrot, algorytm)) zmiany.push({ ...stan, zrodlo: zrodlo.plik, sciezka: n, wykonywalny });
+    if (!stan.istnieje || !prawaPoprawne || !zgodnySkrot(stan.plik, u.skrot, algorytm)) {
+      if (pomin.includes(n)) { pominiete.push(n); continue; }
+      zmiany.push({ ...stan, zrodlo: zrodlo.plik, sciezka: n, wykonywalny });
+    }
   }
   if (!["panel/server.mjs", "scripts/aktualizuj.mjs", "package.json"].every((n) => nazwy.has(n))) throw new Error("Paczka nie zawiera kompletu aplikacji.");
-  if (!zmiany.length) return { wersja, liczba: 0 };
+  if (!zmiany.length) return { wersja, liczba: 0, nowe: [], pominiete };
 
   const kopia = fs.mkdtempSync(path.join(cel, ".kopia-aktualizacji-"));
   for (const k of zmiany.filter((z) => z.istnieje)) {
@@ -98,7 +103,7 @@ export function aktualizuj(zPaczką, instalacja) {
     }
     throw new Error(bledy.length ? `Zapis przerwany. Przywróć z kopii ${kopia} następujące pliki: ${bledy.join(", ")}.` : `Zapis przerwany. Przywrócono poprzednią aplikację. ${e.message}`);
   }
-  return { wersja, liczba: zmiany.length, kopia };
+  return { wersja, liczba: zmiany.length, kopia, nowe: zmiany.filter((z) => !z.istnieje).map((z) => z.sciezka), pominiete };
 }
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {

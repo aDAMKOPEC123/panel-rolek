@@ -36,6 +36,7 @@ function kartaAudytuAutopilota(P) {
     ${a?.dzwiek?.lufs != null ? `<p class="podpowiedz">Miks · ${r1(a.dzwiek.lufs)} LUFS · cel ${r1(a.dzwiek.cel)} LUFS${a.dzwiek.truePeak == null ? "" : ` · szczyt ${r1(a.dzwiek.truePeak)} dBTP`}</p>` : ""}
     ${a?.recenzja?.podsumowanie ? `<p>${esc(a.recenzja.podsumowanie)}</p>` : ""}
     ${(kontrola.length || recenzja.length) ? `<details><summary>Uwagi z czasami · ${kontrola.length + recenzja.length}</summary><ul>${[...kontrola, ...recenzja].join("")}</ul></details>` : ""}
+    ${a?.zgodnosc ? `<details ${a.zgodnosc.krytyczne ? "open" : ""}><summary>Zgodność ze scenariuszem · ${a.zgodnosc.ocena}/100${a.zgodnosc.krytyczne ? ` · krytyczne ${a.zgodnosc.krytyczne}` : ""}</summary><ul>${a.zgodnosc.testy.map((t) => `<li>${t.ok ? "✓" : t.waga === "krytyczne" ? "✗" : "!"} ${esc(t.opis)}</li>`).join("")}</ul></details>` : ""}
     ${a?.rundy?.length ? `<details><summary>Próby poprawek · ${a.rundy.length}</summary><ul>${a.rundy.map((r) => `<li><b>${r.przyjeta ? "Przyjęta" : "Odrzucona"}</b> · ${esc(r.zmiany.join(", "))}${r.powod ? `<small>${esc(r.powod)}</small>` : ""}</li>`).join("")}</ul></details>` : ""}
   </section>`;
 }

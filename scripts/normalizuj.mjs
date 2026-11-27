@@ -14,7 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import {
-  uruchom, blad, ok, info, uwaga, szary, wczytajConfig, znajdzProjekt, ffprobe, wymagaj, IS_WIN, q,
+  uruchom, blad, ok, info, uwaga, szary, wczytajConfig, znajdzProjekt, ffprobe, wymagaj, IS_WIN, q, ROOT,
   ROZSZ_WIDEO, ROZSZ_AUDIO, ROZSZ_OBRAZ,
 } from "./lib.mjs";
 
@@ -30,7 +30,9 @@ const proj = znajdzProjekt(pos[0]);
 const LUFS = Number(cfg.audio?.lufs_cel ?? -14);
 const rolkaEf = (() => { try { return JSON.parse(fs.readFileSync(path.join(proj, "kompozycja", "rolka.json"), "utf8")).efekty || {}; } catch { return {}; } })();
 const czystyGlos = !args.includes("--surowy-dzwiek") && rolkaEf.czysty_glos !== false;
-const korektaObrazu = !args.includes("--bez-korekty") && rolkaEf.korekta_obrazu !== false;
+// Mądre kadrowanie poziomych nagrań (scripts/kadr_pion.py: twarz, inaczej środek ruchu). --srodek albo efekty.kadr_auto: false = cięcie środkiem.
+const kadrAutoWl = !args.includes("--srodek") && rolkaEf.kadr_auto !== false && cfg.obraz?.kadr_auto !== false;
+const korektaObrazu =!args.includes("--bez-korekty") && rolkaEf.korekta_obrazu !== false;
 // Grading marki (config.json -> obraz.grading, rolka.json -> efekty.grading: false wyłącza, nazwa podmienia).
 // "jasny-premium": podbite światła, podniesiona czerń (bez crushu), niski kontrast, lekko ciepło, odrobinę mniej koloru.
 const GRADINGI = {
@@ -41,6 +43,14 @@ const GRADING = nazwaGradingu ? GRADINGI[nazwaGradingu] || null : null;
 if (nazwaGradingu && !GRADING) uwaga(`Nieznany grading "${nazwaGradingu}". Dostępne: ${Object.keys(GRADINGI).join(", ")}.`);
 // Łańcuch głosu: dudnienie i trzaski mikrofonu < 80 Hz, szum tła gabinetu, syknięcia s/sz/cz, wyrównanie dynamiki.
 const GLOS = "highpass=f=80,afftdn=nr=10:nf=-40:tn=1,deesser=i=0.3,acompressor=threshold=-22dB:ratio=2.5:attack=8:release=160:makeup=1.5";
+// Po odszumianiu AI szum jest już usunięty, więc łańcuch bez afftdn.
+const GLOS_AI = "highpass=f=80,deesser=i=0.3,acompressor=threshold=-22dB:ratio=2.5:attack=8:release=160:makeup=1.5";
+// Python środowiska ClearerVoice (narzedzia/clearvoice-env). Wyłączasz: --bez-ai-glosu, config audio.odszumianie: "ffmpeg", efekty.odszumianie_ai: false.
+const ODSZUM_AI = (() => {
+  if (args.includes("--bez-ai-glosu") || cfg.audio?.odszumianie === "ffmpeg" || rolkaEf.odszumianie_ai === false) return null;
+  const py = path.join(ROOT, "narzedzia", "clearvoice-env", IS_WIN ? "Scripts/python.exe" : "bin/python");
+  return fs.existsSync(py) ? py : null;
+})();
 const OBRAZ_JSON = path.join(proj, "proxy", ".obraz.json");
 const obrazy = (() => { try { return JSON.parse(fs.readFileSync(OBRAZ_JSON, "utf8")); } catch { return {}; } })();
 // Pomiar obrazu (co 0,5 s, miniatura): jasność, przepalenia, cienie, odcień (U/V wokół 128).
@@ -80,7 +90,8 @@ function ff(argv, opis) {
 
 function pomiarLoudnorm(plik, pre = "") {
   const r = uruchom("ffmpeg", ["-hide_banner", "-nostats", "-i", plik, "-vn", "-af", `${pre}loudnorm=I=${LUFS}:TP=-1.5:LRA=11:print_format=json`, "-f", "null", "-"], { cicho: true });
-  const m = r.stderr.match(/\{[\s\S]*?"input_i"[\s\S]*?\}/);
+  // Sam blok loudnorm (bez klamer), bo metadane niektórych plików z telefonu też mają „{” w wyjściu ffmpeg.
+  const m = r.stderr.match(/\{[^{}]*"input_i"[^{}]*\}/);
   if (!m) return null;
   const j = JSON.parse(m[0]);
   // Cisza albo sam szum tła (b-roll bez mowy): nie podbijamy go do -14 LUFS, bo wyszedłby głośny szum.
@@ -126,16 +137,27 @@ for (const n of pliki) {
   const rotArgs = rotSrc && rotSrc !== m.rotation ? ["-display_rotation", String(rotSrc)] : [];
   if (rotArgs.length) m.rotation = rotSrc;
   const ln0 = !bezGlosnosci && m.hasAudio ? pomiarLoudnorm(wejscie) : null;
+  // Odszumianie AI (ClearerVoice, scripts/odszum.py w osobnym środowisku) zamiast afftdn, gdy jest mowa.
+  // Bez środowiska albo przy błędzie zostaje łańcuch ffmpeg.
+  let audioWe = wejscie, audioAI = false;
+  if (ln0 && czystyGlos && ODSZUM_AI) {
+    const wavIn = path.join(os.tmpdir(), `cv_in_${Date.now()}_${base}.wav`), wavOut = wavIn.replace("cv_in_", "cv_out_");
+    const e = uruchom("ffmpeg", ["-v", "error", "-y", "-i", wejscie, "-vn", "-ac", "1", "-ar", "48000", wavIn], { cicho: true });
+    const r = e.code === 0 ? uruchom(ODSZUM_AI, ["-X", "utf8", path.join(ROOT, "scripts", "odszum.py"), wavIn, wavOut], { cicho: true, timeout: 30 * 60 * 1000 }) : e;
+    tmp.push(wavIn, wavOut);
+    if (r.code === 0 && fs.existsSync(wavOut)) { audioWe = wavOut; audioAI = true; }
+    else uwaga(`  ${n}: odszumianie AI nie wyszło (${(r.stderr || "").trim().split("\n").pop()?.slice(0, 160)}), czyszczę filtrami ffmpeg.`);
+  }
   // Czysty głos tylko tam, gdzie jest mowa (głośność > -42 LUFS); pomiar loudnorm po łańcuchu, żeby trafić w -14.
-  const glos = ln0 && czystyGlos ? GLOS + "," : "";
-  const ln = glos ? pomiarLoudnorm(wejscie, glos) || ln0 : ln0;
+  const glos = ln0 && czystyGlos ? (audioAI ? GLOS_AI : GLOS) + "," : "";
+  const ln = glos ? pomiarLoudnorm(audioWe, glos) || ln0 : ln0;
   const af = ln
     ? `${glos}loudnorm=I=${LUFS}:TP=-1.5:LRA=11:measured_I=${ln.input_i}:measured_TP=${ln.input_tp}:measured_LRA=${ln.input_lra}:measured_thresh=${ln.input_thresh}:offset=${ln.target_offset}:linear=true,aresample=48000`
     : "aresample=48000";
 
   if (!m.hasVideo) {
     const out = path.join(proj, "audio", `${base}.wav`);
-    ff(["-i", wejscie, "-af", af, "-ac", "1", "-c:a", "pcm_s16le", out], n);
+    ff(["-i", audioWe, "-af", af, "-ac", "1", "-c:a", "pcm_s16le", out], n);
     ok(`audio/${base}.wav  (${m.duration.toFixed(1)} s${ln ? `, ${LUFS} LUFS` : ""})`);
   } else {
     const transfer = (m.raw.streams.find((s) => s.codec_type === "video") || {}).color_transfer || "";
@@ -154,22 +176,37 @@ for (const n of pliki) {
     const krotszy = Math.min(m.width || 0, m.height || 0);
     const niska = krotszy > 0 && krotszy < 720;
     const ostrz = niska ? "unsharp=5:5:0.55:5:5:0," : "";
-    const vf = `${tonemap}${korekta}scale=1080:1920:force_original_aspect_ratio=increase:flags=lanczos+accurate_rnd+full_chroma_int,crop=1080:1920,setsar=1,${ostrz}${GRADING ? GRADING + "," : ""}fps=${FPS},format=yuv420p`;
+    // Kadr pionu: przy obrazie szerszym niż 9:16 przesuwamy cięcie tam, gdzie jest twarz albo ruch.
+    const obrot = Math.abs(Number(m.rotation) || 0) % 180 === 90;
+    const dw = obrot ? m.height : m.width, dh = obrot ? m.width : m.height;
+    let crop = "crop=1080:1920", kadrAuto = null;
+    if (kadrAutoWl && dw && dh && dw / dh > (9 / 16) * 1.15) {
+      const r = uruchom(IS_WIN ? "python" : "python3", ["-X", "utf8", path.join(ROOT, "scripts", "kadr_pion.py"), src], { cicho: true, timeout: 5 * 60 * 1000 });
+      try { kadrAuto = JSON.parse(r.stdout.trim().split(/\r?\n/).pop()); } catch { kadrAuto = null; }
+      if (kadrAuto && kadrAuto.zrodlo !== "srodek") {
+        const ws = Math.round((1920 * dw) / dh);
+        const x = Math.max(0, Math.min(ws - 1080, Math.round(kadrAuto.x * ws - 540)));
+        crop = `crop=1080:1920:${x}:0`;
+      }
+    }
+    const vf = `${tonemap}${korekta}scale=1080:1920:force_original_aspect_ratio=increase:flags=lanczos+accurate_rnd+full_chroma_int,${crop},setsar=1,${ostrz}${GRADING ? GRADING + "," : ""}fps=${FPS},format=yuv420p`;
     const out = path.join(proj, "proxy", `${base}.mp4`);
     const audioArgs = m.hasAudio ? ["-af", af, "-c:a", "aac", "-b:a", "192k", "-ar", "48000"] : ["-an"];
     if (niska) uwaga(`  ${n}: tylko ${m.width}x${m.height} px. Powiększam z wyostrzeniem, ale najlepiej wgraj oryginał z telefonu (jako plik/dokument, nie przez komunikator).`);
-    ff([...rotArgs, "-i", wejscie, "-vf", vf, "-fps_mode", "cfr", "-r", String(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", niska ? "15" : "18",
+    ff([...rotArgs, "-i", wejscie, ...(audioAI ? ["-i", audioWe, "-map", "0:v:0", "-map", "1:a:0"] : []), "-vf", vf, "-fps_mode", "cfr", "-r", String(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", niska ? "15" : "18",
       "-g", String(FPS), "-keyint_min", String(FPS), "-movflags", "+faststart", ...audioArgs, out], n);
     const wyn = ffprobe(out);
     const pomPo = pomiarObrazu(out);
     if (pomPo) {
-      obrazy[`proxy/${base}.mp4`] = { ...pomPo, korekta: korekta ? korekta.replace(/,$/, "") : null, glos: !!glos };
+      obrazy[`proxy/${base}.mp4`] = { ...pomPo, korekta: korekta ? korekta.replace(/,$/, "") : null, glos: !!glos, ...(kadrAuto ? { kadr: kadrAuto } : {}) };
       fs.writeFileSync(OBRAZ_JSON, JSON.stringify(obrazy, null, 1) + "\n", "utf8");
       if (pomPo.uwagi.length) uwaga(`  ${base}: ${pomPo.uwagi.join(", ")}${korekta ? " (rozjaśniłam łagodnie)" : ""}. Jeśli to ważne ujęcie, nagraj przy świetle z okna albo lampie.`);
     }
-    const pion = m.height >= m.width || m.rotation === 90 || m.rotation === 270;
-    ok(`proxy/${base}.mp4  ${m.width}x${m.height}@${m.fps.toFixed(1)} -> 1080x1920@${FPS}, ${wyn.duration.toFixed(1)} s${hdr ? ", HDR->SDR" : ""}${ln ? `, ${LUFS} LUFS` : m.hasAudio ? "" : ", bez dźwięku"}${glos ? ", czysty głos" : ""}${korekta ? ", rozjaśnione" : ""}${GRADING ? `, grading ${nazwaGradingu}` : ""}`);
-    if (!pion) uwaga(`  ${n} był nagrany POZIOMO: przycięłam środek kadru do pionu. Sprawdź, czy nic ważnego nie uciekło (albo reframe w Higgsfield).`);
+    const pion = dh >= dw;
+    ok(`proxy/${base}.mp4  ${m.width}x${m.height}@${m.fps.toFixed(1)} -> 1080x1920@${FPS}, ${wyn.duration.toFixed(1)} s${hdr ? ", HDR->SDR" : ""}${ln ? `, ${LUFS} LUFS` : m.hasAudio ? "" : ", bez dźwięku"}${glos ? (audioAI ? ", czysty głos (AI)" : ", czysty głos") : ""}${korekta ? ", rozjaśnione" : ""}${GRADING ? `, grading ${nazwaGradingu}` : ""}`);
+    if (!pion) uwaga(kadrAuto && kadrAuto.zrodlo !== "srodek"
+      ? `  ${n} był nagrany POZIOMO: kadr pionu ustawiłam na ${kadrAuto.zrodlo === "twarz" ? "twarz" : "miejsce z ruchem"} (${Math.round(kadrAuto.x * 100)}% szerokości). Sprawdź podgląd; cięcie środkiem: --srodek.`
+      : `  ${n} był nagrany POZIOMO: przycięłam środek kadru do pionu (nie znalazłam twarzy ani wyraźnego ruchu). Sprawdź, czy nic ważnego nie uciekło.`);
   }
   for (const t of tmp) fs.rmSync(t, { force: true });
 }

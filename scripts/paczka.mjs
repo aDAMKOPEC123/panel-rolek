@@ -32,6 +32,10 @@ if (niedozwolone.length) blad(`Commit zawiera pliki, których nie można dołąc
 const idx = process.argv.indexOf("--out");
 const nazwaWyniku = idx >= 0 ? process.argv[idx + 1] : path.join(os.homedir(), "Desktop", `panel-rolek_${dzis()}.zip`);
 if (!nazwaWyniku || !/\.zip$/iu.test(nazwaWyniku)) blad("Podaj docelowy plik .zip po --out.");
+// --wersja 2026.12.01: numer wydania w WERSJA.txt i AKTUALIZACJA.json (panel porównuje go z serwerem wydań: cloudflare/wydanie.mjs)
+const iw = process.argv.indexOf("--wersja");
+const wydanie = iw >= 0 ? process.argv[iw + 1] : null;
+if (wydanie != null && !/^\d{4}\.\d{2}\.\d{2}(?:\.\d{1,3})?$/.test(wydanie)) blad("Wersja w formacie RRRR.MM.DD albo RRRR.MM.DD.N (np. 2026.12.01).");
 
 // pliki dokładane do paczki (poza repozytorium)
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "paczka-"));
@@ -69,6 +73,7 @@ Dodatki (opcjonalnie, do wybranych efektów): w PowerShell
      python -m pip install --no-deps mediapipe absl-py
      python -m pip install onnxruntime tokenizers ultralytics faster-whisper
      npx hyperframes skills update
+     npm run instaluj-sam      (SAM 3: przedmioty słowem; z kartą NVIDIA dużo szybciej)
 
 MAC
 ---
@@ -97,6 +102,7 @@ Dodatki (opcjonalnie): w Terminalu
      python3 -m pip install --user --break-system-packages --no-deps mediapipe absl-py
      python3 -m pip install --user --break-system-packages onnxruntime tokenizers ultralytics faster-whisper
      npx hyperframes skills update
+     npm run instaluj-sam      (SAM 3; Mac z Intelem najpierw: brew install python@3.12)
    Upscaling AI (Final w 4K, „Ulepsz jakość”) i płynne slow motion RIFE potrzebują programów
    w wersji dla Maca w folderze narzedzia/. Bez nich slow motion działa prostszą metodą,
    a „Ulepsz jakość” ma tryb szybki bez AI.
@@ -117,14 +123,14 @@ Projekty, nagrania, kalendarz, marka, ustawienia, biblioteka i aktywacja zostaj�
 Kodu licencyjnego nie udostępniaj innym osobom.
 `.replace(/\n/g, "\r\n"));
 const wersja = path.join(tmp, "WERSJA.txt");
-fs.writeFileSync(wersja, "﻿" + `Panel rolek, wersja ${sha} z ${dataCommita} (paczka z ${dzis()})\r\n`);
+fs.writeFileSync(wersja, "﻿" + `Panel rolek, wersja ${sha} z ${dataCommita} (paczka z ${dzis()})\r\n`.replace(/^Panel rolek, wersja [0-9a-f]+ z ([^(]+) \(paczka z [^)]+\)/, (w, d) => (wydanie ? `Panel rolek, wersja ${wydanie} (commit ${sha} z ${d.trim()})` : w)));
 const manifest = path.join(tmp, "AKTUALIZACJA.json");
 const dodatkowe = [instr, wersja];
 const pliki = [
   ...wpisy.filter((p) => skopiuj.has(p.sciezka)).map(({ sciezka, skrot, tryb }) => ({ sciezka, skrot, wykonywalny: tryb === "100755" })),
   ...dodatkowe.map((p) => ({ sciezka: path.basename(p), skrot: skrotPlikuGit(fs.readFileSync(p), algorytm), wykonywalny: false })),
 ];
-fs.writeFileSync(manifest, JSON.stringify({ format: 1, wersja: sha, algorytm, pliki }, null, 2) + "\n");
+fs.writeFileSync(manifest, JSON.stringify({ format: 1, wersja: sha, ...(wydanie ? { wydanie } : {}), algorytm, pliki }, null, 2) + "\n");
 
 const out = path.resolve(nazwaWyniku), czesc = `${out}.${process.pid}.czesc`;
 fs.mkdirSync(path.dirname(out), { recursive: true });

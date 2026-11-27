@@ -1,6 +1,7 @@
 // Wirtualny operator kamery (efekty.operator): kadr w ujęciu wideo prowadzony jak przez operatora.
 //   mowa do kamery: trzyma twarz (oczy na ok. 38% wysokości kadru) z mapy twarzy (scripts/twarz.py),
-//   praca / zabieg: idzie za miejscem ruchu (różnice klatek 108x192 z ffmpeg, środek ciężkości ruchu),
+//   praca / zabieg: trzyma przedmiot z mapy przedmiotów (SAM 3), gdy zloz go poda (o nim mowa i widać go), inaczej
+//   idzie za miejscem ruchu (różnice klatek 108x192 z ffmpeg, środek ciężkości ruchu),
 //   akcenty głosu (napisy.nacisk: n=2 mocny, n=1 lekki): krótki najazd, który dobija sprężyną i wraca.
 // Ruch to symulacja sprężyny (deterministyczna, krok 1/60 s): pozycja krytycznie tłumiona (spokojny dojazd bez
 // bujania), skala lekko niedotłumiona (najazd z miękkim dobiciem). Martwa strefa: drobne ruchy głowy i dłoni nie
@@ -39,22 +40,35 @@ function celTwarzy(twarz, t) {
   return best && Math.abs(best.t - t) < 0.4 ? best.kot.oczy : null;
 }
 
+// cel z mapy przedmiotów: najbliższy punkt toru (co 0,5 s) do 0,6 s, między punktami liniowo
+function celPrzedmiotu(tor, t) {
+  if (!tor?.length) return null;
+  let a = null, b = null;
+  for (const k of tor) { if (k.t <= t) a = k; else { b = k; break; } }
+  if (a && b && b.t - a.t <= 1.2) { const f = (t - a.t) / (b.t - a.t); return [a.cx + (b.cx - a.cx) * f, a.cy + (b.cy - a.cy) * f]; }
+  const n = [a, b].filter(Boolean).sort((x, y) => Math.abs(x.t - t) - Math.abs(y.t - t))[0];
+  return n && Math.abs(n.t - t) <= 0.6 ? [n.cx, n.cy] : null;
+}
+
 /**
+ * przedmiot: tor z mapy przedmiotów [{ t (czas klipu), cx, cy }] albo null (wtedy ruch).
  * u: ujęcie z zloz ({ i, start, dur, od, tempo, zrodlo }), twarz: dane mapy twarzy albo null, mowa: czy to mowa do kamery,
  * akcenty: [{ t (czas rolki), n }], proj: folder rolki. Zwraca { klatki, cel: "twarz"|"ruch", akcenty }.
  */
-export function sciezkaKamery({ proj, u, twarz, mowa, akcenty = [] }) {
+export function sciezkaKamery({ proj, u, twarz, mowa, akcenty = [], przedmiot = null }) {
   const dlK = u.dur * u.tempo;
   const tK = (tr) => u.od + (tr - u.start) * u.tempo;            // czas rolki -> czas klipu
   const zTwarzy = mowa && twarz && (twarz.klatki || []).some((k) => k.ok);
-  const ruch = zTwarzy ? null : srodkiRuchu(path.join(proj, u.zrodlo), u.od, dlK);
+  const zPrzedmiotu = !zTwarzy && przedmiot?.length > 0;
+  const ruch = zTwarzy || zPrzedmiotu ? null : srodkiRuchu(path.join(proj, u.zrodlo), u.od, dlK);
   const kotwica = zTwarzy ? [W / 2, H * 0.38] : [W / 2, H * 0.5];
   const s0 = zTwarzy ? 1.12 : 1.1;
   const celRuchu = (t) => { let b = null; for (const k of ruch || []) if (k.p && Math.abs(k.t - t) <= 1 / 15 + 1e-6) b = k.p; return b; };
 
   // sprężyny: pozycja (omega 0,5 Hz, krytycznie), skala (1,6 Hz, zeta 0,5)
   const krok = 1 / 60, wP = 2 * Math.PI * 0.5, wS = 2 * Math.PI * 1.6, zS = 0.5;
-  let cel0 = (zTwarzy ? celTwarzy(twarz, u.od) : celRuchu(u.od + 1 / 15)) || [W / 2, H / 2];
+  const cel = (t) => (zTwarzy ? celTwarzy(twarz, t) : zPrzedmiotu ? celPrzedmiotu(przedmiot, t) : celRuchu(t));
+  let cel0 = (zPrzedmiotu ? celPrzedmiotu(przedmiot, u.od) || [przedmiot[0].cx, przedmiot[0].cy] : cel(zTwarzy ? u.od : u.od + 1 / 15)) || [W / 2, H / 2];
   let px = cel0[0], py = cel0[1], vx = 0, vy = 0, goal = [...cel0];
   let s = s0, vs = 0;
   const MARTWA = 60;                                           // px: mniejsze zmiany celu nie ruszają kadru
@@ -62,7 +76,7 @@ export function sciezkaKamery({ proj, u, twarz, mowa, akcenty = [] }) {
   let nastepna = 0;
   for (let tr = u.start; tr <= u.start + u.dur + 1e-6; tr += krok) {
     const tk = tK(tr);
-    const c = zTwarzy ? celTwarzy(twarz, tk) : celRuchu(tk);
+    const c = cel(tk);
     if (c && Math.hypot(c[0] - goal[0], c[1] - goal[1]) > MARTWA) goal = [goal[0] + (c[0] - goal[0]) * 0.85, goal[1] + (c[1] - goal[1]) * 0.85];
     // skala: baza + powolny najazd przez ujęcie + akcenty (impuls 0,6 s)
     const post = (tr - u.start) / Math.max(0.1, u.dur);
@@ -82,5 +96,5 @@ export function sciezkaKamery({ proj, u, twarz, mowa, akcenty = [] }) {
       nastepna += 0.1;
     }
   }
-  return { klatki, cel: zTwarzy ? "twarz" : "ruch", akcenty: akcenty.length };
+  return { klatki, cel: zTwarzy ? "twarz" : zPrzedmiotu ? "przedmiot" : "ruch", akcenty: akcenty.length };
 }

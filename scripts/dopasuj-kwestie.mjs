@@ -158,9 +158,34 @@ for (const m of zMowa) {
     pod = pod.slice(0, 5);
     const st = stare.kwestie?.find((x) => x.material === m.id && x.nr === nr && x.tekst === k.tekst);
     let wybrane = pod[0] || null, recznie = false;
-    if (st?.recznie && st.wybrane && slowaPliku[st.wybrane.plik]) { wybrane = st.wybrane; recznie = true; if (!pod.some((p) => p.plik === wybrane.plik && Math.abs(p.od - wybrane.od) < 0.05)) pod.unshift(wybrane); }
+    // ręczny wybór zostaje, także z pliku spoza materiału (bez własnej transkrypcji), dopóki plik istnieje
+    if (st?.recznie && st.wybrane && (slowaPliku[st.wybrane.plik] || fs.existsSync(path.join(proj, st.wybrane.plik)))) { wybrane = st.wybrane; recznie = true; if (!pod.some((p) => p.plik === wybrane.plik && Math.abs(p.od - wybrane.od) < 0.05)) pod.unshift(wybrane); }
     wynik.push({ material: m.id, nr, kiedy: k.kiedy || "", tekst: k.tekst, wybrane, podejscia: pod, recznie });
   });
+}
+// Kontakt wzrokowy (scripts/wzrok.py, MediaPipe): % klatek, w których prowadząca patrzy w obiektyw. Szacunek,
+// więc tylko rozstrzyga między podobnymi podejściami: kara do 8 pkt, uwaga poniżej 70%. --bez-wzroku wyłącza.
+if (!args.includes("--bez-wzroku")) {
+  const unik = [...new Set(wynik.flatMap((k) => k.podejscia.filter((p) => p?.plik && fs.existsSync(path.join(proj, p.plik)))))];
+  if (unik.length) {
+    const r = uruchom(process.platform === "win32" ? "python" : "python3", ["-X", "utf8", path.join(ROOT, "scripts", "wzrok.py")],
+      { cicho: true, input: JSON.stringify(unik.map((p) => ({ plik: path.join(proj, p.plik), od: p.od, do: p.do }))), timeout: 10 * 60 * 1000 });
+    let oceny = null;
+    try { oceny = JSON.parse(r.stdout.trim().split(/\r?\n/).pop()); } catch {}
+    if (Array.isArray(oceny) && oceny.length === unik.length) {
+      unik.forEach((p, i) => {
+        const w = oceny[i]?.wzrok;
+        if (w == null) return;
+        p.wzrok = w;
+        if (typeof p.ocena === "number") p.ocena = Math.max(0, p.ocena - Math.min(8, Math.round((100 - w) * 0.1)));
+        if (w < 70) p.uwagi = [...(p.uwagi || []), `wzrok w obiektyw ${w}%`];
+      });
+      for (const k of wynik) {
+        k.podejscia.sort((a, b) => b.ocena - a.ocena || (b.plik > a.plik ? 1 : b.plik < a.plik ? -1 : b.od - a.od));
+        if (!k.recznie) k.wybrane = k.podejscia[0] || null;
+      }
+    } else uwaga("Nie udało się ocenić kontaktu wzrokowego (MediaPipe). Podejścia wybrane bez tej oceny.");
+  }
 }
 fs.mkdirSync(path.join(proj, "napisy"), { recursive: true });
 fs.writeFileSync(path.join(proj, "napisy", "kwestie.json"), JSON.stringify({ utworzono: new Date().toISOString(), pliki: Object.fromEntries(pliki.filter((p) => slowaPliku[p.src]).map((p) => [p.src, p.json])), kwestie: wynik }, null, 1) + "\n", "utf8");

@@ -84,7 +84,8 @@ export function uruchom(cmd, args, opts = {}) {
     cwd: opts.cwd || ROOT,
     encoding: opts.kodowanie === "buffer" ? "buffer" : "utf8", // "buffer": surowe dane (np. klatki z ffmpeg)
     shell: IS_WIN && /^(npx|npm|auto-editor)$/.test(cmd),
-    stdio: opts.cicho ? ["ignore", "pipe", "pipe"] : opts.pokaz ? "inherit" : ["ignore", "pipe", "pipe"],
+    stdio: opts.input != null ? ["pipe", "pipe", "pipe"] : opts.cicho ? ["ignore", "pipe", "pipe"] : opts.pokaz ? "inherit" : ["ignore", "pipe", "pipe"],
+    ...(opts.input != null ? { input: opts.input } : {}),
     maxBuffer: 1024 * 1024 * 200,
     env: { ...process.env, ...(opts.env || {}) },
     timeout: opts.timeout,
@@ -293,3 +294,32 @@ export function dzis() {
 export const ROZSZ_WIDEO = /\.(mp4|mov|m4v|mkv|webm|avi|3gp|hevc)$/i;
 export const ROZSZ_AUDIO = /\.(wav|mp3|m4a|aac|flac|ogg|opus)$/i;
 export const ROZSZ_OBRAZ = /\.(jpe?g|png|webp|heic)$/i;
+
+// ---- SAM 2 / SAM 3: osobne środowisko z PyTorch dobranym do komputera (scripts/instaluj-sam.mjs) ----
+// narzedzia/sam-env: CUDA na Windows z kartą NVIDIA, MPS na Macu z Apple Silicon, PyTorch 2.2.2 na Macu z Intelem.
+// Bez środowiska SAM liczy się w głównym Pythonie (procesor), jak dotąd. Urządzenie wybiera scripts/sam_urzadzenie.py,
+// a config.json -> sam.urzadzenie (auto | cuda | mps | cpu) je nadpisuje.
+export const SAM_ENV = path.join(ROOT, "narzedzia", "sam-env");
+export function pythonSamEnv() { return path.join(SAM_ENV, IS_WIN ? "Scripts/python.exe" : "bin/python"); }
+/** { py, env } do uruchomienia obiekt.py / sam3_wskaz.py. */
+export function pythonSam() {
+  const p = pythonSamEnv();
+  let urz = "auto", prec = "polowa";
+  try { const c = wczytajConfig()?.sam || {}; urz = String(c.urzadzenie || "auto"); prec = String(c.precyzja || "polowa"); } catch {}
+  return { py: fs.existsSync(p) ? p : IS_WIN ? "python" : "python3", env: { ROLKI_SAM_URZADZENIE: urz, ROLKI_SAM_PRECYZJA: prec, PYTHONUTF8: "1" }, srodowisko: fs.existsSync(p) };
+}
+/** Stan SAM dla panelu i instalatora: środowisko, test urządzenia (cache w narzedzia/sam-env/.test.json), wagi. */
+export function stanSam({ odswiez = false } = {}) {
+  const { py, env, srodowisko } = pythonSam();
+  const s = { srodowisko, wagi_sam3: fs.existsSync(path.join(ROOT, "narzedzia", "sam3", "sam3.pt")), wagi_sam2: fs.existsSync(path.join(ROOT, "narzedzia", "sam2", "sam2.1_t.pt")), test: null };
+  const plik = path.join(srodowisko ? SAM_ENV : path.join(ROOT, "narzedzia"), ".sam-test.json");
+  const kod = fs.statSync(path.join(ROOT, "scripts", "sam_urzadzenie.py")).mtimeMs;
+  const znacznik = [srodowisko ? fs.statSync(pythonSamEnv()).mtimeMs : "glowny", kod, env.ROLKI_SAM_URZADZENIE, env.ROLKI_SAM_PRECYZJA].join(":");
+  if (!odswiez) {
+    try { const c = JSON.parse(fs.readFileSync(plik, "utf8")); if (c.znacznik === znacznik) { s.test = c.test; return s; } } catch {}
+  }
+  const r = uruchom(py, ["-X", "utf8", path.join(ROOT, "scripts", "sam_urzadzenie.py")], { cicho: true, env, timeout: 3 * 60 * 1000 });
+  try { s.test = JSON.parse(r.stdout.trim().split(/\r?\n/).pop()); } catch { s.blad = (r.stderr || r.stdout || "").trim().split("\n").slice(-2).join(" "); }
+  if (s.test) try { fs.mkdirSync(path.dirname(plik), { recursive: true }); fs.writeFileSync(plik, JSON.stringify({ znacznik, test: s.test })); } catch {}
+  return s;
+}

@@ -5,7 +5,7 @@ const S = { start: null, projekt: null, krok: 0, szablony: [], formaty: [], hook
 const KROKI = ["Start", "Brief", "Nagrania", "Styl", "Napisy", "Sceny", "Render", "Publikacja"];
 const IKONY = { brwi: "〰️", rzesy: "👁️", twarz: "🌸", podologia: "🦶", pedicure: "💅", gabinet: "🏠", edukacja: "🎓" };
 const NAZWY_KAT = { brwi: "Brwi", rzesy: "Rzęsy", twarz: "Twarz", podologia: "Podologia", pedicure: "Pedicure", gabinet: "Gabinet", edukacja: "Edukacja" };
-const PRZEJSCIA = [["ciecie", "✂︎", "cięcie"], ["przenikanie", "◐", "przenikanie"], ["zoom", "⤢", "zoom"], ["przyciemnienie", "◑", "przyciemnienie"], ["swiatlo", "☀︎", "światło"], ["flash", "✦", "błysk"], ["swipe", "⇠", "swipe"], ["swipe_gora", "⇡", "swipe w górę"], ["whip", "➶", "whip (kierunek z ruchu)"], ["fala", "≈", "fala"], ["ostrosc", "◎", "ostrość"], ["przez_postac", "👤", "przez postać"]];
+const PRZEJSCIA = [["ciecie", "✂︎", "cięcie"], ["przenikanie", "◐", "przenikanie"], ["zoom", "⤢", "zoom"], ["przyciemnienie", "◑", "przyciemnienie"], ["swiatlo", "☀︎", "światło"], ["flash", "✦", "błysk"], ["swipe", "⇠", "swipe"], ["swipe_gora", "⇡", "swipe w górę"], ["whip", "➶", "whip (kierunek z ruchu)"], ["fala", "≈", "fala"], ["ostrosc", "◎", "ostrość"], ["przez_postac", "👤", "przez postać"], ["przez_przedmiot", "🪟", "przez kształt przedmiotu (wycięty obiekt)"]];
 const NAZWY_SZABLONOW = { "hook-tytul": "Hook", "przed-po": "Przed / po", "lista-krokow": "Lista kroków", "cena-oferta": "Cena", "lower-third": "Podpis (lower third)", "ig-obserwuj": "Obserwuj", "tekst-za-postacia": "Tekst za postacią", "cta-koncowe": "CTA", "vlog-godzina": "Godzina (vlog)", "tekst-animowany": "Tekst animowany", "efekt-ae": "✨ Efekt jak z AE", "animacja-lottie": "🎞️ Lottie", "glebia-tla": "📷 Rozmyte tło", "zdjecie-3d": "🌌 Zdjęcie 3D", "tekst-natywny": "🤳 Tekst z Instagrama" };
 const P_WZOR = () => (S.projekt?.pliki?.wzor || []).filter((f) => f.typ === "wideo").sort((a, b) => Date.parse(b.data) - Date.parse(a.data))[0];
 const nazwaSzablonu = (id) => NAZWY_SZABLONOW[id] || (S.szablony.find((x) => x.id === id)?.tytul ? `${id.startsWith("moj-") ? "✦ " : ""}${S.szablony.find((x) => x.id === id).tytul}` : id);
@@ -427,7 +427,7 @@ async function ekranNagrania(el) {
       <div class="siatka">${raw.map((f) => kafelKlipu(f, false, false)).join("")}</div></div>
     ${proxy.length ? kartaSzukaniaUjec() : ""}
     <div class="karta"><div class="naglowek"><div><h3>Ujęcia (kolejność w rolce)</h3><p>Przeciągnij, żeby zmienić kolejność. Kliknij miniaturę, żeby przyciąć.</p></div>
-      <div class="rzad"><button class="btn" id="przejsciaAI" data-zadanie title="Analizuje końcówkę każdego ujęcia: ruch kamery, machnięcie ręką, postać w ruchu, najazd, zasłonięcie obiektywu, i dobiera przejście. Ręcznie wybrane przejścia zostają.">✦ AI: dobierz przejścia</button><button class="btn" id="akcjaAI" data-zadanie title="Cięcia na akcji: ruch ręki przelewa się przez cięcie do następnego ujęcia. Tempo: powtarzalne ruchy (czesanie, piłowanie) przyspieszone 2,5-3x z płynnym wejściem, efekt w normalnym tempie. Tylko ujęcia bez mowy i dźwięku. Najpierw pokazuje propozycje.">✦ AI: cięcia na akcji i tempo</button>${(S.projekt.rolka?.ujecia || []).some((u) => u.akcja || u.akcja_ciecie) ? `<button class="btn jasny" id="akcjaCofnij" data-zadanie title="Przywraca ujęcia sprzed cięć na akcji i tempa">↶ Cofnij akcję</button>` : ""}<button class="btn jasny" id="dodajPlansze">+ Plansza kolorowa</button></div></div>
+      <div class="rzad"><button class="btn" id="przejsciaAI" data-zadanie title="Analizuje końcówkę każdego ujęcia: ruch kamery, machnięcie ręką, postać w ruchu, najazd, zasłonięcie obiektywu, i dobiera przejście. Ręcznie wybrane przejścia zostają.">✦ AI: dobierz przejścia</button><button class="btn" id="gestyAI" data-zadanie title="Szuka gestów w nagraniach: machnięcie dłonią na końcu ujęcia = przejście whip, pstryknięcie = błysk, wskazanie palcem = etykieta jedzie za palcem. Ręcznie wybrane przejścia zostają.">✦ AI: gesty dłoni</button><button class="btn" id="obiektyAI" data-zadanie title="Gdy mówisz o przedmiocie (wkładka, pęseta, krem…), a widać go w kadrze, AI rozświetla go reflektorem dokładnie od tego słowa. SAM 3 sprawdza, czy przedmiot naprawdę jest w kadrze. Maks. 2 na rolkę, kopia rolki zostaje.">✦ AI: wyróżnij przedmioty</button><button class="btn" id="akcjaAI" data-zadanie title="Cięcia na akcji: ruch ręki przelewa się przez cięcie do następnego ujęcia. Tempo: powtarzalne ruchy (czesanie, piłowanie) przyspieszone 2,5-3x z płynnym wejściem, efekt w normalnym tempie. Tylko ujęcia bez mowy i dźwięku. Najpierw pokazuje propozycje.">✦ AI: cięcia na akcji i tempo</button>${(S.projekt.rolka?.ujecia || []).some((u) => u.akcja || u.akcja_ciecie) ? `<button class="btn jasny" id="akcjaCofnij" data-zadanie title="Przywraca ujęcia sprzed cięć na akcji i tempa">↶ Cofnij akcję</button>` : ""}<button class="btn jasny" id="dodajPlansze">+ Plansza kolorowa</button></div></div>
       ${proxy.length ? `<p class="podpowiedz" style="margin-bottom:8px">Dodaj gotowe klipy (proxy/):</p><div class="siatka" id="proxy" style="margin-bottom:18px">${proxy.map((f) => kafelKlipu(f, false, false).replace('class="klip', 'title="Kliknij, żeby dodać jako ujęcie" class="klip')).join("")}</div>` : `<div class="ramka info">Najpierw kliknij „Przygotuj nagrania”. Gotowe klipy pojawią się tutaj.</div>`}
       <div class="ujecia" id="ujecia"></div>
       <div id="podgladUjecia"></div>
@@ -449,6 +449,9 @@ async function ekranNagrania(el) {
   $("#przygotuj").onclick = () => uruchom("normalizuj", efekt("wytnij_cisze") ? [P.nazwa, "--cisza"] : [P.nazwa], { opis: efekt("wytnij_cisze") ? "Przygotowanie nagrań (z wycinaniem ciszy)" : "Przygotowanie nagrań (bez wycinania ciszy)", po: odswiezProjekt });
   podepnijTakNie($("#ciszaTN"), (k, v) => { ustawEfekt(k, v); toast(v ? "Cisza i „yyy” będą wycinane" : "Nagrania zostaną bez cięcia ciszy"); });
   $("#przejsciaAI").onclick = () => uruchom("przejscia-ai", [P.nazwa, "--zapisz"], { opis: "AI dobiera przejścia (analiza ruchu)", po: odswiezProjekt });
+  // Wyróżnianie przedmiotów (scripts/obiekty-auto.mjs): reflektor w chwili, gdy pada nazwa przedmiotu, a SAM 3 widzi go w kadrze
+  if ($("#gestyAI")) $("#gestyAI").onclick = async () => { await zapiszRolke(); uruchom("gesty-auto", [P.nazwa, "--zapisz"], { opis: "AI szuka gestów dłoni (MediaPipe)", po: odswiezProjekt }); };
+  if ($("#obiektyAI")) $("#obiektyAI").onclick = async () => { await zapiszRolke(); uruchom("obiekty-auto", [P.nazwa, "--zapisz"], { opis: "AI wyróżnia przedmioty (SAM 3 + SAM 2)", po: odswiezProjekt }); };
   // Cięcia na akcji i tempo (scripts/akcja.mjs): najpierw propozycje, zapis dopiero po zatwierdzeniu
   $("#akcjaAI").onclick = async () => { await zapiszRolke(); uruchom("akcja", [P.nazwa], { opis: "Cięcia na akcji i tempo (analiza ruchu)", po: ({ kod, tekst }) => {
     if (kod) return;
@@ -481,6 +484,7 @@ function czasyUjec() {
     let czas = u.src ? (/\.(jpe?g|png|webp)$/i.test(u.src) ? Number(u.czas || 2) : Number(u.do ?? metaPliku(u.src)?.czas ?? 3) - Number(u.od || 0)) : Number(u.czas || 2);
     if (u.src && Array.isArray(u.segmenty) && u.segmenty.length > 1) czas = u.segmenty.reduce((a, x) => a + (Number(x[1]) - Number(x[0])), 0);
     if (Number(u.tempo) > 0 && Number(u.tempo) !== 1) czas /= Number(u.tempo);
+    if (u.krzywa && u.src) czas = czasZKrzywa(u.krzywa, czas);
     const start = Math.max(0, t - zak);
     out.push({ start, czas, koniec: start + czas });
     t = start + czas;
@@ -566,6 +570,24 @@ function podgladUjecia(i) {
 }
 // Kotwice mapy twarzy do wyboru w panelu (pełna lista: scripts/twarz-dane.mjs, KOTWICE_TWARZY).
 const KOTWICE_TW = { brwi: "obie brwi", brew_lewa_luk: "łuk lewej brwi", brew_prawa_luk: "łuk prawej brwi", brew_lewa_poczatek: "początek lewej brwi", brew_prawa_poczatek: "początek prawej brwi", brew_lewa_koniec: "ogon lewej brwi", brew_prawa_koniec: "ogon prawej brwi", oczy: "oczy", rzesy_lewa: "rzęsy lewego oka", rzesy_prawa: "rzęsy prawego oka", oko_lewa_dol: "pod lewym okiem", oko_prawa_dol: "pod prawym okiem", nos: "nos", usta: "usta", czolo: "czoło", broda: "broda", twarz: "cała twarz" };
+// Krzywe prędkości (jak scripts/krzywa-tempa.mjs, tu tylko do wyświetlania osi): nazwa + punkty [t, tempo] dla długości L.
+const KRZYWE_PANEL = {
+  efekt: ["szybko przez zabieg, zwolnij na efekcie", (L) => [[0, 1], [Math.min(0.5, L * 0.15), 2.5], [Math.max(0.6, L - 1.4), 2.5], [Math.max(0.8, L - 0.7), 0.7], [L, 0.7]]],
+  rozped: ["rozpędza się", (L) => [[0, 1], [L * 0.35, 3], [L, 3]]],
+  hamowanie: ["szybko, potem hamuje", (L) => [[0, 3], [L * 0.65, 3], [L, 1]]],
+};
+function czasZKrzywa(krzywa, L) {
+  const p = typeof krzywa === "string" ? KRZYWE_PANEL[krzywa]?.[1](L) : Array.isArray(krzywa) ? krzywa : null;
+  if (!p?.length) return L;
+  const v = (t) => {
+    if (t <= p[0][0]) return p[0][1];
+    for (let i = 1; i < p.length; i++) if (t <= p[i][0]) { const [t0, v0] = p[i - 1], [t1, v1] = p[i]; return t1 === t0 ? v1 : v0 + ((v1 - v0) * (t - t0)) / (t1 - t0); }
+    return p[p.length - 1][1];
+  };
+  let wy = 0;
+  for (let a = 0; a < L - 1e-6; a += 0.2) { const b = Math.min(L, a + 0.2); wy += (b - a) / Math.min(4, Math.max(0.5, v((a + b) / 2))); }
+  return wy;
+}
 // Narzędzia ujęcia: stabilizacja, stopklatka, śledzenie punktu, zoom na punkt (punkt = klik w kadr podglądu).
 function narzedziaUjecia(i, u, vid, box) {
   const P = S.projekt;
@@ -589,13 +611,15 @@ function narzedziaUjecia(i, u, vid, box) {
         <div class="rzad"><select id="nFoley"><option value="peseta">pęseta</option><option value="szczoteczka">szczoteczka</option><option value="spray">spray</option><option value="stukniecie">stuknięcie słoiczka</option><option value="szelest">szelest</option><option value="puder">puder / pędzel</option></select><button class="btn maly" id="nFoleyDodaj">dodaj w tej chwili</button></div>
         ${(u.foley || []).length ? `<div class="chipy" style="margin-top:6px">${u.foley.map((f, k) => `<span class="chip">${esc(f.typ)} ${r1(f.start)} s <button class="x" data-usun-foley="${k}" title="Usuń">✕</button></span>`).join("")}</div>` : ""}
         ${u.dzwiek && i > 0 ? `<label class="rzad" style="margin-top:6px" title="J-cut: dźwięk tego ujęcia zaczyna się, zanim zobaczysz obraz. Płynniejsze przejście."><input type="checkbox" id="nJcut" ${u.dzwiek_wczesniej ? "checked" : ""}> dźwięk wchodzi 0,3 s przed obrazem</label>` : ""}</div>` : ""}
+      ${u.src && !/\.(jpe?g|png|webp)$/i.test(u.src) ? `<div><b>🎚 Krzywa prędkości</b><p class="podpowiedz">Płynne przyspieszenie i zwolnienie w jednym ujęciu (jak krzywe w Edits). Ujęcie jest wtedy bez dźwięku.</p>
+        <select id="nKrzywa"><option value="">stałe tempo</option>${Object.entries(KRZYWE_PANEL).map(([k, [n]]) => `<option value="${k}" ${u.krzywa === k ? "selected" : ""}>${n}</option>`).join("")}${Array.isArray(u.krzywa) ? '<option value="wlasna" selected>własna (z rolka.json)</option>' : ""}</select></div>` : ""}
       <div><b>⏸ Stopklatka na końcu</b><p class="podpowiedz">Ostatnia klatka zatrzymuje się na chwilę, np. tuż przed efektem („czekaj…”).</p>
         <label class="rzad"><input type="checkbox" id="nStop" ${u.stopklatka ? "checked" : ""}> przez <input type="number" id="nStopCzas" min="0.3" max="3" step="0.1" value="${u.stopklatka?.czas || 0.8}" style="width:70px"> s</label></div>
       <div><b>📍 Śledzenie punktu</b><p class="podpowiedz">Zatrzymaj wideo, kliknij „Wskaż punkt” i kliknij w kadrze w detal (brew, pęseta). Ozdoba pojedzie za nim.</p>
         <div class="rzad"><select id="nElement">${Object.entries(nazwyEl).map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</select><input type="text" id="nTekst" placeholder="podpis (opcjonalnie)" style="max-width:180px"><button class="btn maly" id="nSledz">Wskaż punkt</button></div>
         ${sl.length ? `<div class="chipy" style="margin-top:6px">${sl.map((x, k) => `<span class="chip">${esc(opisSl(x))}${x.start ? ` od ${String(r1(x.start)).replace(".", ",")} s` : ""}${x.czas ? `, ${String(r1(x.czas)).replace(".", ",")} s` : ""}${x.tekst ? ` „${esc(x.tekst)}”` : ""} <button class="x" data-usun-sl="${k}" title="Usuń">✕</button></span>`).join("")}</div>` : ""}</div>
       <div><b>🔍 Zoom na punkt</b><p class="podpowiedz">Kadr płynnie wjeżdża na wskazany detal w chwili z odtwarzacza.</p>
-        <div class="rzad">siła <input type="range" id="nZoomSila" min="1.1" max="2.2" step="0.05" value="${u.zoom_na?.skala || 1.35}" style="width:110px"><button class="btn maly" id="nZoom">Wskaż punkt</button>${u.zoom_na ? `<span class="chip ok">✓ ${u.zoom_na.twarz ? `na ${esc(KOTWICE_TW[u.zoom_na.twarz] || u.zoom_na.twarz)} · ` : ""}${Math.round(u.zoom_na.skala * 100)}% od ${r1(u.zoom_na.start)} s <button class="x" id="nZoomUsun" title="Usuń">✕</button></span>` : ""}</div></div>
+        <div class="rzad">siła <input type="range" id="nZoomSila" min="1.1" max="2.2" step="0.05" value="${u.zoom_na?.skala || 1.35}" style="width:110px"><button class="btn maly" id="nZoom">Wskaż punkt</button>${u.zoom_na ? `<span class="chip ok">✓ ${u.zoom_na.twarz ? `na ${esc(KOTWICE_TW[u.zoom_na.twarz] || u.zoom_na.twarz)} · ` : u.zoom_na.przedmiot ? `na ${esc(u.zoom_na.przedmiot)} · ` : ""}${u.zoom_na.skala ? `${Math.round(u.zoom_na.skala * 100)}%` : "siła sama"} od ${r1(u.zoom_na.start)} s <button class="x" id="nZoomUsun" title="Usuń">✕</button></span>` : ""}</div></div>
       ${u.src ? `<div class="narz-twarz"><b>🙂 Twarz: brwi, oczy, rzęsy</b><p class="podpowiedz">System sam znajduje twarz w każdej klatce (bez klikania), więc ozdoby trafiają w brew i jadą razem z głową. Działa też, gdy klientka leży bokiem. Pierwsze złożenie z twarzą trwa kilkanaście sekund dłużej. Ozdoby zobaczysz w podglądzie kroku Sceny i w renderze.</p>
         <div class="rzad"><button class="btn maly jasny" id="nTwSprawdz" data-zadanie>Sprawdź twarz w ujęciu</button><label class="rzad" title="Puste = do końca ujęcia">przez <input type="number" id="nTwCzas" min="0.5" max="30" step="0.5" placeholder="do końca" style="width:84px"> s</label><small class="podpowiedz">Start ozdób = chwila z odtwarzacza.</small></div>
         <div class="rzad" style="margin-top:6px"><button class="btn maly" id="nTwProp">📐 Proporcje brwi</button><select id="nTwStrona"><option value="obie">obie brwi</option><option value="lewa">lewa (na ekranie)</option><option value="prawa">prawa (na ekranie)</option></select><label class="rzad"><input type="checkbox" id="nTwEtyk" checked> podpisy</label></div>
@@ -603,7 +627,10 @@ function narzedziaUjecia(i, u, vid, box) {
         <div class="rzad" style="margin-top:6px"><select id="nTwKotwica">${Object.entries(KOTWICE_TW).map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</select><button class="btn maly jasny" id="nTwOzdoba" title="Ozdoba z listy w „Śledzenie punktu” (kółko, strzałka…) i jej podpis">+ ozdoba</button><button class="btn maly jasny" id="nTwZoom" title="Zoom z siłą z „Zoom na punkt”">🔍 zoom</button><button class="btn maly jasny" id="nTwKadr" title="Stały kadr: ten punkt w środku, reszta ucięta">🖼️ kadr</button></div>
         ${u.kadr?.twarz ? `<div class="chipy" style="margin-top:6px"><span class="chip ok">🖼️ kadr na ${esc(KOTWICE_TW[u.kadr.twarz] || u.kadr.twarz)} ${Math.round((u.kadr.skala || 1.3) * 100)}% <button class="x" id="nTwKadrUsun" title="Usuń">✕</button></span></div>` : ""}</div>` : ""}
       ${u.src && !/\.(jpe?g|png|webp)$/i.test(u.src) ? `<div class="narz-twarz"><b>✂️ Obiekt: wytnij i podkreśl (SAM 2)</b><p class="podpowiedz">Kliknij w kadrze w ŚRODEK obiektu (brew, paznokieć, pęseta, urządzenie, dłoń), a system wytnie go w każdej klatce ujęcia. Działa w tle, ok. 1,5 min na 5 s nagrania. Wynik zobaczysz w kroku Sceny i w renderze.</p>
-        <div class="rzad"><select id="nObEfekt"><option value="reflektor">🔦 Reflektor: reszta przygasa</option><option value="poswiata">✨ Poświata wokół obiektu</option><option value="tekst_za">🅰️ Tekst za obiektem</option><option value="ozdoba">📍 Ozdoba jedzie za obiektem</option></select><input type="text" id="nObTekst" placeholder="tekst (dla „Tekst za”, *słowo* = akcent)" style="max-width:220px"><button class="btn maly" id="nOb" data-zadanie>Wskaż obiekt</button></div>
+        <div class="rzad"><select id="nObEfekt"><option value="reflektor">🔦 Reflektor: reszta przygasa</option><option value="obrys">〰️ Obrys rysowany po konturze</option><option value="aureola">🌟 Aureola za obiektem</option><option value="iskry">✨ Iskry za obiektem</option><option value="poswiata">💫 Poświata wokół obiektu</option><option value="tekst_za">🅰️ Tekst za obiektem</option><option value="ozdoba">📍 Ozdoba jedzie za obiektem</option></select><input type="text" id="nObTekst" placeholder="tekst (dla „Tekst za”, *słowo* = akcent)" style="max-width:220px"><button class="btn maly" id="nOb" data-zadanie>Wskaż obiekt</button></div>
+        <div class="rzad" style="margin-top:6px" title="SAM 3 znajduje obiekt po nazwie w bieżącej klatce (potrzebuje wag narzedzia/sam3/sam3.pt), potem SAM 2 śledzi go przez ujęcie"><input type="text" id="nObCo" placeholder="albo wpisz, co zaznaczyć: pęseta, wkładka…" style="max-width:220px"><button class="btn maly jasny" id="nObSlowo" data-zadanie>🔤 Znajdź słowem</button></div>
+        <div class="rzad" style="margin-top:6px" title="Mapa przedmiotów (SAM 3) wie, gdzie przedmiot jest w kadrze. Zoom: najazd w chwili z odtwarzacza. Kadr: przedmiot w środku przez całe ujęcie. Operator: kamera prowadzi przedmiot (włącza Wirtualnego operatora). Siła dobiera się sama do wielkości przedmiotu."><b style="font-weight:600">🎯 Kamera na przedmiot</b><input type="text" id="nPrzCo" placeholder="wkładka, stopa, dłoń…" value="${esc(u.zoom_na?.przedmiot || u.kadr?.przedmiot || u.operator_na || "")}" style="max-width:160px"><button class="btn maly jasny" id="nPrzZoom">🔍 zoom</button><button class="btn maly jasny" id="nPrzKadr">🖼️ kadr</button><button class="btn maly jasny" id="nPrzOp">🎥 operator</button></div>
+        ${u.kadr?.przedmiot || u.operator_na ? `<div class="chipy" style="margin-top:6px">${u.kadr?.przedmiot ? `<span class="chip ok">🖼️ kadr na ${esc(u.kadr.przedmiot)} <button class="x" id="nPrzKadrUsun" title="Usuń">✕</button></span>` : ""}${u.operator_na ? `<span class="chip ok">🎥 operator na ${esc(u.operator_na)} <button class="x" id="nPrzOpUsun" title="Usuń">✕</button></span>` : ""}</div>` : ""}
         ${(u.obiekty || []).length ? `<div class="chipy" style="margin-top:6px">${u.obiekty.map((o, k) => `<span class="chip">${{ reflektor: "🔦 reflektor", poswiata: "✨ poświata", tekst_za: "🅰️ tekst za" }[o.efekt] || o.efekt}${o.tekst ? ` „${esc(o.tekst)}”` : ""} <button class="x" data-usun-ob="${k}" title="Usuń">✕</button></span>`).join("")}</div>` : ""}</div>` : ""}
     </div>
     <div id="nTryb" class="ramka info ukryte">Kliknij w kadrze odtwarzacza w punkt, który ma być śledzony. <a href="#" id="nAnuluj">Anuluj</a></div>`;
@@ -634,6 +661,7 @@ function narzedziaUjecia(i, u, vid, box) {
   };
   const ulAI = $("#nUlAI", div); if (ulAI) ulAI.onclick = () => ulepsz(false);
   const ulSz = $("#nUlSzybko", div); if (ulSz) ulSz.onclick = () => ulepsz(true);
+  if ($("#nKrzywa", div)) $("#nKrzywa", div).onchange = (e) => { if (e.target.value === "wlasna") return; if (e.target.value) u.krzywa = e.target.value; else delete u.krzywa; zapiszRolke(); listaUjec(); };
   const ustawStop = () => { u.stopklatka = $("#nStop", div).checked ? { czas: Number($("#nStopCzas", div).value) || 0.8 } : undefined; if (!u.stopklatka) delete u.stopklatka; zapiszRolke(); listaUjec(); };
   $("#nStop", div).onchange = ustawStop; $("#nStopCzas", div).oninput = debounce(ustawStop, 400);
   div.querySelectorAll("[data-usun-sl]").forEach((b) => (b.onclick = () => { u.sledzenie.splice(Number(b.dataset.usunSl), 1); if (!u.sledzenie.length) delete u.sledzenie; odswiezUj(); }));
@@ -661,6 +689,30 @@ function narzedziaUjecia(i, u, vid, box) {
   $("#nZoom", div).onclick = () => wskaz("zoom");
   const obB = $("#nOb", div); if (obB) obB.onclick = () => { if ($("#nObEfekt", div).value === "tekst_za" && !$("#nObTekst", div).value.trim()) return toast("Wpisz tekst, który ma być za obiektem"); wskaz("obiekt"); };
   div.querySelectorAll("[data-usun-ob]").forEach((b) => (b.onclick = () => { u.obiekty.splice(Number(b.dataset.usunOb), 1); if (!u.obiekty.length) delete u.obiekty; odswiezUj(); }));
+  // Wycięcie obiektu: punkt z kliknięcia albo słowo (SAM 3 wskazuje, SAM 2 śledzi). y = wysokość tekstu „za obiektem”.
+  const wytnijObiekt = (wskaz, t, y = 1060) => {
+    const efekt = $("#nObEfekt", div).value, tekst = $("#nObTekst", div).value.trim(), oid = `o${Date.now().toString(36)}`;
+    uruchom("obiekt", [P.nazwa, u.src, ...wskaz, "--t", String(r1(t)), "--od", String(Number(u.od || 0)), "--do", String(u.do ?? vid.duration), "--id", oid], { opis: wskaz[0] === "--tekst" ? "Obiekt słowem (SAM 3 + SAM 2)" : "Wycinanie obiektu (SAM 2)", po: ({ kod }) => {
+      if (kod) return;
+      if (efekt === "ozdoba") u.sledzenie = [...(u.sledzenie || []), { obiekt: oid, element: $("#nElement", div).value, tekst: $("#nTekst", div).value.trim() }];
+      else u.obiekty = [...(u.obiekty || []), { id: oid, efekt, ...(efekt === "tekst_za" ? { tekst, tekst_y: Math.round(Math.max(260, Math.min(1300, y - 260))) } : {}) }];
+      odswiezUj(); toast("Obiekt wycięty. Efekt zobaczysz w kroku Sceny i w renderze.", 4000);
+    } });
+  };
+  // Kamera na przedmiot (zloz liczy punkt i siłę z mapy przedmiotów, brakującą mapę liczy sam)
+  if ($("#nPrzZoom", div)) {
+    const nazwa = () => { const v = $("#nPrzCo", div).value.trim(); if (!v) toast("Wpisz, na co: np. wkładka, stopa, dłoń"); return v; };
+    $("#nPrzZoom", div).onclick = () => { const v = nazwa(); if (!v) return; u.zoom_na = { przedmiot: v, start: startTw(), czas: 0.5 }; odswiezUj(); toast(`Zoom na „${v}” od ${r1(u.zoom_na.start)} s (siła sama, zobaczysz w podglądzie)`); };
+    $("#nPrzKadr", div).onclick = () => { const v = nazwa(); if (!v) return; u.kadr = { przedmiot: v }; odswiezUj(); toast(`Kadr na „${v}”`); };
+    $("#nPrzOp", div).onclick = () => { const v = nazwa(); if (!v) return; u.operator_na = v; const r = S.projekt.rolka; r.efekty = { ...(r.efekty || {}), operator: true }; odswiezUj(); toast(`Operator prowadzi „${v}” (Wirtualny operator włączony)`); };
+    const ku = $("#nPrzKadrUsun", div); if (ku) ku.onclick = () => { delete u.kadr; odswiezUj(); };
+    const ou = $("#nPrzOpUsun", div); if (ou) ou.onclick = () => { delete u.operator_na; odswiezUj(); };
+  }
+  if ($("#nObSlowo", div)) $("#nObSlowo", div).onclick = () => {
+    const slowo = $("#nObCo", div).value.trim();
+    if (!slowo) return toast("Wpisz, co zaznaczyć, np. pęseta, wkładka, paznokieć");
+    wytnijObiekt(["--tekst", slowo], Math.min(Math.max(vid.currentTime, Number(u.od || 0)), Number(u.do ?? vid.duration) - 0.3));
+  };
   vid.addEventListener("click", (e) => {
     if (!tryb) return;
     e.preventDefault();
@@ -671,16 +723,7 @@ function narzedziaUjecia(i, u, vid, box) {
     const t = Math.min(Math.max(vid.currentTime, Number(u.od || 0)), Number(u.do ?? vid.duration) - 0.3);
     const co = tryb; koniec();
     if (co === "zoom") { u.zoom_na = { x, y, skala: Number($("#nZoomSila", div).value) || 1.35, start: r1(Math.max(0, t - Number(u.od || 0))), czas: 0.5 }; odswiezUj(); toast("Zoom na punkt ustawiony"); return; }
-    if (co === "obiekt") {
-      const efekt = $("#nObEfekt", div).value, tekst = $("#nObTekst", div).value.trim(), oid = `o${Date.now().toString(36)}`;
-      uruchom("obiekt", [P.nazwa, u.src, "--x", String(x), "--y", String(y), "--t", String(r1(t)), "--od", String(Number(u.od || 0)), "--do", String(u.do ?? vid.duration), "--id", oid], { opis: "Wycinanie obiektu (SAM 2)", po: ({ kod }) => {
-        if (kod) return;
-        if (efekt === "ozdoba") u.sledzenie = [...(u.sledzenie || []), { obiekt: oid, element: $("#nElement", div).value, tekst: $("#nTekst", div).value.trim() }];
-        else u.obiekty = [...(u.obiekty || []), { id: oid, efekt, ...(efekt === "tekst_za" ? { tekst, tekst_y: Math.round(Math.max(260, Math.min(1300, y - 260))) } : {}) }];
-        odswiezUj(); toast("Obiekt wycięty. Efekt zobaczysz w kroku Sceny i w renderze.", 4000);
-      } });
-      return;
-    }
+    if (co === "obiekt") return wytnijObiekt(["--x", String(x), "--y", String(y)], t, y);
     const id = `${u.src.split("/").pop().replace(/\.[^.]+$/, "")}_${Date.now().toString(36)}`;
     const element = $("#nElement", div).value, tekst = $("#nTekst", div).value.trim();
     uruchom("sledz", [P.nazwa, u.src, "--x", String(x), "--y", String(y), "--od", String(r1(t)), "--do", String(u.do ?? vid.duration), "--id", id], { opis: "Śledzenie punktu", po: ({ kod }) => {
@@ -931,7 +974,7 @@ Projekt rolki: ${P.nazwa} (folder ${P.sciezka}). Montaż: ${P.sciezka}/kompozycj
 ${popraw ? `ZADANIE: popraw istniejącą animację 04_SZABLONY_HF/compositions/${popraw}.html według prośby: „${opis}”. Nie zmieniaj jej id.` : `ZADANIE: zrób nową animację (scenę) według opisu: „${opis}”. Start w rolce: ${start} s, czas: ${czas} s.`}
 
 Jak to zrobić (ważne, bo panel i zloz tego wymagają):
-1. ${popraw ? "Przeczytaj plik animacji." : `Wymyśl krótkie id po polsku bez znaków diakrytycznych z prefiksem „moj-” (np. moj-zlota-brew) i utwórz 04_SZABLONY_HF/compositions/<id>.html.`} Wzoruj się na 04_SZABLONY_HF/compositions/efekt-ae.html (struktura, styl kodu) i tekst-animowany.html: <html data-composition-id="<id>" data-composition-duration="${czas || 3}" data-composition-variables='[...]'>, <title> = krótka polska nazwa (2-4 słowa), <template> z #root, jeden .clip z id "<id>-clip", wszystkie id w środku z prefiksem "<id>-", w JS zmienna ID = "<id>", jedna pauzowana oś GSAP zarejestrowana w window.__timelines[ID], tl.set({}, {}, D) na końcu, zmienne przez window.__hyperframes.getVariables().
+1. ${popraw ? "Przeczytaj plik animacji." : `Wymyśl krótkie id po polsku bez znaków diakrytycznych z prefiksem „moj-” (np. moj-zlota-brew) i utwórz 04_SZABLONY_HF/compositions/<id>.html.`} Najpierw sprawdź .claude/skills/rolki-beauty/references/mapa-animacji.md: jeśli gotowy szablon, istniejący moj-* albo blok katalogu (npx hyperframes catalog --query "..." --json) robi to samo, powiedz to i użyj go zamiast pisać nowy. Na górze nowego pliku daj komentarz HTML: id, co robi, typ zdarzenia z mapy i pola. Wzoruj się na 04_SZABLONY_HF/compositions/efekt-ae.html (struktura, styl kodu) i tekst-animowany.html: <html data-composition-id="<id>" data-composition-duration="${czas || 3}" data-composition-variables='[...]'>, <title> = krótka polska nazwa (2-4 słowa), <template> z #root, jeden .clip z id "<id>-clip", wszystkie id w środku z prefiksem "<id>-", w JS zmienna ID = "<id>", jedna pauzowana oś GSAP zarejestrowana w window.__timelines[ID], tl.set({}, {}, D) na końcu, zmienne przez window.__hyperframes.getVariables().
 2. Zmienne (data-composition-variables): wszystko, co ${OS().mian} może chcieć zmienić bez Ciebie: teksty (tekst z *akcentem* i | jak w innych szablonach), a jeśli animacja dotyczy miejsca w kadrze, to x i y (px w kadrze 1080x1920; panel ma wtedy wskazywanie punktu kliknięciem). Etykiety po polsku.
 3. Wygląd: tylko zmienne CSS marki (--akcent, --akcent-2, --zloto-jasne, --tekst, --granat, --bialy, --font-naglowki, --font-tekst), przezroczyste tło (to nakładka na nagranie), tekst w safe zone (--safe-top 220 px, --safe-bottom 420 px, --safe-right 140 px, --safe-left 60 px). Styl premium beauty: delikatnie, złoto i biel. Krzywe ruchu marki: skopiuj z 04_SZABLONY_HF/compositions/hook-tytul.html linię „var RUCH = ...” (czyta --ruch-wejscie, --ruch-wyjscie, --ruch-akcent, --ruch-plynny) i używaj ease: RUCH.we (pojawianie), RUCH.wy (znikanie), RUCH.ak (pop, akcent), RUCH.pl (przesunięcia, najazdy); ease "none" tylko dla postępu i liniowych torów. Wejście, chwila spokoju (min. 1 s czytania), wyjście na końcu. Techniki jak w AE z hyperframes-animation: rysowanie ścieżek SVG (trim paths), rozmycie ruchu, głębia ostrości, cząsteczki z funkcji hash, połysk na tekście, 3D. Nigdy Math.random, Date.now, fetch ani pętle requestAnimationFrame: wszystko z osi GSAP (render przewija klatki).
 4. ${popraw ? "Upewnij się, że scena z tym szablonem jest w rolka.json." : `Dodaj scenę do ${P.sciezka}/kompozycja/rolka.json: {"szablon":"<id>","start":${start},"czas":${czas},"dane":{...wartości dopasowane do tej rolki}} (nie ruszaj innych scen).`}
@@ -1420,9 +1463,11 @@ $("#opcjeBtn").onclick = () => {
   const m = modal(`<h2>Opcje panelu</h2><p class="podpowiedz" style="margin-bottom:14px">Pomoce w panelu. Każdą włączasz albo wyłączasz: Tak albo Nie. Wybór zapamiętuje ta przeglądarka.</p>
     <div class="efekty" id="opcjeLista">${OPCJE_PANELU.map(([k, ik, n, o]) => `<div class="efekt ${opcja(k) ? "wlaczony" : ""}" data-ef="${k}"><span class="efekt-ikona">${ik}</span><div class="efekt-opis"><b>${n}</b><p>${o}</p></div>${takNie(k, opcja(k))}</div>`).join("")}</div>
     ${S.projekt ? `<p class="podpowiedz">Efekty montażu (zbliżenia, emoji, dźwięki, pasek postępu) włączasz w kroku <a href="#" id="doStylu">Styl</a>.</p>` : ""}
-    <div class="rzad" style="justify-content:space-between;margin-top:12px"><button class="btn jasny" id="opcjeGabinet">⚙ Ustawienia gabinetu (kreator)</button><button class="btn jasny" id="opcjeIG">📸 Instagram</button><button class="btn" id="opcjeOk">Gotowe</button></div>`);
+    <div class="rzad" style="justify-content:space-between;margin-top:12px"><button class="btn jasny" id="opcjeGabinet">⚙ Ustawienia gabinetu (kreator)</button><button class="btn jasny" id="opcjeIG">📸 Instagram</button><button class="btn jasny" id="opcjeModele">🧠 Modele AI</button><button class="btn jasny" id="opcjeWersja">🔄 Wersja panelu</button><button class="btn" id="opcjeOk">Gotowe</button></div>`);
   $("#opcjeGabinet", m).onclick = () => { zamknijModal(); otworzKreator(0); };
   $("#opcjeIG", m).onclick = () => { zamknijModal(); oknoInstagrama(); };
+  $("#opcjeModele", m).onclick = () => window.oknoModeli?.();
+  $("#opcjeWersja", m).onclick = () => window.oknoWersji?.();
   podepnijTakNie($("#opcjeLista", m), (k, v) => { m.querySelector(`[data-ef="${k}"]`).classList.toggle("wlaczony", v); ustawOpcje(k, v); });
   $("#opcjeOk", m).onclick = zamknijModal;
   const ds = $("#doStylu", m); if (ds) ds.onclick = (e) => { e.preventDefault(); zamknijModal(); idz(3); };
@@ -1596,7 +1641,7 @@ function wynikRetencji() {
   if (KH?.wynik != null) { const ps = KH.testy.find((t) => t.id === "pierwsze_slowo"); T_.push({ w: 10, ok: KH.wynik >= 80 && ps?.poziom !== "blad", tekst: "Nagrany hook sprawdzony (80+)", zle: `Kontrola nagranego hooka: ${KH.wynik}/100${ps && ps.poziom !== "ok" ? `, ${ps.tekst}` : ""}`, ...(KH.naprawa ? { fix: () => uruchom("kontrola-hooka", [S.projekt.nazwa, "--napraw"], { opis: "Przycinanie ciszy na starcie rolki", po: odswiezProjekt }), fixTxt: "Przytnij ciszę", bezZapisu: true } : { idz: 6, fixTxt: "Do kontroli" }) }); }
   // Kontrola obrazu po renderze liczy się, gdy była zrobiona: zero krytycznych (twarz, czarna klatka) i maks. 1 ważny.
   const KO = S.projekt.kontrolaObrazu;
-  if (KO) { const kr = KO.problemy.filter((p) => p.waga === "krytyczne"), wa = KO.problemy.filter((p) => p.waga === "wazne"); T_.push({ w: 10, ok: !kr.length && wa.length <= 1, tekst: "Obraz sprawdzony: twarz, strefy Instagrama, kontrast", zle: `Kontrola obrazu: ${[...kr, ...wa].slice(0, 2).map((p) => p.opis).join("; ")}`, idz: 5, fixTxt: "Popraw z Claude" }); }
+  if (KO) { const kr = KO.problemy.filter((p) => p.waga === "krytyczne"), wa = KO.problemy.filter((p) => p.waga === "wazne"); T_.push({ w: 10, ok: !kr.length && wa.length <= 1, tekst: "Obraz sprawdzony: twarz, przedmioty, strefy Instagrama, kontrast", zle: `Kontrola obrazu: ${[...kr, ...wa].slice(0, 2).map((p) => p.opis).join("; ")}`, idz: 5, fixTxt: "Popraw z Claude" }); }
   if (maMuzyke) T_.push({ w: 3, ok: efekt("wycisz_muzyke") || bezNapisow, tekst: "Muzyka nie zagłusza głosu", zle: "Muzyka gra tak samo głośno pod mową", fix: () => ustawEfektCicho("wycisz_muzyke"), fixTxt: "Włącz" });
   const suma = T_.reduce((a, t) => a + t.w, 0);
   const wynik = Math.round((T_.filter((t) => t.ok).reduce((a, t) => a + t.w, 0) / suma) * 100);
@@ -1796,6 +1841,8 @@ Nigdy nie zakładaj zgody na wizerunek klientki: o nią zawsze zapytaj. Zero obi
 // =====================================================================
 function promptAutopilota(P) {
   const n = P.nazwa;
+  const scen = P.scenariusz?.scenariusz?.length ? P.scenariusz : null;
+  const hookScen = scen?.hooki?.find((h) => h?.wybrany) || scen?.hooki?.[0];
   return `Użyj skilla rolki-beauty (.claude/skills/rolki-beauty/SKILL.md) i zasad z CLAUDE.md (sekcja „Jak to działa” opisuje funkcje i pola rolka.json).
 
 Jesteś AUTOPILOTEM montażu. ${OS().mian} wrzuciła nagrania do rolki ${n} (folder ${P.sciezka}, pliki w raw/). Rozpoznaj nagrania, zrób krótki wywiad i zmontuj rolkę zgodnie z decyzjami. Panel po otrzymaniu montażu sam uruchamia sprawdzanie i render.
@@ -1807,31 +1854,42 @@ PAMIĘĆ: 02_BRAND/autopilot.json (chce, nie_chce, ustawienia, historia). Przecz
 PLAN TYGODNIA: jeśli brief.md ma w sekcji „Notatki” rolkę z planu tygodnia (hook, ujęcia, CTA, wygląd), to jest pomysł tej rolki: zaproponuj go jako pierwszy kąt w pytaniu a), a hook z planu jako pierwszą propozycję w b). Wygląd „naturalny” = rolka.json -> "montaz": "naturalny".
 
 ETAP 1. ROZPOZNANIE (od razu, bez pytania):
-- npm run rozpoznaj -- ${n}, potem przeczytaj ${P.sciezka}/kompozycja/rozpoznanie.json.
+${scen ? `- TRYB SCENARIUSZA: zamiast poszczególnych kroków poniżej uruchom npm run montuj -- ${n} (timeout 600000). Robi normalizację nowych nagrań, rozpoznanie, dopasowanie kwestii i ujęć oraz kartę reżyserską, a kroki już zrobione (np. przez panel po wgraniu) pomija. Stan i uwagi: ${P.sciezka}/kompozycja/przebieg.json, szybka kontrola każdego pliku: kompozycja/kontrola-nagran.json. Potem przeczytaj kompozycja/rozpoznanie.json i kompozycja/karta-rezyserska.md. Kolejne punkty tego etapu rób tylko wtedy, gdy montuj zgłosił błąd w danym kroku.
+` : ""}- npm run rozpoznaj -- ${n}, potem przeczytaj ${P.sciezka}/kompozycja/rozpoznanie.json.
 - npm run normalizuj -- ${n} zgodnie z preferencjami. Użyj --cisza, jeśli wycinanie ciszy jest wybrane.
 - Jeśli istnieje scenariusz z opisami scen, uruchom node scripts/dopasuj-ujecia.mjs "${P.sciezka}". Wczytaj kompozycja/dopasowania-ujec.json z projektu. Do scen dobierz najlepsze fragmenty z podanych zakresów po obejrzeniu kadru. Jeśli nie ma trafienia, sprawdź rozpoznanie lub wskaż, co dograć.
 - Jeśli scenariusz ma kwestie do nagrania, użyj npm run dopasuj-kwestie -- ${n} i zachowaj ręczne wybory. Przy filmie bez przygotowanych kwestii transkrybuj rozpoznane klipy z mową poleceniem npm run transkrybuj -- ${n} proxy/<klip>.mp4.
-- Długie komendy (normalizuj, transkrybuj, render, obiekt, akcja, kontrola-obrazu) uruchamiaj z parametrem timeout 600000.
-- Potem napisz w 2-3 zdaniach, co widzisz na nagraniach (konkretnie: czynności, efekt, jakość, twarz klientki), i zadaj pierwsze pytanie.
+- Mapa przedmiotów (po normalizacji i transkrypcji; w trybie scenariusza robi ją montuj): npm run mapa-przedmiotow -- ${n} --auto. SAM 3 raz ogląda nagrania i zapisuje, co widać i kiedy (przedmioty, o których mowa w rolce, oraz twarz, dłoń, stopa, ekran) w kompozycja/przedmioty.json (krótko w karcie reżyserskiej). Na procesorze sama się pomija. Użyj jej przy opisie nagrań, przy wyborze ujęć pod przedmiot i przy zgodzie na wizerunek (twarz w kadrze). obiekty-auto korzysta z niej sam.
+- Długie komendy (normalizuj, transkrybuj, render, obiekt, akcja, kontrola-obrazu, mapa-przedmiotow) uruchamiaj z parametrem timeout 600000.
+- Potem napisz w 2-3 zdaniach, co widzisz na nagraniach (konkretnie: czynności, efekt, jakość, twarz klientki), i zadaj pierwsze pytanie${scen ? " (w trybie scenariusza tylko wtedy, gdy ETAP 2 go wymaga)" : ""}.
 
-ETAP 2. WYWIAD: jedno pytanie naraz, maks. 7 pytań, tylko o to, czego nie wiesz z nagrań i z pamięci:
+${scen ? `ETAP 2. TRYB SCENARIUSZA (rolka ma ${P.sciezka}/scenariusz.json, zaplanowany razem z ${OS().narz}): kąt, hook${hookScen?.tekst ? ` („${hookScen.tekst}”)` : ""}, kolejność scen, CTA i długość są już ustalone. NIE pytaj o nie i nie proponuj innych kątów. Montaż realizuje scenariusz i jego reżyserię (scenariusz[].rezyseria, plan montażu z doboru: kompozycja/plan-montazu.json, jeśli istnieje).
+Pytaj tylko o to, czego scenariusz i pamięć nie rozstrzygają, maks. 3 pytania:
+- zgoda na wizerunek, gdy rozpoznanie widzi twarz klientki (zawsze),
+- brakujący obowiązkowy materiał: dograć teraz czy montować bez niego (powiedz, którą scenę to zmienia),
+- dźwięk, styl napisów lub charakter montażu tylko wtedy, gdy nie ma ich w rolka.json, scenariuszu ani w pamięci.
+Gdy nic z tego nie zachodzi, napisz w 2-3 zdaniach, co widzisz i jak to ułożysz według scenariusza, i od razu przejdź do ETAPU 3 bez pytania.
+FUNKCJE: użyj funkcji z materialy[].pod_funkcje i z karty reżyserskiej. Sprawdź w scripts/katalog-funkcji.mjs, czy nagrania spełniają warunek NAGRAJ (np. zapas 2 s przed efektem dla krzywej, spokojne tło dla tekstu za postacią). Gdy nie, użyj funkcji w okrojonej formie albo pomiń i w podsumowaniu napisz jednym zdaniem, co dograć następnym razem, żeby zadziałała w pełni.` : `ETAP 2. WYWIAD: jedno pytanie naraz, maks. 7 pytań, tylko o to, czego nie wiesz z nagrań i z pamięci:
 a) Pomysł: 2-3 kąty rolki dopasowane do TEGO, co nagrała (np. przemiana, edukacja „3 błędy”, POV, mit/fakt).
 b) Hook: 3 propozycje tekstu na ekran (3-7 słów, jedno *słowo* = akcent) pod najmocniejsze ujęcie, plus „Napiszę swój”.
 c) Zgoda na wizerunek: ZAWSZE pytaj, gdy rozpoznanie widzi twarz klientki. Zapisz w brief.md „zgoda na wizerunek: tak/nie”. Bez zgody: kadruj bez twarzy (kadr, przycięcie) albo pomiń te ujęcia.
-d) Funkcje: zaproponuj jeden spójny pakiet. Wypisz 4-7 decyzji „Użyj” i 2-3 „Pomiń” z krótkim uzasadnieniem dla tych nagrań i z uwzględnieniem katalogu poniżej. Dołącz plan na konkretne sceny, jedną propozycję stylu i powód. Wybieraj tylko techniki, które wzmocnią treść. OPCJE: Użyj pakietu | Bez <najbardziej dyskusyjnej> | Wybiorę sama. Przy „Wybiorę sama” dopytaj krótko po kolei (tak/nie).
+d) Funkcje: przeczytaj scripts/katalog-funkcji.mjs (wszystkie funkcje montażu panelu z tym, co dają widzowi i czego wymagają w nagraniu; ${OS().mian} ich nie pamięta, więc Ty je proponujesz). Zaproponuj jeden spójny pakiet. Wypisz 4-7 decyzji „Użyj” i 2-3 „Pomiń” z krótkim uzasadnieniem dla tych nagrań i z uwzględnieniem katalogu poniżej. Dołącz plan na konkretne sceny, jedną propozycję stylu i powód. Wybieraj tylko techniki, które wzmocnią treść. OPCJE: Użyj pakietu | Bez <najbardziej dyskusyjnej> | Wybiorę sama. Przy „Wybiorę sama” dopytaj krótko po kolei (tak/nie).
 e) Dźwięk: mowa z nagrania, lektor czy sama muzyka dodana w aplikacji Instagrama (muzyka tylko z licencją albo w aplikacji).
 f) Długość i CTA: zaproponuj (zwykle 15-30 s, jedno CTA).
-Styl napisów i styl ruchu: weź z pamięci albo dołóż do pytania d.
-Charakter montażu: weź z pamięci (ustawienia.montaz) albo dołóż do pytania d: reklamowy (plansze w kolorach marki, logo, dźwięki, efekty przejść) czy naturalny jak u vlogerki (rolka.json -> "montaz": "naturalny": tekst jak z Instagrama, cięcia, białe proste napisy, bez sfx i znaku wodnego; zloz przerabia to sam, scripts/montaz-naturalny.mjs).${uwagaMontazu()}
+`}
+Styl napisów i styl ruchu: weź z pamięci albo ${scen ? "zapytaj o to jednym pytaniem" : "dołóż do pytania d"}.
+Charakter montażu: weź z pamięci (ustawienia.montaz) albo ${scen ? "zapytaj o to jednym pytaniem" : "dołóż do pytania d"}: reklamowy (plansze w kolorach marki, logo, dźwięki, efekty przejść) czy naturalny jak u vlogerki (rolka.json -> "montaz": "naturalny": tekst jak z Instagrama, cięcia, białe proste napisy, bez sfx i znaku wodnego; zloz przerabia to sam, scripts/montaz-naturalny.mjs).${uwagaMontazu()}
 ${kontekstOpcjiAI()}
 
 ETAP 3. MONTAŻ (sam, bez pytań):
-- brief.md: temat, hook, CTA, zgoda na wizerunek, notatki.
+${scen ? `- TRYB SCENARIUSZA: ułóż rolka.json dokładnie według .claude/skills/rolki-beauty/references/tryb-scenariusza.md (najpierw npm run karta -- ${n} i kompozycja/karta-rezyserska.md, kwestie z napisy/kwestie.json, plan-montazu.json, reżyseria scen, szablony z references/mapa-animacji.md). Ta instrukcja ma pierwszeństwo przed ogólnymi punktami poniżej. Po zloz uruchom npm run zgodnosc -- ${n} i popraw krytyczne braki.
+` : ""}- brief.md: temat, hook, CTA, zgoda na wizerunek, notatki.
+- Jeśli scenariusz ma przyjęte sugestie nagrania, odczytaj scenariusz[].rezyseria.zdarzenia[].sugestia_nagrania. Ujęcia w "ujecia[].material" to referencje do materiałów, które użytkownik postanowił nagrać pod efekt. Sprawdź dostarczone ujęcia i w razie braku wskaż, którą część trzeba dograć.
 - ${P.sciezka}/kompozycja/rolka.json: ujęcia z proxy/ (najlepsze fragmenty wg rozpoznania i jakości; mowę tnij między słowami według transkrypcji; w 1. sekundzie mocny obraz, efekt na końcu, zajawka efektu na start gdy pasuje), scena hook-tytul z wybranym hookiem, CTA, napisy (plik transkrypcji i zrodlo), efekty i pola funkcji TYLKO tych, które ${OS().mian} chce, ruch, styl napisów. Szablony scen: 04_SZABLONY_HF/README.md.
-- Funkcje ze skryptami: npm run akcja -- ${n} --zapisz; npm run przejscia -- ${n} --zapisz; obiekt (reflektor, poświata, tekst za): najpierw obejrzyj klatkę (ffmpeg -ss <t> -i ${P.sciezka}/proxy/<klip>.mp4 -frames:v 1 -vf scale=540:960 <plik.jpg> i przeczytaj obraz), wybierz środek obiektu w pikselach 1080x1920, potem npm run obiekt -- ${n} proxy/<klip>.mp4 --x X --y Y --t T --od OD --do DO --id o1 i dopisz ujęciu "obiekty". Mapa twarzy liczy się sama przy złożeniu (pola sledzenie, kadr, zoom_na z "twarz").
+- Funkcje ze skryptami: npm run akcja -- ${n} --zapisz; npm run przejscia -- ${n} --zapisz; npm run gesty-auto -- ${n} --zapisz (gesty z nagrań: machnięcie/pstryk na końcu ujęcia = przejście, wskazanie palcem = etykieta), a na koniec npm run obiekty-auto -- ${n} --zapisz (OSTATNI krok przed MONTAŻ DO KONTROLI, po ułożeniu ujęć, napisów i gestów: sam daje efekt na przedmiocie w chwili, gdy ${OS().mian} o nim mówi i SAM 3 widzi go w kadrze: obrys, aureola, iskry, etykieta, napis na przedmiocie, czasem przejście przez jego kształt; maks. 2 na rolkę; pomija montaż naturalny; w podsumowaniu powiedz, co dodał, a przy pominiętych z raportu kompozycja/obiekty-auto.json, co nagrać inaczej). Ręcznie tylko przedmiot, o którym nikt nie mówi, a scenariusz go wymaga: npm run obiekt -- ${n} proxy/<klip>.mp4 --tekst "pęseta" --t T --od OD --do DO --id o1 (SAM 3 znajdzie go słowem; bez wag: --x X --y Y z obejrzanej klatki) i dopisz ujęciu "obiekty". Mapa twarzy liczy się sama przy złożeniu (pola sledzenie, kadr, zoom_na z "twarz"). Kamera na przedmiot: "zoom_na": {"przedmiot": "wkładka", "start": s od początku ujęcia} (najazd, siła sama), "kadr": {"przedmiot": "stopa"} (przedmiot w środku całe ujęcie), "operator_na": "dłoń" (z efekty.operator kamera prowadzi przedmiot; bez tego pola operator sam prowadzi przedmiot, o którym pada słowo w ujęciu bez mowy do kamery). Nazwy po polsku (jak w mapie przedmiotów: wkładka, but, stopa, dłoń, krem, pęseta…); punkt i siłę liczy zloz z kompozycja/przedmioty/, brakującą mapę policzy sam. Używaj, gdy przedmiot jest mały w szerokim ujęciu, a mapa (karta reżyserska, „Co widać w nagraniach”) go widzi; nie łącz z ręcznym x/y.
 - Po zapisaniu rolka.json opisz krótko wybrane ujęcia i efekty. W ostatniej linii napisz dokładnie MONTAŻ DO KONTROLI. Panel zrobi kontrolę i podgląd. Nie uruchamiaj renderowania, kontroli ani finalu z rozmowy.
 
-ETAP 4. POPRAWKI: wykorzystaj raport kompozycja/audyt-autopilota.json, gdy istnieje. Wykonaj proszone zmiany i zakończ MONTAŻ DO KONTROLI. Wersja końcowa powstaje z przycisku w panelu po akceptacji podglądu.
+ETAP 4. POPRAWKI: wykorzystaj raport kompozycja/audyt-autopilota.json, gdy istnieje. Pole zgodnosc w raporcie (i kompozycja/zgodnosc.json) to braki względem scenariusza: krytyczne i ważne napraw najpierw albo powiedz, czego nie da się zrobić z obecnym materiałem. Wykonaj proszone zmiany i zakończ MONTAŻ DO KONTROLI. Wersja końcowa powstaje z przycisku w panelu po akceptacji podglądu.
 
 ZASADY: Każda Twoja odpowiedź kończy się pytaniem z osobną ostatnią linią
 OPCJE: odpowiedź 1 | odpowiedź 2 | odpowiedź 3
@@ -2063,7 +2121,7 @@ Po KAŻDEJ swojej odpowiedzi przeczytaj ten plik (${OS().mian} mogła coś zmien
   "hooki": [ { "tekst": "tekst na ekranie, 3-7 słów, jedno *słowo* = akcent", "mowisz": "pierwsze zdanie mówione, maks. 10 słów", "wizual": "co widać w 1. sekundzie (ruch, efekt, zbliżenie)", "dzwiek": "co słychać w 1. sekundzie", "wariant_b": "druga wersja zdania mówionego do nagrania na test", "typ": "ciekawość | mit | efekt | pytanie | POV | liczba | kontrowersja", "wybrany": true/false } ]   (zawsze 3, różne typy, jeden "wybrany"),
   "utrzymanie": [ "konkretny zabieg utrzymania + sekunda, np. '0-1 s: zajawka efektu pod hookiem'", ... ]   (4-6 punktów),
   "scenariusz": [ { "od": 0, "do": 1.5, "co_widac": "", "mowisz": "", "na_ekranie": "", "material": "M1", "rola": "hook | kontekst | wartosc | rehook | nagroda | cta", "bodziec": "co się zmienia w obrazie albo dźwięku w tym fragmencie", "pytanie_widza": "jakie pytanie ma teraz w głowie widz", "energia": 1-5 } ]   (pole "zablokowany": true ustawia ${OS().mian}: takiego fragmentu nie zmieniasz),
-  "materialy": [ { "id": "M1", "nazwa_pliku": "M1_mowa_hook", "typ": "wideo | zblizenie | zdjecie | mowa | ekran", "opis": "co dokładnie", "jak": "jak nagrać: kadr, odległość, światło, ruch, ile powtórek", "czas": "ile sekund nagrać", "obowiazkowy": true/false, "teleprompter": [ { "kiedy": "np. Start (hook), 0-3 s", "tekst": "dokładnie to, co ${OS().mian} mówi w tym ujęciu" } ] } ],
+  "materialy": [ { "id": "M1", "nazwa_pliku": "M1_mowa_hook", "typ": "wideo | zblizenie | zdjecie | mowa | ekran", "opis": "co dokładnie", "jak": "jak nagrać: kadr, odległość, światło, ruch, ile powtórek", "czas": "ile sekund nagrać", "obowiazkowy": true/false, "pod_funkcje": ["id z katalogu funkcji montażu, 1-3"], "teleprompter": [ { "kiedy": "np. Start (hook), 0-3 s", "tekst": "dokładnie to, co ${OS().mian} mówi w tym ujęciu" } ] } ],
   "efekty": { "zajawka", "bodziec", "punch_in", "dzwieki", "pasek_postepu", "zapetlenie", "emoji": true/false },
   "uwagi": "ważne rzeczy, np. zgoda na wizerunek"
 }
@@ -2078,7 +2136,7 @@ JAK PROWADZISZ ROZMOWĘ
 3. Każde pytanie kończ OSOBNĄ ostatnią linią:
 OPCJE: odpowiedź 1 | odpowiedź 2 | odpowiedź 3
 (2-4 krótkie propozycje, pierwsza = Twoja rekomendacja).
-4. Gdy profil jest gotowy: ustaw etap "scenariusz" i zapisz w pliku 3 hooki, plan utrzymania, scenariusz sekunda po sekundzie i listę materiałów. Zanim odpowiesz w czacie, sprawdź się sama: uruchom \`npm run ocen-scenariusz -- ${PM.id}\` i popraw plik, aż wynik ma co najmniej 85 i hook nie ma niezaliczonych testów (najwyżej 3 próby). Po Twojej odpowiedzi panel sam da scenariusz niezależnej recenzentce, która może go jeszcze dopracować, więc nie obiecuj ${OS().cel}, że to wersja ostateczna. W czacie NIE przepisuj całego scenariusza (${OS().mian} widzi go po prawej), napisz 3-5 zdań: jaki hook polecasz i dlaczego, jak trzymasz uwagę, ile materiałów potrzebujesz i które są najważniejsze. Zakończ pytaniem, co poprawić, z linią:
+4. Gdy profil jest gotowy: ustaw etap "scenariusz" i zapisz w pliku 3 hooki, plan utrzymania, scenariusz sekunda po sekundzie i listę materiałów. Zanim odpowiesz w czacie, sprawdź się sama: uruchom \`npm run ocen-scenariusz -- ${PM.id}\` i popraw plik, aż wynik ma co najmniej 85 i hook nie ma niezaliczonych testów (najwyżej 3 próby). Po Twojej odpowiedzi panel sam da scenariusz niezależnej recenzentce, która może go jeszcze dopracować, więc nie obiecuj ${OS().cel}, że to wersja ostateczna. W czacie NIE przepisuj całego scenariusza (${OS().mian} widzi go po prawej), napisz 3-5 zdań: jaki hook polecasz i dlaczego, jak trzymasz uwagę, ile materiałów potrzebujesz i które są najważniejsze. Jeśli masz sugestię nagrania, pokaż najlepszą już teraz w stylu „W scenie 2 sugeruję (…) dzięki temu widz (…)”. Szczegóły zapisz przy zdarzeniu zgodnie z wytycznymi reżyserii. Zakończ pytaniem, co poprawić, z linią:
 OPCJE: Zatwierdzam, tworzymy rolkę | Mocniejszy hook | Krócej i szybciej | Inny format
 5. Poprawki: zmieniasz tylko to, o co prosi, zapisujesz plik i mówisz w 1-2 zdaniach, co zmieniłaś. Znowu OPCJE jak w punkcie 4. Gdy ${OS().mian} napisze, że nie ma jakiegoś materiału, zamień go na coś, co łatwo nagrać, i popraw scenariusz.
 6. Gdy ${OS().mian} zatwierdza: ustaw etap "gotowy", zapisz plik, napisz krótko „co teraz” (dostarczyć materiały w panelu) i w ostatniej linii samo słowo: GOTOWE
@@ -2096,6 +2154,7 @@ ZASADY ROLKI (najważniejsze)
 - VLOG / DAILY (format 11): gdy ${OS().mian} chce pokazać dzień, plan dnia zamiast klasycznego scenariusza. Materiały = ujęcia do złapania w ciągu dnia z godziną w "czas" (np. "ok. 8:00, 3-5 s"), 15-30 krótkich, różnorodnych (szeroko, zbliżenie, detal, ruch, ona sama), każde z "jak" (np. „telefon oparty o lustro”), 1-3 wstawki do kamery (z teleprompterem) i 2-3 naturalne dźwięki do złapania (kawa, drzwi, szczoteczka). Hook dnia ma obiecywać coś konkretnego („9 klientek przed sylwestrem”, „co robię między zabiegami”), a koniec dnia ma domknięcie (zgaszone światło, efekt dnia). Scenariusz to rozdziały dnia (rano, gabinet, wieczór). Montaż robi panel automatycznie (cięcia w rytmie, godzina na ekranie), więc w "efekty" ustaw zajawka i dzwieki. Klientki bez twarzy albo ze zgodą.
 - TELEPROMPTER: każdy materiał, w którym ${OS().mian} coś mówi (do kamery albo w trakcie zabiegu), ma pole "teleprompter": kwestie w kolejności nagrywania, słowo w słowo tak, jak ma je powiedzieć (to samo co "mowisz" w scenariuszu), krótkie zdania mówione, naturalne, bez długich myślników. Jedna kwestia = jedno podejście do kamery. Materiały bez mowy mają "teleprompter": [].
 - NAZWY PLIKÓW: każdy materiał ma "nazwa_pliku" = id + typ + krótki opis, małe litery, bez polskich znaków i spacji, np. "M1_mowa_hook", "M2_zdjecie_przed", "M4_zblizenie_czesanie". ${OS().mian} zapisuje nagrania pod tą nazwą (panel i tak nazwie tak plik przy wgrywaniu), więc potem od razu wiesz, co jest czym.
+- NAGRANIA POD FUNKCJE MONTAŻU: przeczytaj scripts/katalog-funkcji.mjs (FUNKCJE: id, nazwa, co daje widzowi, NAGRAJ = co musi być w nagraniu, co podnosi w ocenie). ${OS().mian} nie pamięta wszystkich funkcji panelu, więc to Ty je proponujesz. Dobierz 3-6 funkcji, które realnie podniosą tę rolkę (hook: zajawka, tekst za postacią, kontakt wzrokowy; dynamika: krzywa prędkości, cięcie na akcji, przejścia, przebitki; nagroda: odsłonięcie, stopklatka, przed/po; czytelność: obiekt, proporcje twarzy), wpisz ich id w "pod_funkcje" materiału i wpleć wskazówkę NAGRAJ w jego "jak" (konkretnie: kadr, ruch, zapas sekund). Przy pierwszym pokazaniu listy materiałów powiedz w jednym zdaniu, pod jakie efekty je ułożyłaś. Nie dokładaj funkcji, które nic nie wnoszą do tej treści.
 - MATERIAŁY: konkretne i łatwe do nagrania telefonem: pion 9:16, światło z okna albo lampa pierścieniowa, stabilnie, każde ujęcie nagraj 2-3 razy dłużej niż potrzeba. Rozróżniaj szeroki plan, zbliżenie (makro detalu) i zdjęcia (przed/po zawsze w tym samym świetle, kadrze i odległości). Numeruj M1, M2… Każdy fragment scenariusza wskazuje swój materiał.
 - Styl influencerski, mówiony, nie reklama. Bez długich myślników. Zero obietnic medycznych i gwarancji. Przed/po zawsze z „efekt indywidualny”. Podologia: estetycznie, bez szokującego startu i bez diagnoz.
 - Nie twórz folderów projektu i nie uruchamiaj skryptów (jedyny wyjątek: npm run ocen-scenariusz): rolkę utworzy panel po zatwierdzeniu. Edytuj tylko plik pomysłu.`;
@@ -2238,10 +2297,10 @@ async function wyslijPomysl(prompt, widoczne) {
   dymekPm(ost.kto, ost.tekst);
   await zapiszRozmowe();
   await odswiezPomyslZPliku();
-  if (udaloSie && PM.id === id && PM.dane?.scenariusz?.some((w) => w && czasScenyRez(w) > 0 && !w.rezyseria?.zdarzenia.length)) {
+  if (udaloSie && PM.id === id && PM.dane?.scenariusz?.some(brakiRezyseriiSceny)) {
     try {
       const z = await api(`/api/pomysl/${encodeURIComponent(id)}/rezyseria`, { method: "POST", body: { zakres: "braki" } });
-      const { kod } = await sledz(z, "Uzupełniam reżyserię montażu");
+      const { kod } = await sledz(z, "Uzupełniam reżyserię i sugestie nagrań");
       if (kod === 0 && PM.id === id) await odswiezPomyslZPliku();
     } catch (e) { blad(e); }
   }
@@ -2481,10 +2540,17 @@ const kwestie = (x) => (Array.isArray(x.teleprompter) ? x.teleprompter : x.telep
 const nazwaPlikuMat = (x) => { const n = String(x.nazwa_pliku || `${x.id}_${x.typ || "material"}`).normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ł/g, "l").replace(/Ł/g, "L").replace(/\.[a-z0-9]{2,4}$/i, "").replace(/[^\w-]+/g, "_"); return n.startsWith(x.id) ? n : `${x.id}_${n}`; };
 // Pliki materiału: zapisane przy wgrywaniu + to, co leży w raw/ z prefiksem M1_ (np. przeniesione z inboxu pod dobrą nazwą).
 // Uwagi o obrazie z normalizacji (proxy/.obraz.json): raw/M2_x.mov -> proxy/M2_x.mp4
-function uwagiObrazu(relP) { const n = relP.split("/").pop().replace(/\.[^.]+$/, ""); return S.projekt?.obraz?.[`proxy/${n}.mp4`]?.uwagi || []; }
+function uwagiObrazu(relP) { const n = relP.split("/").pop().replace(/\.[^.]+$/, ""); return [...(S.projekt?.kontrolaNagran?.[relP]?.uwagi || []).map((u) => u.split(":")[0]), ...(S.projekt?.obraz?.[`proxy/${n}.mp4`]?.uwagi || [])]; }
 function plikiMaterialu(x) {
   const zRaw = (S.projekt?.pliki?.raw || []).filter((f) => f.nazwa.toLowerCase().startsWith(x.id.toLowerCase() + "_")).map((f) => "raw/" + f.nazwa);
   return [...new Set([...(x.pliki || []), ...zRaw])];
+}
+// „🎬 Nagraj pod”: funkcje montażu, którym ten materiał ma służyć, i co nagrać, żeby zadziałały (scripts/katalog-funkcji.mjs).
+// Prowadząca nie musi pamiętać funkcji panelu: lista przypomina je przy każdym nagraniu.
+function ramkaFunkcji(x, sceny) {
+  const f = window.KATALOG_F?.funkcjeDlaMaterialu(x, sceny || []) || [];
+  if (!f.length) return "";
+  return `<div class="pm-funkcje"><b>🎬 Nagraj pod efekty</b><ul>${f.map((k) => `<li title="${esc(k.daje)}">${k.ikona} <b>${esc(k.nazwa)}</b>: ${esc(k.nagraj)}</li>`).join("")}</ul></div>`;
 }
 function kartaMaterialu(x, wProjekcie = false) {
   const [ik, typ] = TYPY_MAT[x.typ] || ["🎞️", x.typ || "materiał"];
@@ -2494,6 +2560,9 @@ function kartaMaterialu(x, wProjekcie = false) {
     <div class="pm-mat-ikona">${ik}<b>${esc(x.id)}</b></div>
     <div class="pm-mat-opis"><div class="rzad" style="gap:6px"><b>${esc(x.opis)}</b>${x.obowiazkowy === false ? '<span class="chip">dodatkowy</span>' : '<span class="chip obow">obowiązkowy</span>'}</div>
       <small>${esc(typ)}${x.czas ? ` · ${esc(x.czas)}` : ""}</small>${x.jak ? `<p>📌 ${esc(x.jak)}</p>` : ""}
+      ${x.do_efektu ? `<p class="podpowiedz">Do efektu · ${esc(x.do_efektu)}</p>` : ""}
+      ${ramkaFunkcji(x, wProjekcie ? S.projekt?.scenariusz?.scenariusz : PM?.dane?.scenariusz)}
+      ${Array.isArray(x.wskazowki_nagrania) ? x.wskazowki_nagrania.map((w) => `<p><b>${esc(w.tytul)} · ${esc(w.czas_s)} s</b><br>${esc(w.opis)} · ${esc(w.jak)}</p>`).join("") : ""}
       <p class="pm-nazwa">📁 Nazwij plik: <button class="pm-kopiuj" data-kopiuj="${esc(nazwaPlikuMat(x))}" title="Kliknij, żeby skopiować nazwę">${esc(nazwaPlikuMat(x))}</button></p>
       ${kw.length ? `<div class="pm-kwestie"><div class="rzad" style="justify-content:space-between;gap:8px"><b>🎙️ Co mówisz (${kw.length === 1 ? "1 kwestia" : `${kw.length} kwestie`})</b><button class="btn maly" data-teleprompter="${esc(x.id)}">📜 Teleprompter</button></div><ol>${kw.map((k) => `<li>${k.kiedy ? `<small>${esc(k.kiedy)}</small>` : ""}„${esc(k.tekst)}”</li>`).join("")}</ol></div>` : ""}
       ${wProjekcie ? `<div class="pm-mat-pliki">${pliki.map((p) => { const u = uwagiObrazu(p); return `<span class="chip ${u.length ? "obow" : "ok"}" title="${esc(u.join(", ") || "obraz OK")}">${u.length ? "⚠" : "✓"} ${esc(p.split("/").pop())}${u.length ? `: ${esc(u.join(", "))}` : ""}</span>`; }).join("")}</div>` : ""}</div>
@@ -2523,6 +2592,7 @@ function teleprompter(startMat, lista) {
       <label>Tempo <input type="range" id="tpTempo" min="10" max="120" value="${ust.tempo}"></label>
       <label>Litery <input type="range" id="tpRozmiar" min="32" max="120" value="${ust.rozmiar}"></label>
       <label class="tp-check"><input type="checkbox" id="tpLustro" ${ust.lustro ? "checked" : ""}> Lustro</label>
+      <label class="tp-check" title="Czytana linia tuż pod górną krawędzią ekranu, przy kamerze: wzrok prawie w obiektywie"><input type="checkbox" id="tpObiektyw" ${ust.obiektyw ? "checked" : ""}> Przy obiektywie</label>
       <small>spacja: start/pauza · ↑↓: przewiń · ←→: kwestia</small>
     </div>`;
   document.body.appendChild(tp);
@@ -2561,6 +2631,8 @@ function teleprompter(startMat, lista) {
   $("#tpTempo", tp).oninput = (e) => { ust.tempo = Number(e.target.value); zapiszUst(); };
   $("#tpRozmiar", tp).oninput = (e) => { ust.rozmiar = Number(e.target.value); styl(); zapiszUst(); };
   $("#tpLustro", tp).onchange = (e) => { ust.lustro = e.target.checked; styl(); zapiszUst(); };
+  tp.classList.toggle("tp-obiektyw", !!ust.obiektyw);
+  $("#tpObiektyw", tp).onchange = (e) => { ust.obiektyw = e.target.checked; tp.classList.toggle("tp-obiektyw", ust.obiektyw); zapiszUst(); };
   okno.onclick = () => (gra ? pauza() : graj());
   pokazKw();
 }
@@ -2579,21 +2651,65 @@ async function listaPomyslow() {
   box.innerHTML = l.length ? `<h3 style="margin-top:8px">Pomysły w trakcie rozmowy</h3><div class="pm-kafle">${l.map((p) => `<button class="pm-kafel" data-pm="${esc(p.id)}"><span class="chip">${esc(ETAPY_PM.find(([k]) => k === p.etap)?.[1] || p.etap)}</span><b>${esc(p.tytul)}</b>${p.hook ? `<small>🪝 ${esc(p.hook.replace(/\*/g, ""))}</small>` : ""}<small class="podpowiedz">${esc(p.data)}</small></button>`).join("")}</div>` : "";
   box.querySelectorAll("[data-pm]").forEach((b) => (b.onclick = () => otworzPomysl(b.dataset.pm)));
 }
+// Kontrola przedmiotów (SAM 3) idzie w tle po wgraniu: dopytujemy co 4 s (maks. 6 min), a gdy przedmiotu nie widać,
+// pokazujemy to samo okno „Warto nagrać jeszcze raz?”. pliki: [{ plik: "raw/M3_x.mp4", mid, nazwa }].
+function czekajNaPrzedmioty(projekt, pliki) {
+  if (!pliki.length) return;
+  const start = Date.now();
+  const krok = async () => {
+    let k = {};
+    try { k = await api(`/api/projekt/${encodeURIComponent(projekt)}/kontrola-nagran`); } catch {}
+    const czeka = pliki.filter((x) => (k[x.plik]?.przedmioty?.stan || "w_trakcie") === "w_trakcie");
+    if (czeka.length && Date.now() - start < 6 * 60 * 1000) return setTimeout(krok, 4000);
+    const uwagi = pliki.flatMap((x) => (k[x.plik]?.przedmioty?.uwagi || []).map((u) => `${x.mid} · ${x.nazwa}: ${u}`));
+    if (S.projekt?.nazwa === projekt) odswiezProjekt();
+    if (uwagi.length) modal(`<h2>Warto nagrać jeszcze raz?</h2><p class="podpowiedz">System obejrzał nagrania i sprawdził, czy widać przedmioty z planu.</p><ul>${uwagi.map((u) => `<li>${esc(u)}</li>`).join("")}</ul><div class="rzad"><button class="btn" onclick="zamknijModal()">OK</button></div>`);
+    else {
+      const ok = pliki.filter((x) => k[x.plik]?.przedmioty?.stan === "gotowe");
+      if (ok.length) toast(`✓ Widać przedmioty z planu: ${[...new Set(ok.flatMap((x) => k[x.plik].przedmioty.wymagane || []))].join(", ")}`, 3500);
+    }
+  };
+  setTimeout(krok, 4000);
+}
 // Wgrywanie materiałów ze scenariusza do raw/ projektu (z postępem).
 function wgrajMaterial(mid, pliki) {
   const P = S.projekt;
-  let i = 0;
+  let i = 0, przygotowanie = false;
+  const uwagiPoWgraniu = [], przedmioty = [];
   const nastepny = () => {
-    if (i >= pliki.length) { toast("Wgrane ✓", 1500); return odswiezProjekt(); }
+    if (i >= pliki.length) {
+      czekajNaPrzedmioty(P.nazwa, przedmioty);
+      if (przedmioty.length) toast(`Sprawdzam jeszcze, czy widać: ${[...new Set(przedmioty.flatMap((x) => x.co))].join(", ")} (ok. pół minuty)`, 3500);
+      if (uwagiPoWgraniu.length) modal(`<h2>Warto nagrać jeszcze raz?</h2><p class="podpowiedz">Szybka kontrola po wgraniu. Możesz dograć teraz albo zostawić, jeśli tak miało być.</p><ul>${uwagiPoWgraniu.map((u) => `<li>${esc(u)}</li>`).join("")}</ul><div class="rzad"><button class="btn" onclick="zamknijModal()">OK</button></div>`);
+      else toast(przygotowanie ? "Wgrane ✓ Wszystkie materiały są: przygotowuję montaż w tle" : "Wgrane ✓", przygotowanie ? 4000 : 1500);
+      return odswiezProjekt();
+    }
     const f = pliki[i++];
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `/api/projekt/${encodeURIComponent(P.nazwa)}/material/${encodeURIComponent(mid)}?nazwa=${encodeURIComponent(f.name)}`);
     xhr.upload.onprogress = (e) => { if (e.lengthComputable) toast(`Wgrywam ${mid}: ${f.name} ${Math.round((e.loaded / e.total) * 100)}%`, 4000); };
-    xhr.onload = () => { if (xhr.status >= 300) { let j = {}; try { j = JSON.parse(xhr.responseText); } catch {} blad(new Error(j.blad || "Nie udało się wgrać")); } nastepny(); };
+    xhr.onload = () => {
+      let j = {}; try { j = JSON.parse(xhr.responseText); } catch {}
+      if (xhr.status >= 300) blad(new Error(j.blad || "Nie udało się wgrać"));
+      else {
+        if (j.kontrola?.uwagi?.length) uwagiPoWgraniu.push(`${mid} · ${f.name}: ${j.kontrola.uwagi.join("; ")}`);
+        if (j.przygotowanie) przygotowanie = true;
+        if (j.przedmioty?.sprawdzam?.length) przedmioty.push({ plik: j.plik, mid, nazwa: f.name, co: j.przedmioty.sprawdzam });
+      }
+      nastepny();
+    };
     xhr.onerror = () => { blad(new Error("Nie udało się wgrać " + f.name)); nastepny(); };
     xhr.send(f);
   };
   nastepny();
+}
+// Stan przygotowania montażu (scripts/montuj.mjs, kompozycja/przebieg.json): panel odpala je sam po ostatnim obowiązkowym materiale.
+function przebiegPrzygotowania(pr) {
+  if (!pr?.kroki?.length) return "";
+  const trwa = !pr.koniec, bledy = pr.kroki.filter((k) => k.stan === "blad");
+  const ikona = (k) => ({ zrobiony: "✓", nie_trzeba: "·", pominiety: "–", blad: "!", w_trakcie: "⏳" })[k.stan] || "·";
+  return `<details class="podpowiedz" ${bledy.length ? "open" : ""}><summary>${trwa ? "⏳ Przygotowuję montaż w tle…" : bledy.length ? `⚠ Przygotowanie montażu z uwagami (${bledy.length})` : "✓ Nagrania przygotowane do montażu: kliknij „Claude: sprawdź i ułóż”"}</summary>
+    <ul>${pr.kroki.map((k) => `<li>${ikona(k)} ${esc(k.opis)}${k.uwaga ? `: ${esc(k.uwaga)}` : ""}</li>`).join("")}</ul></details>`;
 }
 function kartaMaterialowProjektu() {
   const sc = S.projekt.scenariusz;
@@ -2605,6 +2721,7 @@ function kartaMaterialowProjektu() {
   return `<div class="karta pm-materialy-proj"><div class="naglowek"><div><h3>📦 Materiały ze scenariusza <small class="podpowiedz">${jest}/${ob.length} obowiązkowych</small></h3><p>${hook ? `Hook: <b>${esc(hook.tekst.replace(/\*/g, ""))}</b>. ` : ""}Wgraj pliki przy każdym punkcie (albo przeciągnij je na kartę). Trafią do raw/ z numerem materiału w nazwie.</p></div>
     <button class="btn" data-asystent-materialy ${jest ? "" : 'disabled title="Najpierw wgraj materiały"'}>✦ Claude: sprawdź i ułóż wg scenariusza</button></div>
     <div class="pasek-postepu-mat"><div style="width:${ob.length ? Math.round((jest / ob.length) * 100) : 0}%"></div></div>
+    ${przebiegPrzygotowania(S.projekt.przebieg)}
     <div class="pm-materialy">${mat.map((x) => kartaMaterialu(x, true)).join("")}</div></div>`;
 }
 function podepnijMaterialy(root) {
@@ -2752,18 +2869,10 @@ function promptMaterialow() {
 Projekt rolki: ${P.nazwa} (folder ${P.sciezka}). Scenariusz i lista materiałów: ${P.sciezka}/scenariusz.json (pole materialy[].pliki = wgrane pliki w raw/; pliki w raw/ nazywają się jak materialy[].nazwa_pliku, np. M1_mowa_hook.mp4, kolejne podejścia _2, _3; materialy[].teleprompter = co ${OS().mian} miała powiedzieć, porównaj z transkrypcją i wybierz najlepsze podejście). Brief: ${P.sciezka}/brief.md, montaż: ${P.sciezka}/kompozycja/rolka.json.
 ${uwagaMontazu()}
 ${kontekstOpcjiAI()}
-${OS().mian} wgrała materiały do rolki, którą razem zaplanowałyście. Twoje zadanie:
-1. Sprawdź każdy wgrany plik (ffprobe: orientacja, długość; w razie potrzeby wyciągnij klatkę ffmpeg i obejrzyj ją): czy pasuje do opisu materiału, czy jest ostry i jasny. Krótko powiedz, co jest super, a co warto nagrać jeszcze raz.
-2. Uruchom npm run normalizuj -- ${P.nazwa} --cisza (jeśli proxy/ jest puste albo nieaktualne). Mowę dopasowuje skrypt: jeśli ${P.sciezka}/napisy/kwestie.json nie istnieje albo jest starszy niż nagrania z mową, uruchom npm run dopasuj-kwestie -- ${P.nazwa}. NIE zgaduj cięć mowy i NIE uruchamiaj zwykłego transkrybuj na nagraniach z kwestiami.
-   Dopasuj ujęcia do planu przez node scripts/dopasuj-ujecia.mjs "${P.sciezka}". Odczytaj kompozycja/dopasowania-ujec.json z projektu i sprawdź wskazane przedziały, zanim wybierzesz przebitki.
-3. Ułóż rolka.json według scenariusza: każda kwestia = ujęcie z kwestie.json -> kwestie[].wybrane (src = wybrane.plik, od = wybrane.od, do = wybrane.do, "dzwiek": true), w kolejności ze scenariusza; nie zmieniaj tych czasów (${OS().mian} mogła wybrać podejście ręcznie). Kwestia bez "wybrane" = powiedz ${OS().cel}, której brakuje. Gdy "wybrane" ma "segmenty", przepisz je do ujęcia ("segmenty": [[od, do], ...]): zloz wytnie „yyy” i pauzy i zamaskuje skoki zmianą kadru. Każde ujęcie z kwestią oznacz "kwestia": "M1.1". Napisy idą same z rolka.json -> napisy.zrodla (ustawia je dopasuj-kwestie, nie ruszaj).
-   Montaż na poziomie eksperckim:
-   - PRZEBITKI NAD GŁOSEM (L-cut): gdy kwestia mówi o czymś, co widać na innym materiale (zabieg, preparat, efekt), dodaj do ujęcia z kwestią "przebitki": [{"src": "proxy/M3_x.mp4", "od": 0, "start": sekunda od początku ujęcia, "czas": 1.2-2}]. Głos leci dalej, obraz pokazuje to, o czym mowa. Zwykle 1 przebitka na kwestię dłuższą niż 3 s, nigdy w pierwszej 1 s kwestii (widz ma zobaczyć twarz).
-   - TEMPO: nudne przygotowanie zabiegu przyspiesz ("tempo": 2-3, ujęcie jest wtedy bez dźwięku), efekt i odsłonięcie zostaw w tempie 1.
-   - OBRAZ: przeczytaj ${P.sciezka}/proxy/.obraz.json. Ujęć z uwagami „za ciemne”, „przepalone”, odcień nie dawaj na start ani na efekt końcowy; jeśli są kluczowe, powiedz ${OS().cel}, co nagrać jeszcze raz i jak (światło z okna, lampa).
-   - REŻYSERIA: odczytaj scenariusz[].rezyseria. Czasy w zdarzeniach są względem danej sceny. Kotwicz je do odpowiedniej kwestii po dopasowaniu i mikrocięciach, zgodnie z polem synchronizacja. Zrealizuj zatwierdzone elementy z dostępnym materiałem. Pozostałe są propozycjami do potwierdzenia. Gdy brakuje zdjęcia, nagrania lub źródła liczb, wskaż konkretną potrzebę. Komentarz jest rzeczywisty tylko wtedy, gdy ma powiązany zatwierdzony materiał typu komentarz z rzeczywistym źródłem. W pozostałych przypadkach umieść w kadrze podpis „Komentarze ilustracyjne”. Bez wygenerowanych reakcji sugerujących liczebność i bez fikcyjnej tożsamości.
-   Pozostałe ujęcia (b-roll) w czasach ze scenariusza (z proxy/), hook-tytul z wybranym hookiem od 0 s, plansze z na_ekranie, przed-po jeśli są zdjęcia przed/po, CTA na końcu. Użyj decyzji z rolka.json przed propozycjami ze scenariusza. Podsumuj, które techniki pasują i które pomijasz. Potem npm run zloz -- ${P.nazwa}.
-4. Jedno pytanie naraz, ostatnia linia: OPCJE: a | b | c. Najwyżej 4 pytania. Na koniec napisz, co zrobiłaś i co kliknąć dalej (wersja robocza w kroku Render), a w ostatniej linii: GOTOWE
+${OS().mian} wgrała materiały do rolki, którą razem zaplanowałyście. Pracujesz w TRYBIE SCENARIUSZA: przeczytaj .claude/skills/rolki-beauty/references/tryb-scenariusza.md i zrób dokładnie to, co opisuje (karta reżyserska: npm run karta -- ${P.nazwa}, przygotowanie bez pytania, sprawdzenie każdego pliku, ułożenie rolka.json z kwestie.json, przebitki, tempo, obraz, plan montażu z kompozycja/plan-montazu.json, reżyseria scen i szablony z references/mapa-animacji.md, sugestie nagrań, zloz). Kąt, hook, kolejność scen i CTA są przyjęte: nie zmieniaj ich i nie pytaj o nie.
+Funkcje montażu: realizuj materialy[].pod_funkcje i sprawdź w scripts/katalog-funkcji.mjs, czy nagrania spełniają ich warunek NAGRAJ; gdy nie, powiedz krótko, co dograć, żeby funkcja zadziałała.
+Po złożeniu uruchom npm run zgodnosc -- ${P.nazwa} i popraw krytyczne braki (sceny bez ujęcia, niezrealizowane zatwierdzone zdarzenia), zanim skończysz.
+Pytaj tylko o to, czego scenariusz nie rozstrzyga (zgoda na wizerunek, brakujący materiał). Jedno pytanie naraz, ostatnia linia: OPCJE: a | b | c. Najwyżej 3 pytania. Na koniec napisz, co zrealizowałaś, co pominęłaś i dlaczego, czego brakuje i co kliknąć dalej (wersja robocza w kroku Render), a w ostatniej linii: GOTOWE
 Nigdy nie zakładaj zgody na wizerunek klientki. Zero obietnic medycznych. Nie renderuj finalu.`;
 }
 
@@ -2776,6 +2885,8 @@ Nigdy nie zakładaj zgody na wizerunek klientki. Zero obietnic medycznych. Nie r
     [S.start, S.szablony, S.formaty, S.hooki, S.muzyka, S.lottie] = [start, ...(await Promise.all([api("/api/szablony"), api("/api/formaty"), api("/api/hooki"), api("/api/muzyka"), api("/api/lottie").catch(() => [])]))];
     // odmiana imienia (moduł /lib/osoba.mjs) przed pierwszym ekranem, żeby powitanie miało wołacz
     if (!window.odmienImie) await new Promise((ok) => { window.addEventListener("osoba-gotowa", ok, { once: true }); setTimeout(ok, 2000); });
+    // katalog funkcji montażu (podpowiedzi „🎬 Nagraj pod efekty” przy materiałach)
+    window.KATALOG_F = await import("/lib/katalog-funkcji.mjs").catch(() => null);
     const k = S.start.config.kolory || {};
     const root = document.documentElement.style;
     if (k.akcent) root.setProperty("--akcent", k.akcent);

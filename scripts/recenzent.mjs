@@ -9,6 +9,7 @@ import path from "node:path";
 import { ROOT, blad, ok, info, uwaga, znajdzProjekt, osobaZConfigu } from "./lib.mjs";
 import { claudeJson, ZASADY_TRESCI, OBIETNICE } from "./claude-json.mjs";
 import { bankDoPromptu } from "./bank-hookow.mjs";
+import { katalogDoPromptu } from "./katalog-funkcji.mjs";
 import { kontekstAI, promptKontekstuAI } from "./kontekst-ai.mjs";
 import { ocenScenariusz, podpisScenariusza, wynikRecenzji, wynikLaczny, KRYTERIA_HOOKA, slowa } from "./ocena-scenariusza.mjs";
 // imię z ustawień (config.json -> gabinet.osoba) w przypadkach: OS.mian, OS.dop, OS.cel, OS.bier; czytane przy każdym użyciu
@@ -79,7 +80,10 @@ JAK OCENIASZ
    Dla każdej: w której sekundzie przewija (liczba) albo null, jeśli ogląda do końca, i dlaczego (jedno zdanie, w jej głowie).
 5. "przewidywanie": % widzów zostających po 3 s i % oglądających do końca (realistycznie dla małego konta beauty: zwykle 30-60% po 3 s i 10-35% do końca).
 6. "dynamika": ocena 1-10 tempa całej rolki (null bez scenariusza) i najsłabszy moment (od, do, dlaczego).
-7. "poprawki": maks. 3, najpierw hook, potem dynamika. Każda: co zmienić, dlaczego i gotowy przykład tekstu albo obrazu.
+7. "poprawki": maks. 3, najpierw hook, potem dynamika. Każda: co zmienić, dlaczego i gotowy przykład tekstu albo obrazu. Jeśli poprawkę da się zrobić funkcją montażu panelu (lista niżej), nazwij ją w "co" i w "przyklad" napisz, co dokładnie nagrać (kadr, ruch, zapas sekund); to najtańsza droga do lepszego hooka i dynamiki.
+
+FUNKCJE MONTAŻU PANELU (NAGRAJ = co trzeba mieć w nagraniu):
+${katalogDoPromptu()}
 
 ZASADY PROPOZYCJI: ${ZASADY_TRESCI}`;
 

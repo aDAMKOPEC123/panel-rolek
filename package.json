@@ -47,7 +47,15 @@
     "pomysly": "node scripts/szybkie-pomysly.mjs",
     "instagram": "node scripts/instagram.mjs",
     "paczka": "node scripts/paczka.mjs",
-    "gabinet": "node scripts/gabinet.mjs"
+    "gabinet": "node scripts/gabinet.mjs",
+    "zgodnosc": "node scripts/zgodnosc-scenariusza.mjs",
+    "karta": "node scripts/karta-rezyserska.mjs",
+    "montuj": "node scripts/montuj.mjs",
+    "obiekty-auto": "node scripts/obiekty-auto.mjs",
+    "instaluj-sam": "node scripts/instaluj-sam.mjs",
+    "modele": "node scripts/modele.mjs",
+    "mapa-przedmiotow": "node scripts/mapa-przedmiotow.mjs",
+    "gesty-auto": "node scripts/gesty-auto.mjs"
   },
   "engines": {
     "node": ">=22"

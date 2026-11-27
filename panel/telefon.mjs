@@ -48,7 +48,7 @@ export function wylaczTelefon() {
 }
 
 /**
- * Włącza serwer telefonu. api = funkcje panelu: rolki(), materialy(projekt), wgrajMaterial(p, mid, nazwa, req), wgrajRaw(p, nazwa, req), wgrajInbox(nazwa, req), marka().
+ * Włącza serwer telefonu. api = funkcje panelu: rolki(), materialy(projekt), kontrola(projekt) (wynik kontroli nagrań), wgrajMaterial(p, mid, nazwa, req), wgrajRaw(p, nazwa, req), wgrajInbox(nazwa, req), marka().
  */
 export function wlaczTelefon(api) {
   if (T.serwer) { T.ostatni = Date.now(); return Promise.resolve(stanTelefonu()); }
@@ -76,6 +76,8 @@ export function wlaczTelefon(api) {
       if (req.method === "GET" && p === "/api/rolki") return json(res, { marka: api.marka(), rolki: api.rolki() });
       let r = p.match(/^\/api\/rolka\/([^/]+)$/);
       if (req.method === "GET" && r) return json(res, api.materialy(decodeURIComponent(r[1])));
+      r = p.match(/^\/api\/rolka\/([^/]+)\/kontrola$/);
+      if (req.method === "GET" && r) return json(res, api.kontrola(decodeURIComponent(r[1])));
       const nazwa = url.searchParams.get("nazwa");
       const zapisz = async (fn, gdzie) => {
         const w = await fn();
