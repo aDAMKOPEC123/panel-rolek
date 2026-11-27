@@ -116,6 +116,28 @@
     if (c) c.onclick = () => { if (!confirm("Wrócić do poprzedniej wersji panelu? Projekty i ustawienia zostają.")) return; zamknijModal(); uruchom("aktualizacje", ["--cofnij"], { opis: "Przywracanie poprzedniej wersji", po: ({ kod } = {}) => { if (kod === 0) poAktualizacji(null, true); } }); };
   }
 
+  // Koszty AI (scripts/koszty-ai.mjs, GET /api/koszty): suma miesiąca, rodzaje, rolki, ostatnie wywołania
+  const NAZWY_KOSZTOW = { autopilot: "🪄 Autopilot", asystent: "✦ Asystent i poprawki", pomysl: "💡 Scenarzystka", recenzent: "🎯 Recenzentka", "turniej-hookow": "🏆 Turniej hooków", dopracuj: "✦ Dopracuj", "plan-tygodnia": "🗓️ Plan tygodnia", "szybkie-pomysly": "💡 Gotowe pomysły", rozpoznaj: "🔎 Rozpoznanie nagrań", "audyt-autopilota": "🔍 Recenzja montażu", "dobierz-montaz": "🎬 Dobór montażu", rezyseruj: "🎬 Reżyseria", gabinet: "🏥 Profil gabinetu", "research-hook": "📚 Bank hooków", server: "Panel" };
+  async function oknoKosztow(miesiac) {
+    let d;
+    try { d = await api(`/api/koszty${miesiac ? `?m=${miesiac}` : ""}`); } catch (e) { return blad(e); }
+    const usd = (x) => `${Number(x || 0).toFixed(2).replace(".", ",")} USD`;
+    const [r, mc] = d.miesiac.split("-").map(Number);
+    const poprz = `${mc === 1 ? r - 1 : r}-${String(mc === 1 ? 12 : mc - 1).padStart(2, "0")}`;
+    const nast = `${mc === 12 ? r + 1 : r}-${String(mc === 12 ? 1 : mc + 1).padStart(2, "0")}`;
+    const m = modal(`<h2>💰 Koszty AI · ${esc(new Date(r, mc - 1, 1).toLocaleDateString("pl-PL", { month: "long", year: "numeric" }))}</h2>
+      <p class="podpowiedz">Każda rozmowa z Claude i każda ocena. Przy logowaniu kontem Claude to równowartość cen API, czyli zużycie limitu konta; przy kluczu API prawdziwy koszt.${d.od ? ` Dziennik od ${esc(new Date(d.od).toLocaleDateString("pl-PL"))}, razem ${usd(d.razem_wszystko)}.` : ""}</p>
+      <p style="font-size:22px;margin:6px 0"><b>${usd(d.suma)}</b> <small class="podpowiedz">${d.ile} ${d.ile === 1 ? "wywołanie" : d.ile % 10 >= 2 && d.ile % 10 <= 4 && (d.ile % 100 < 12 || d.ile % 100 > 14) ? "wywołania" : "wywołań"}</small></p>
+      ${d.wg_rodzaju.length ? `<h3>Na co</h3><ul>${d.wg_rodzaju.map((x) => `<li>${esc(NAZWY_KOSZTOW[x.rodzaj] || x.rodzaj)}: <b>${usd(x.suma)}</b> <small class="podpowiedz">(${x.ile}×, średnio ${usd(x.srednio)})</small></li>`).join("")}</ul>` : '<p class="podpowiedz">W tym miesiącu nic.</p>'}
+      ${d.wg_rolki.length ? `<h3>Rolki</h3><ul>${d.wg_rolki.map((x) => `<li>${esc(x.projekt.replace(/^\d{4}-\d{2}-\d{2}_/, ""))}: ${usd(x.suma)} <small class="podpowiedz">(${x.ile}×)</small></li>`).join("")}</ul>` : ""}
+      <details><summary>Ostatnie wywołania</summary><ul>${d.ostatnie.map((x) => `<li><small>${esc(new Date(x.data).toLocaleString("pl-PL"))}</small> ${esc(NAZWY_KOSZTOW[x.rodzaj] || x.rodzaj)}: ${usd(x.koszt_usd)}${x.tury ? ` · ${x.tury} tur` : ""}${x.model ? ` · <small>${esc(x.model)}</small>` : ""}</li>`).join("")}</ul></details>
+      <div class="rzad" style="justify-content:space-between;margin-top:10px"><span><button class="btn maly jasny" id="kPop">← ${esc(poprz)}</button> <button class="btn maly jasny" id="kNast">${esc(nast)} →</button></span><button class="btn" id="kOk">Gotowe</button></div>`);
+    $a("#kOk", m).onclick = zamknijModal;
+    $a("#kPop", m).onclick = () => oknoKosztow(poprz);
+    $a("#kNast", m).onclick = () => oknoKosztow(nast);
+  }
+
+  window.oknoKosztow = oknoKosztow;
   window.oknoModeli = oknoModeli;
   window.oknoWersji = oknoWersji;
   setTimeout(() => sprawdz(false), 4000);

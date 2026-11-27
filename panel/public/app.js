@@ -1463,11 +1463,12 @@ $("#opcjeBtn").onclick = () => {
   const m = modal(`<h2>Opcje panelu</h2><p class="podpowiedz" style="margin-bottom:14px">Pomoce w panelu. Każdą włączasz albo wyłączasz: Tak albo Nie. Wybór zapamiętuje ta przeglądarka.</p>
     <div class="efekty" id="opcjeLista">${OPCJE_PANELU.map(([k, ik, n, o]) => `<div class="efekt ${opcja(k) ? "wlaczony" : ""}" data-ef="${k}"><span class="efekt-ikona">${ik}</span><div class="efekt-opis"><b>${n}</b><p>${o}</p></div>${takNie(k, opcja(k))}</div>`).join("")}</div>
     ${S.projekt ? `<p class="podpowiedz">Efekty montażu (zbliżenia, emoji, dźwięki, pasek postępu) włączasz w kroku <a href="#" id="doStylu">Styl</a>.</p>` : ""}
-    <div class="rzad" style="justify-content:space-between;margin-top:12px"><button class="btn jasny" id="opcjeGabinet">⚙ Ustawienia gabinetu (kreator)</button><button class="btn jasny" id="opcjeIG">📸 Instagram</button><button class="btn jasny" id="opcjeModele">🧠 Modele AI</button><button class="btn jasny" id="opcjeWersja">🔄 Wersja panelu</button><button class="btn" id="opcjeOk">Gotowe</button></div>`);
+    <div class="rzad" style="justify-content:space-between;margin-top:12px"><button class="btn jasny" id="opcjeGabinet">⚙ Ustawienia gabinetu (kreator)</button><button class="btn jasny" id="opcjeIG">📸 Instagram</button><button class="btn jasny" id="opcjeModele">🧠 Modele AI</button><button class="btn jasny" id="opcjeWersja">🔄 Wersja panelu</button><button class="btn jasny" id="opcjeKoszty">💰 Koszty AI</button><button class="btn" id="opcjeOk">Gotowe</button></div>`);
   $("#opcjeGabinet", m).onclick = () => { zamknijModal(); otworzKreator(0); };
   $("#opcjeIG", m).onclick = () => { zamknijModal(); oknoInstagrama(); };
   $("#opcjeModele", m).onclick = () => window.oknoModeli?.();
   $("#opcjeWersja", m).onclick = () => window.oknoWersji?.();
+  $("#opcjeKoszty", m).onclick = () => window.oknoKosztow?.();
   podepnijTakNie($("#opcjeLista", m), (k, v) => { m.querySelector(`[data-ef="${k}"]`).classList.toggle("wlaczony", v); ustawOpcje(k, v); });
   $("#opcjeOk", m).onclick = zamknijModal;
   const ds = $("#doStylu", m); if (ds) ds.onclick = (e) => { e.preventDefault(); zamknijModal(); idz(3); };
@@ -1843,7 +1844,7 @@ function promptAutopilota(P) {
   const n = P.nazwa;
   const scen = P.scenariusz?.scenariusz?.length ? P.scenariusz : null;
   const hookScen = scen?.hooki?.find((h) => h?.wybrany) || scen?.hooki?.[0];
-  return `Użyj skilla rolki-beauty (.claude/skills/rolki-beauty/SKILL.md) i zasad z CLAUDE.md (sekcja „Jak to działa” opisuje funkcje i pola rolka.json).
+  return `Użyj skilla rolki-beauty (.claude/skills/rolki-beauty/SKILL.md) i zasad z CLAUDE.md. Pola rolka.json: .claude/skills/rolki-beauty/references/rolka-json.md (nie czytaj scripts/zloz.mjs), działanie funkcji: docs/MONTAZ.md (tylko potrzebna sekcja).
 
 Jesteś AUTOPILOTEM montażu. ${OS().mian} wrzuciła nagrania do rolki ${n} (folder ${P.sciezka}, pliki w raw/). Rozpoznaj nagrania, zrób krótki wywiad i zmontuj rolkę zgodnie z decyzjami. Panel po otrzymaniu montażu sam uruchamia sprawdzanie i render.
 

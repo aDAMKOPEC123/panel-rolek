@@ -3,6 +3,8 @@
 // prompt przez stdin. Zwraca { dane, koszt, czas_s }.
 import os from "node:os";
 import { spawn, spawnSync } from "node:child_process";
+import path from "node:path";
+import { zapiszKoszt } from "./koszty-ai.mjs";
 
 let bin = null;
 // Krótki prompt systemowy zamiast domyślnego Claude Code: bez listy narzędzi, skilli, wtyczek i MCP z instalacji
@@ -19,7 +21,8 @@ export function claudeBin() {
 // Ustawienia kosztu: config.json -> claude_ocena { model, effort, budzet_usd } albo zmienne CLAUDE_OCENA_MODEL / _EFFORT.
 // obrazy: katalog z obrazkami do obejrzenia; wtedy Claude dostaje tylko narzędzie Read i pracuje w tym katalogu
 // (rozpoznawanie ujęć). Bez niego: zero narzędzi, katalog tymczasowy systemu.
-export function claudeJson(prompt, schemat, { timeout = 6 * 60 * 1000, model, effort, budzet, obrazy } = {}) {
+// rodzaj: nazwa do dziennika kosztów (01_PROJEKTY/_koszty-ai.jsonl), domyślnie nazwa skryptu, który woła (recenzent, turniej-hookow…).
+export function claudeJson(prompt, schemat, { timeout = 6 * 60 * 1000, model, effort, budzet, obrazy, rodzaj } = {}) {
   const b = claudeBin();
   if (!b) return Promise.reject(new Error("Komenda claude nie jest zainstalowana. Zainstaluj i zaloguj Claude Code w terminalu."));
   const t0 = Date.now();
@@ -36,6 +39,7 @@ export function claudeJson(prompt, schemat, { timeout = 6 * 60 * 1000, model, ef
       clearTimeout(czas);
       let j;
       try { j = JSON.parse(out); } catch { return rej(new Error(`Claude nie zwrócił JSON: ${(err || out).slice(-400)}`)); }
+      zapiszKoszt(j, { zrodlo: "ocena", rodzaj: rodzaj || path.basename(process.argv[1] || "inne").replace(/\.m?js$/, "") });
       if (j.is_error || !j.structured_output) {
         const msg = String(j.result || err || "").slice(0, 400);
         return rej(new Error(/login|auth/i.test(msg) ? `${msg}\nZaloguj Claude Code w terminalu (claude).` : msg || "Brak odpowiedzi."));

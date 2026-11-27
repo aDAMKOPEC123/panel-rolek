@@ -46,7 +46,7 @@ Aplikacja do robienia rolek na Instagram i TikTok dla gabinetu beauty: od nagra�
 Na Macu upscaling AI (Real-ESRGAN) i slow motion RIFE potrzebują wersji tych programów dla macOS w `narzedzia/`; bez nich slow motion używa FFmpeg (minterpolate), a ulepszanie trybu szybkiego.
 
 Skille HyperFrames dla Claude (montaż): `npx hyperframes skills update`.
-Modele AI do efektów dodatkowych (mapa twarzy, zdjęcie 3D, wycinanie obiektów, upscaling) trafiają do folderu `narzedzia/`; opis w `CLAUDE.md` (sekcja „Jak to działa”).
+Modele AI do efektów dodatkowych (mapa twarzy, zdjęcie 3D, wycinanie obiektów, upscaling) trafiają do folderu `narzedzia/`; opis w `docs/MONTAZ.md`, pobieranie w panelu: ⚙ Opcje > 🧠 Modele AI.
 
 ## Aktualizacja istniejącej instalacji
 

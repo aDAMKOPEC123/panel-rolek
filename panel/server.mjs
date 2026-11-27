@@ -38,6 +38,7 @@ import { kontrolaNagrania } from "../scripts/kontrola-nagrania.mjs";
 import { czySprawdzac, zapiszWpis, PLIK_KONTROLI } from "../scripts/kontrola-przedmiotow.mjs";
 import { stanModeli } from "../scripts/modele.mjs";
 import { sprawdzAktualizacje, oznaczWidziane } from "../scripts/aktualizacje.mjs";
+import { zapiszKoszt, podsumowanieKosztow } from "../scripts/koszty-ai.mjs";
 import { funkcjeDlaMaterialu } from "../scripts/katalog-funkcji.mjs";
 
 globalThis.__ROLKI_RZUCAJ = true;
@@ -364,10 +365,14 @@ function claudeDostepny() {
   return claudeBin;
 }
 // sesja: id rozmowy z poprzedniej odpowiedzi (asystent z pytaniami) -> --resume, Claude pamięta rozmowę.
-function claudeZadanie(prompt, projekt, sesja, autopilot = null) {
+// rodzaj (autopilot | asystent | pomysl) i pomysl: do dziennika kosztów (scripts/koszty-ai.mjs).
+function claudeZadanie(prompt, projekt, sesja, autopilot = null, { rodzaj = "asystent", pomysl = null } = {}) {
   const bin = claudeDostepny();
   if (!bin) throw blad400("Komenda claude nie jest zainstalowana. Użyj „Kopiuj prompt”.");
-  const args = ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits",
+  // --strict-mcp-config + --setting-sources project,local: bez globalnych serwerów MCP i wtyczek użytkownika (SEO, marketing…),
+  // które Claude Code wczytuje do każdej tury; skille projektu (.claude/skills) zostają. Zmierzone 2026-11-27: kontekst na
+  // starcie 55 -> 40 tys. tokenów, pierwsza tura 0,24 -> 0,11 USD.
+  const args = ["-p", "--output-format", "stream-json", "--verbose", "--strict-mcp-config", "--setting-sources", "project,local", "--permission-mode", "acceptEdits",
     "--allowedTools", "Read", "Edit", "Write", "Glob", "Grep", "Skill",
     "Bash(npm run:*)", "Bash(npx hyperframes:*)", "Bash(ffmpeg:*)", "Bash(ffprobe:*)", "Bash(node scripts/:*)", "Bash(ls:*)", "Bash(cat:*)"];
   if (sesja) args.unshift("--resume", sesja);
@@ -395,7 +400,10 @@ function claudeZadanie(prompt, projekt, sesja, autopilot = null) {
       } else if (j.type === "result") {
         z.wynik = j.result || "";
         z.bladClaude = j.is_error === true;
-        pokaz.push(j.is_error ? "✗ Claude zakończył z błędem." : "✓ Claude skończył.");
+        const k = zapiszKoszt(j, { zrodlo: "rozmowa", rodzaj, projekt, pomysl });
+        if (k) z.koszt = k.koszt_usd;
+        const kTxt = k ? ` (${k.tury} tur, ${k.koszt_usd.toFixed(2).replace(".", ",")} USD)` : "";
+        pokaz.push(j.is_error ? `✗ Claude zakończył z błędem${kTxt}.` : `✓ Claude skończył${kTxt}.`);
       }
       for (const l of pokaz.join("\n").split("\n")) { z.linie.push(l); for (const s of z.sluchacze) s.write(`data: ${JSON.stringify({ linia: l })}\n\n`); }
       return null;
@@ -813,6 +821,7 @@ trasa("POST", /^\/api\/aktualizacja\/zamknij$/, () => {
   setTimeout(() => process.exit(0), 800);
   return { ok: true };
 });
+trasa("GET", /^\/api\/koszty$/, (m, req, url) => podsumowanieKosztow(/^\d{4}-\d{2}$/.test(url.searchParams.get("m") || "") ? url.searchParams.get("m") : undefined));
 trasa("GET", /^\/api\/modele$/, () => ({ modele: stanModeli(), system: process.platform }));
 // Kreator pierwszego uruchomienia (panel/kreator.mjs, panel/public/kreator.js)
 trasa("GET", /^\/api\/kreator$/, () => { const c = wczytajConfig(); return { ...stanKreatora(), gabinet: c.gabinet, cta: c.cta }; });
@@ -1237,7 +1246,8 @@ trasa("POST", /^\/api\/claude$/, async (m, req) => {
   if (b.autopilot === true) sprawdzZadanieAutopilota(b.projekt);
   const autopilot = b.autopilot === true && { proj: projekt, podpis: podpisMontazuAutopilota(projekt) };
   const brief = projekt ? briefZProjektu(projekt) : kontekstAI({ katalog, dokument: katalog ? czytajJson(path.join(katalog, "pomysl.json"), null) : null });
-  const z = claudeZadanie(`${b.prompt}\n\n${promptKontekstuAI(brief)}`, b.projekt, b.sesja || null, autopilot);
+  const rodzaj = autopilot ? "autopilot" : katalog ? "pomysl" : "asystent";
+  const z = claudeZadanie(`${b.prompt}\n\n${promptKontekstuAI(brief)}`, b.projekt, b.sesja || null, autopilot, { rodzaj, pomysl: katalog ? b.pomysl : null });
   z.autopilot = !!autopilot;
   return zadanieJson(z);
 });

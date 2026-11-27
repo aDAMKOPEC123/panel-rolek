@@ -9,7 +9,7 @@ Ten skill prowadzi proces. Nie dubluje wiedzy o HyperFrames: przy pisaniu lub po
 
 Prowadząca = osoba, która nagrywa i mówi w rolkach: imię z `config.json -> gabinet.osoba` (ustawiasz w kreatorze panelu). W tekstach Claude używa tego imienia, odmienionego.
 
-Wszystko w projekcie jest po polsku. Struktura, komendy i zasady: `CLAUDE.md` w katalogu głównym. Mapa pól `rolka.json` i szablonów: `04_SZABLONY_HF/README.md`.
+Wszystko w projekcie jest po polsku. Struktura, komendy i zasady: `CLAUDE.md` w katalogu głównym. **Pola `rolka.json`: `references/rolka-json.md`** (zamiast czytać `scripts/zloz.mjs`). Pola `dane` szablonów scen: `04_SZABLONY_HF/README.md`. Działanie funkcji montażu: `docs/MONTAZ.md`, części panelu: `docs/PANEL.md` (czytaj tylko potrzebną sekcję).
 
 ## Najpierw wybierz tryb
 

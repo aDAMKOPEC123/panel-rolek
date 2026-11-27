@@ -49,6 +49,8 @@ Przejścia `przenikanie`, `zoom`, `przyciemnienie` to ruch GSAP na ujęciach (wg
 
 ## rolka.json (opis montażu jednej rolki)
 
+Pełna, aktualna lista pól (ujęcia, kadr, zoom, obiekty, śledzenie, napisy, efekty): `.claude/skills/rolki-beauty/references/rolka-json.md`. Poniżej krótki przykład.
+
 ```jsonc
 {
   "tytul": "Laminacja brwi ile trzyma",
