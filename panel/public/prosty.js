@@ -71,6 +71,14 @@ function stanSlowami(status) {
 }
 
 // ---------- rolka ----------
+// Podpowiedzi (panel/public/podpowiedzi.js): po montażu „Co dodał Claude” i maks. 3 „Możesz jeszcze”.
+function kartyPodpowiedziProste(P, film) {
+  const pd = P.podpowiedzi;
+  if (!pd || !window.htmlPodpowiedzi || !(film || rolka().ujecia?.length)) return "";
+  const dod = film && pd.dodane?.length ? `<div class="karta"><h3>🪄 Co dodał Claude</h3>${htmlDodane(pd.dodane, "prosty")}</div>` : "";
+  const moz = pd.mozesz?.length ? `<div class="karta"><h3>✨ Możesz jeszcze</h3><p class="podpowiedz">Pasuje do Twojego filmu. „Dodaj” zrobi to od razu i przygotuje nową wersję roboczą.</p>${htmlPodpowiedzi(pd.mozesz.slice(0, 3), "prosty")}</div>` : "";
+  return dod + moz;
+}
 function ekranRolkiProsty(el) {
   const P = S.projekt;
   const finaly = P.pliki.final.filter((f) => f.typ === "wideo").sort((a, b) => Date.parse(b.data) - Date.parse(a.data));
@@ -94,6 +102,7 @@ function ekranRolkiProsty(el) {
   el.innerHTML = `
     <div class="pr-gora"><button class="btn jasny" id="prWroc">← Moje rolki</button><h1>${esc(/^todo$/i.test(P.pola["tytuł roboczy"] || "") ? P.nazwa : P.pola["tytuł roboczy"] || P.nazwa)}</h1></div>
     <div class="pr-postep">${KROKI_PROSTE.map(([i, t], n) => `<div class="${n + 1 < krok ? "zrobiony" : n + 1 === krok ? "teraz" : ""}"><span>${n + 1 < krok ? "✓" : n + 1}</span>${t}</div>`).join("")}</div>
+    ${window.liniaTeraz ? liniaTeraz(P.podpowiedzi?.teraz) : ""}
     <div class="pr-uklad">
       <div class="pr-film">${film ? telefon(`<video class="odtwarzacz" src="${media(film.sciezka)}&v=${Date.parse(film.data)}" controls playsinline></video>`) : `<div class="pr-brak">${nagrania ? "🎬<br>Tu pojawi się rolka, gdy Claude ją zmontuje." : "📥<br>Najpierw nagrania."}</div>`}
         ${film ? `<p class="podpowiedz" style="text-align:center">${film === final ? "Wersja końcowa" : "👀 Wersja robocza (podgląd, niższa jakość)"} · ${new Date(film.data).toLocaleString("pl-PL", { dateStyle: "short", timeStyle: "short" })}</p>` : ""}</div>
@@ -104,6 +113,7 @@ function ekranRolkiProsty(el) {
         ${nagrania && !ap && !film ? `<div class="karta pr-wyrozniona"><h3>🪄 Zmontujmy to</h3><p class="podpowiedz">${nagrania} ${nagrania === 1 ? "nagranie" : nagrania < 5 ? "nagrania" : "nagrań"} w rolce. Claude je obejrzy, zada kilka pytań i zmontuje rolkę.</p><button class="btn duzy" id="prMontuj">🪄 Zmontuj z Claude</button></div>` : ""}
         ${ap ? `<div class="karta"><h3>💬 Rozmowa z Claude</h3><p class="podpowiedz">${ap.idZadania ? "Trwa montaż lub kontrola." : gotowyFinal ? "Wersja końcowa gotowa." : P.audytAutopilota?.aktualny ? "Sprawdzona wersja robocza czeka na obejrzenie." : "Wróć do rozmowy, aby kontynuować."}</p><button class="btn ${ap.gotowe ? "jasny" : ""}" id="prRozmowa">💬 ${ap.gotowe ? "Otwórz rozmowę" : "Wróć do rozmowy"}</button></div>` : ""}
         ${potrzebaZgody ? `<div class="karta pr-uwaga"><h3>🙋 Zgoda klientki</h3><p>W kadrze jest twarz klientki. Czy zgodziła się na pokazanie jej w rolce?</p><div class="rzad"><button class="btn" id="prZgodaTak">Tak, mam zgodę</button><button class="btn jasny" id="prZgodaNie">Nie</button></div></div>` : ""}
+        ${kartyPodpowiedziProste(P, film)}
         ${film ? `<div class="karta"><h3>✏️ Co poprawić?</h3>
           <div class="chipy pr-szybkie">${["Krótsza", "Mniej tekstu na ekranie", "Mocniejszy początek", "Spokojniejsza", "Inna muzyka"].map((t) => `<button class="chip-btn" data-popraw="${esc(t)}">${esc(t)}</button>`).join("")}</div>
           <textarea id="prPoprawka" rows="2" placeholder="Napisz po swojemu, np. „wytnij moment, gdzie się mylę”"></textarea>
@@ -127,6 +137,7 @@ function ekranRolkiProsty(el) {
   $("#prWroc").onclick = () => { S.projekt = null; idz(0); };
   $("#prZaawansowany").onclick = () => ustawTryb(false);
   podepnijSzukanieUjec(el);
+  if (window.podepnijPodpowiedzi) podepnijPodpowiedzi(el, "prosty");
   podepnijRezyserieProjektu(el);
   podepnijAudytAutopilota(el);
   kartaPresetowMontazu($(".panel-presetow", el));

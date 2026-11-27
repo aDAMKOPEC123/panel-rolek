@@ -997,3 +997,15 @@ body.bez-licencji header, body.bez-licencji #ekran { display: none !important; }
 .gab-podsumowanie { padding-left: 18px; font-size: 14.5px; } .gab-podsumowanie li { margin-bottom: 8px; }
 @media (max-width: 720px) { .gab-zabieg { grid-template-columns: 1fr 1fr; } }
 .pl-dzis.pl-gabinet { background: color-mix(in srgb, var(--uwaga) 14%, var(--bialy)); box-shadow: 0 0 0 2px var(--uwaga); }
+
+/* Podpowiedzi narzędzi (panel/public/podpowiedzi.js) */
+.pr-teraz { margin: 8px 0 14px; padding: 10px 14px; background: var(--bialy); border-left: 4px solid var(--akcent); border-radius: 10px; box-shadow: var(--cien); }
+.pr-teraz small { display: block; margin-top: 2px; }
+.pod-lista { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.pod-poz { display: grid; grid-template-columns: 28px 1fr auto; gap: 8px; align-items: center; padding: 8px 10px; border: 1px solid var(--linia); border-radius: 12px; background: var(--tlo); }
+.pod-ikona { font-size: 20px; text-align: center; }
+.pod-akcje { display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
+.pod-dodane li { padding: 4px 0; }
+.pod-pasuje { margin: 8px 0; padding: 8px 10px; border: 1px dashed var(--akcent); border-radius: 12px; }
+.pod-nie { color: var(--szary); font-size: 12px; margin: 2px 0 6px; }
+@media (max-width: 700px) { .pod-poz { grid-template-columns: 24px 1fr; } .pod-akcje { grid-column: 1 / -1; flex-direction: row; } }

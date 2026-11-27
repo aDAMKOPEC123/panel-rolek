@@ -60,7 +60,7 @@ const REGULY = {
       if (uzyte.has(z.rolka) || u.obiekty?.length) continue;
       uzyte.add(z.rolka);
       out.push(pod("obiekt", { ujecie: z.rolka + 1, t: start, czas: "ok. 2 min",
-        dlaczego: `mówisz „${slowo}” w ${pl(start)} s, a ${p.nazwa} jest wtedy w kadrze`,
+        dlaczego: `mówisz „${slowo}”, a ${p.nazwa} jest wtedy w kadrze`,
         kroki: [skrypt("obiekty-auto", ["--zapisz", "--ujecie", String(z.rolka + 1)])] }));
     }
     return out;
