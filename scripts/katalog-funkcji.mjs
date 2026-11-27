@@ -86,8 +86,40 @@ export function przedmiotZeSlowa(slowo) {
   return p ? { pojecie: p[1], nazwa: p[2] } : null;
 }
 
+// Podpowiedzi narzędzi w panelu (scripts/podpowiedzi.mjs): kiedy funkcja ma sens na konkretnym filmie i czego zwykle
+// brakuje, gdy nie pasuje. Jedno zdanie, językiem prowadzącej. Nowa reguła podpowiedzi = dopisz tu oba teksty.
+const KIEDY = {
+  obiekt: ["gdy mówisz o przedmiocie, a widać go w kadrze: efekt pojawia się dokładnie na tym słowie",
+    "przedmiotu nie widać w chwili, gdy o nim mówisz, albo widać go za krótko"],
+  kamera_na_przedmiot: ["gdy przedmiot jest w kadrze, ale mały: kadr sam do niego podjedzie",
+    "przedmiotu nie widać albo już wypełnia kadr"],
+  operator: ["gdy mówisz do kamery: kadr trzyma Twoją twarz i lekko dobija na ważnych słowach",
+    "w rolce nie ma ujęć, w których mówisz do kamery"],
+  krzywa: ["gdy zabieg trwa długo w jednym ujęciu: środek leci szybciej, efekt zwalnia",
+    "ujęcia są krótkie albo mówisz w nich, więc przyspieszenie zepsułoby mowę"],
+  zajawka: ["gdy masz ujęcie gotowego efektu: pierwsza sekunda rolki pokazuje, do czego dojdziesz",
+    "nie ma ujęcia z gotowym efektem ani zdjęcia po zabiegu"],
+  przed_po: ["gdy masz zdjęcie albo ujęcie przed i po zabiegu: porównanie z suwakiem robi wrażenie",
+    "brakuje zdjęcia przed albo po zabiegu"],
+  gest: ["gdy machasz ręką albo pstrykasz na końcu ujęcia: przejście samo idzie za gestem",
+    "w nagraniach nie ma wyraźnego machnięcia ani pstryknięcia na końcu ujęcia"],
+  tekst_za_postacia: ["gdy zaczynasz rolkę, mówiąc do kamery: duży napis staje za Tobą jak w kampanii",
+    "pierwsze ujęcie nie jest mową do kamery"],
+};
+for (const f of FUNKCJE) if (KIEDY[f.id]) [f.kiedy, f.nie_pasuje] = KIEDY[f.id];
+
+// Narzędzia samego panelu (nie funkcje do nagrania): nie trafiają do promptów agentów ani do enum pod_funkcje.
+export const NARZEDZIA_PANELU = [
+  { id: "mapa_przedmiotow", ikona: "🔎", nazwa: "Sprawdź, co widać w nagraniach", poprawia: ["czytelnosc"],
+    daje: "system ogląda nagrania i zapamiętuje, gdzie widać przedmioty, o których mówisz; potem podpowie efekty na nich",
+    kiedy: "gdy w rolce mówisz o przedmiocie (wkładka, krem, pęseta), a nagrania nie są jeszcze sprawdzone",
+    nie_pasuje: "w rolce nie pada żaden przedmiot z gabinetu", nagraj: "" },
+];
+
 const MAPA = Object.fromEntries(FUNKCJE.map((f) => [f.id, f]));
 export const funkcja = (id) => MAPA[id] || null;
+/** Funkcja montażu albo narzędzie panelu (dla podpowiedzi). */
+export const funkcjaPanelu = (id) => MAPA[id] || NARZEDZIA_PANELU.find((f) => f.id === id) || null;
 
 /** Krótka ściąga do promptów agentów (scenarzystka, reżyseria, autopilot, recenzentka). */
 export function katalogDoPromptu() {

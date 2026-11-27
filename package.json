@@ -56,7 +56,8 @@
     "instaluj-clearvoice": "node scripts/instaluj-clearvoice.mjs",
     "modele": "node scripts/modele.mjs",
     "mapa-przedmiotow": "node scripts/mapa-przedmiotow.mjs",
-    "gesty-auto": "node scripts/gesty-auto.mjs"
+    "gesty-auto": "node scripts/gesty-auto.mjs",
+    "test": "node --test \"tests/**/*.test.mjs\""
   },
   "engines": {
     "node": ">=22"
