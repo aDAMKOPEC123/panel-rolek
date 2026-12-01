@@ -26,7 +26,7 @@ const wpisy = drzewo.stdout.split("\0").filter(Boolean).map((wpis) => {
 if (drzewo.status !== 0 || !wpisy.length) blad("Nie udało się odczytać listy plików z commita.");
 const skopiuj = new Set(wpisy.filter(({ sciezka }) => plikAplikacji(sciezka)).map(({ sciezka }) => sciezka));
 if (!["package.json", "panel/server.mjs", "scripts/aktualizuj.mjs"].every((n) => skopiuj.has(n))) blad("W ostatnim commicie brakuje plików aktualizatora.");
-const pryw = /^(?:config\.json$|\.licencja\.json$|narzedzia\/|(?:00_INBOX|05_ARCHIWUM)\/(?!README\.md$)|01_PROJEKTY\/(?!(?:README\.md$|_SZABLON_ROLKI\/))|02_BRAND\/(?!(?:README\.md|brand\.md|(?:logo|watermark|fonty)\/README\.md)$)|03_BIBLIOTEKA\/(?:muzyka|sfx|research)\/(?!(?:README\.md|kotwice-hookow\.json)$)|\.wydania\/|\.kopia-aktualizacji-|.*KODY_LICENCJI)/u;
+const pryw = /^(?:config\.json$|\.licencja\.json$|narzedzia\/|(?:00_INBOX|05_ARCHIWUM)\/(?!README\.md$)|01_PROJEKTY\/(?!(?:README\.md$|_SZABLON_ROLKI\/))|02_BRAND\/(?!(?:README\.md|brand\.md|(?:logo|watermark|fonty)\/README\.md)$)|03_BIBLIOTEKA\/(?:muzyka|sfx|research)\/(?!(?:README\.md|kotwice-hookow\.json|kotwice-dynamiki\.json|zasady-instagrama\.md)$)|\.wydania\/|\.kopia-aktualizacji-|.*KODY_LICENCJI)/u;
 const niedozwolone = wpisy.filter(({ sciezka, tryb, typ }) => pryw.test(sciezka) || typ !== "blob" || !/^100(?:644|755)$/.test(tryb));
 if (niedozwolone.length) blad(`Commit zawiera pliki, których nie można dołączyć do paczki: ${niedozwolone.slice(0, 5).map((p) => p.sciezka).join(", ")}.`);
 const idx = process.argv.indexOf("--out");

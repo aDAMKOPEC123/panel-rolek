@@ -15,7 +15,7 @@ export function plikAplikacji(nazwa) {
   if (typeof nazwa !== "string" || nazwa.split("/").some((c) => !c || c === "." || c === ".." || /[\\:\u0000-\u001f]|[. ]$/.test(c) || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(c))) return false;
   if (główne.has(nazwa)) return true;
   if (nazwa.split("/").some((c) => c.startsWith(".")) && !nazwa.startsWith(".claude/skills/rolki-beauty/")) return false;
-  return /^(?:scripts\/[^/]+\.(?:mjs|py|md)|panel\/(?:[^/]+\.mjs|README\.md|public\/.+\.(?:js|css|html|jpg|png|woff2)|telefon\/telefon\.html)|docs\/.+\.md|szablon_startowy\/.+\.(?:json|md)|\.claude\/skills\/rolki-beauty\/.+\.md|04_SZABLONY_HF\/(?:[^/]+\.(?:html|json|md)|(?:_katalog|compositions|okladka)\/.+\.html|assets\/demo\/.+\.(?:mp4|webm|png|jpg)))$/u.test(nazwa);
+  return /^(?:scripts\/[^/]+\.(?:mjs|py|md)|panel\/(?:[^/]+\.mjs|README\.md|public\/.+\.(?:js|css|html|jpg|png|woff2)|telefon\/telefon\.html)|docs\/.+\.md|szablon_startowy\/.+\.(?:json|md)|\.claude\/skills\/rolki-beauty\/.+\.md|04_SZABLONY_HF\/(?:[^/]+\.(?:html|json|md)|(?:_katalog|compositions|okladka)\/.+\.html|assets\/demo\/.+\.(?:mp4|webm|png|jpg))|03_BIBLIOTEKA\/research\/(?:README\.md|kotwice-hookow\.json|kotwice-dynamiki\.json|zasady-instagrama\.md))$/u.test(nazwa);
 }
 
 export function skrotPlikuGit(bufor, algorytm = "sha1") {
