@@ -23,6 +23,7 @@ import { generujPomysly, zapiszJakoPomysl } from "./pomysly-ai.mjs";
 import { ocenScenariusz } from "./ocena-scenariusza.mjs";
 import { CELE_PUBLIKACJI, TYPY_PUBLIKACJI, DNI_PUBLIKACJI, rozkladPublikacji, typPublikacji, czyRolka } from "./publikacje.mjs";
 import { KRYTERIA_PUBLIKACJI, recenzujPlanyPublikacji } from "./jakosc-publikacji.mjs";
+import { tekstZeStron } from "./gabinet.mjs";
 
 export { okazje };
 export const PLAN_DIR = path.join(PROJEKTY, "_plan");
@@ -60,15 +61,16 @@ function poprawnaRozpiska(wpis, typ) {
     && wpis.co_nagrac.every((u) => typeof u?.co === "string" && u.co.trim() && typeof u.jak === "string" && u.jak.trim());
 }
 
-function prompt({ od, cele, uwagi, zamien, istniejace, sasiednie = [] }) {
+function prompt({ od, cele, uwagi, zamien, istniejace, sasiednie = [], strony = "" }) {
   const OS = osobaZConfigu();
-  return `Ułóż ${zamien ? "jedną nową propozycję publikacji" : "tygodniowy plan publikacji"} dla gabinetu beauty.
+  return `Nie masz narzędzi ani internetu i nie potrzebujesz ich: strony www wskazane w uwagach panel pobrał za Ciebie (sekcja TREŚĆ STRON Z UWAG), a ocenę scenariuszy (próg punktów, np. 85+) robi automatycznie osobna recenzentka po napisaniu scenariuszy. Nie pisz w "uwagi", że czegoś nie możesz pobrać ani sprawdzić. Prośbę o próg punktów spełnij tak: wybieraj tematy z mocnym, konkretnym hookiem (problem widza, liczba, zaskoczenie) i jasną nagrodą.
+Ułóż ${zamien ? "jedną nową propozycję publikacji" : "tygodniowy plan publikacji"} dla gabinetu beauty.
 TYDZIEŃ: od ${od} (poniedziałek).
 WYMAGANE PUBLIKACJE. Każda data występuje dokładnie raz. Użyj dat i formatu z listy:
 ${cele.map((d) => `- ${d.data} (${NAZWY_DNI[(data(d.data).getDay() + 6) % 7]}): ${TYPY_PUBLIKACJI[d.typ_publikacji].nazwa}, ${CELE_PUBLIKACJI[d.cel_publikacji]}`).join("\n")}
 ${istniejace.length ? `Pozostałe publikacje tego tygodnia (unikaj powtarzania tematów):\n${istniejace.map((d) => `- ${d.data}: ${d.tytul} (${d.format || typPublikacji(d)})`).join("\n")}` : ""}
 ${uwagi ? `UWAGI ${OS.dop.toUpperCase()} NA TEN TYDZIEŃ (najważniejsze): ${uwagi}\n` : ""}
-${kontekstGabinetu({ od: data(od), dni: 10 })}${sasiednie.length ? `ZAPLANOWANE W SĄSIEDNICH TYGODNIACH (nie powtarzaj tematów ani tych samych formatów pod rząd):\n${sasiednie.join("\n")}\n` : ""}
+${strony ? `TREŚĆ STRON Z UWAG (pobrana przez panel; zabiegi i fakty bierz stąd i z profilu gabinetu, cen nie wymyślaj):\n${strony}\n` : ""}${kontekstGabinetu({ od: data(od), dni: 10 })}${sasiednie.length ? `ZAPLANOWANE W SĄSIEDNICH TYGODNIACH (nie powtarzaj tematów ani tych samych formatów pod rząd):\n${sasiednie.join("\n")}\n` : ""}
 ZASADY:
 - Dobieraj różne tematy. Gdy cel jest dowolny, łącz edukację i wizerunek z oszczędną promocją. Jeśli pasuje pytanie klientki, wpisz je w "pytanie_klientki".
 - Rolka: "co_nagrac" to 2–6 konkretnych ujęć, "hook_mowa" to pierwsze zdanie. "nagraj_dnia" to dzień wizyty z grafiku albo dzień przed publikacją. Pierwsza sekunda ma mocny obraz. Twarz klientki tylko za zgodą.
@@ -99,8 +101,11 @@ export async function ulozPlan({ od, dni = ["pn", "sr", "pt"], publikacje, uwagi
     .flatMap((n) => { try { return JSON.parse(fs.readFileSync(path.join(PLAN_DIR, n), "utf8")).dni.map((d) => `- ${d.data}: ${d.tytul} (${d.format || "?"}, ${d.kategoria})`); } catch { return []; } });
   let dane = { dni: [], motyw: stary?.motyw || "", uwagi: stary?.uwagi || "" }, koszt = 0, czas_s = 0;
   let wynikDni;
+  const strony = cele.length && uwagi ? await tekstZeStron(uwagi).catch((e) => ({ tekst: "", strony: [], bledy: [e.message] })) : { tekst: "", strony: [], bledy: [] };
+  if (strony.strony.length) info(`Pobrałem ${strony.strony.length} stron z uwag: ${strony.strony.join(", ")}`);
+  for (const b of strony.bledy) uwaga(`Nie udało się pobrać strony z uwag (${b}).`);
   for (let proba = 0; cele.length && proba < 2; proba++) {
-    const tekst = prompt({ od, cele, uwagi, zamien, istniejace: zachowane, sasiednie });
+    const tekst = prompt({ od, cele, uwagi, zamien, istniejace: zachowane, sasiednie, strony: strony.tekst });
     const r = await generuj(tekst + (proba ? "\nSprawdź wszystkie wymagane daty. Usuń obietnice efektu." : ""), SCHEMAT, { timeout: 5 * 60 * 1000 });
     dane = r.dane; koszt += r.koszt || 0; czas_s += r.czas_s || 0;
     const wpisy = Array.isArray(dane?.dni) ? dane.dni : [];

@@ -78,6 +78,31 @@ function tekstStrony(html) {
     .replace(/<[^>]+>/g, " ").replace(/&(#\d+|#x[0-9a-f]+|\w+);/gi, (m, e) => (e[0] === "#" ? String.fromCodePoint(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : ENCJE[e] ?? m))
     .split("\n").map((l) => l.replace(/\s+/g, " ").trim()).filter((l) => l.length > 1).join("\n");
 }
+/** Tekst stron www podanych w uwagach prowadzącej (plan tygodnia: „przescrapuj tę stronę”). Claude w ocenach nie ma
+ *  internetu, więc pobiera je panel: każdy adres + do 3 podstron z ofertą/cennikiem, razem maks. `maks` znaków.
+ *  Wynik: { tekst, strony: [url], bledy: [„url: powód”] }. Nic nie zapisuje. */
+export async function tekstZeStron(tekstUwag, maks = 24000) {
+  const adresy = [...new Set((String(tekstUwag || "").match(/\bhttps?:\/\/[^\s"'<>]+|\b(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:pl|com|eu|net|org|info|biz|studio|beauty)(?:\/[^\s"'<>]*)?/gi) || [])
+    .map((u) => u.replace(/[.,;:!?)]+$/, "")).map((u) => (/^https?:\/\//i.test(u) ? u : "https://" + u)))].slice(0, 3);
+  const widziane = new Set(), czesci = [], strony = [], bledy = [];
+  let suma = 0;
+  for (const a of adresy) {
+    let glowna;
+    try { glowna = await pobierz(a); } catch (e) { bledy.push(`${a}: ${e.message}`); continue; }
+    const lista = [glowna];
+    for (const u of linki(glowna.html, glowna.url).slice(0, 3)) { try { lista.push(await pobierz(u)); } catch {} }
+    for (const s of lista) {
+      const linie = tekstStrony(s.html).split("\n").filter((l) => { const k = l.toLowerCase(); if (widziane.has(k)) return false; widziane.add(k); return true; });
+      const tx = linie.join("\n").slice(0, 8000);
+      if (tx.length < 40 || suma >= maks) continue;
+      const kawalek = tx.slice(0, maks - suma);
+      suma += kawalek.length; strony.push(s.url);
+      czesci.push(`=== ${s.url} ===\n${kawalek}`);
+    }
+  }
+  return { tekst: czesci.join("\n\n"), strony, bledy };
+}
+
 const WAZNE = /cennik|ceny|cena|price|oferta|offer|zabieg|uslug|usług|service|o-nas|o-mnie|about|nasz|zespol|zespół|podolog|kosmetolog|brwi|rzes|rzęs|twarz|stop|pedicure|manicure|laser|mezo|depilac|makijaz|makijaż|paznok|promoc/i;
 const POMIN = /\.(pdf|jpe?g|png|webp|gif|mp4|zip)(\?|$)|mailto:|tel:|facebook|instagram|booksy\.com\/(?!pl-pl\/\d)|google|youtube|wp-login|\/feed|\/tag\/|\/category\/|polityka|regulamin|cookies|privacy|rodo/i;
 function linki(html, baza) {
