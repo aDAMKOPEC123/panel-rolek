@@ -142,13 +142,19 @@ export async function ulozPlan({ od, dni = ["pn", "sr", "pt"], publikacje, uwagi
 
 export const PROG_RECENZJI = 75;
 
-/** Recenzja (i poprawki) jednego pomysłu w osobnym procesie; zwraca wynik z ostatniej linii dopracuj.mjs albo { blad }. */
-function recenzujPomysl(id, tryb) {
+/** Recenzja (i poprawki) jednego pomysłu w osobnym procesie; zwraca wynik z ostatniej linii dopracuj.mjs albo { blad }.
+ *  etykieta: przedrostek linii przekazywanych do logu (panel i kalendarz pokazują postęp rund, bez tego minuty ciszy). */
+function recenzujPomysl(id, tryb, etykieta = "") {
   const args = tryb === "dopracuj" ? ["--cel", "90"] : ["--prog-rec", String(PROG_RECENZJI), "--rundy", "2"];
   return new Promise((res) => {
     const p = spawn(process.execPath, [path.join(ROOT, "scripts", "dopracuj.mjs"), id, ...args], { cwd: ROOT });
-    let out = "";
-    const zbierz = (b) => { out += b; };
+    let out = "", reszta = "";
+    const zbierz = (b) => {
+      out += b;
+      if (!etykieta) return;
+      const linie = (reszta + b).split(/\r?\n/); reszta = linie.pop();
+      for (const l of linie) { const t = l.replace(/\x1b\[[0-9;]*m/g, "").trim(); if (t && !/^WYNIK_DOPRACUJ|█/.test(t)) console.log(`    ${etykieta} ${t}`); }
+    };
     p.stdout.on("data", zbierz); p.stderr.on("data", zbierz);
     const stop = setTimeout(() => p.kill(), 25 * 60 * 1000);
     p.on("close", (kod) => {
@@ -175,7 +181,8 @@ export async function scenariuszeDlaPlanu(od, tylko = null, recenzja = "dopracuj
     const kolejka = [...gotowe]; // maks. 3 naraz (każda recenzja to osobne sesje Claude), przy dopracowaniu 2 (turniej to 3 sesje naraz)
     await Promise.all(Array.from({ length: Math.min(recenzja === "dopracuj" ? 2 : 3, kolejka.length) }, async () => {
       for (let g; (g = kolejka.shift()); ) {
-        g.rec = await recenzujPomysl(g.id, recenzja);
+        info(`  ${g.d.data} ${g.P.profil?.temat || g.d.tytul}: recenzentka zaczyna…`);
+        g.rec = await recenzujPomysl(g.id, recenzja, `[${g.d.data.slice(5)}]`);
         kosztRec += g.rec.koszt || 0;
         const tytul = g.P.profil?.temat || g.d.tytul;
         if (g.rec.blad) uwaga(`  ${g.d.data} ${tytul}: recenzja się nie udała (${g.rec.blad}); scenariusz zostaje bez niej.`);

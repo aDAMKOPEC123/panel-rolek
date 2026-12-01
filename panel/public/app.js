@@ -75,8 +75,13 @@ function sledz(z, opis, po, logEl) {
   $("#zadanieStop").classList.remove("ukryte");
   document.body.classList.add("trwa");
   odswiezPrzyciski();
+  // Stan zadania dla innych widoków (kalendarz pokazuje panel „Claude pracuje” z logiem): zdarzenie „zadanie” na document.
+  const info = (S.zadanieInfo = { id: z.id, opis, start: Date.now(), ostatnia: Date.now(), linie: [], koniec: false, kod: null, blad: "" });
+  const oglos = () => document.dispatchEvent(new CustomEvent("zadanie", { detail: info }));
+  oglos();
   const es = new EventSource(`/api/zadanie/${z.id}/strumien`);
   const dopisz = (l) => {
+    info.linie.push(l); info.ostatnia = Date.now(); if (info.linie.length > 2000) info.linie.splice(0, info.linie.length - 2000);
     linie.textContent += l + "\n"; linie.scrollTop = linie.scrollHeight;
     if (typeof logEl === "function") logEl(l);
     else if (logEl) { logEl.textContent += l + "\n"; logEl.scrollTop = logEl.scrollHeight; }
@@ -86,8 +91,9 @@ function sledz(z, opis, po, logEl) {
       const d = JSON.parse(ev.data);
       if (d.linie) d.linie.forEach(dopisz);
       if (d.linia) dopisz(d.linia);
-      if (d.zamien) { const t = linie.textContent.split("\n"); t.splice(-2, 1, d.zamien); linie.textContent = t.join("\n"); }
-      if (d.postep != null) { pasek.className = ""; pasek.style.width = d.postep + "%"; }
+      if (d.linie || d.linia || d.zamien || d.postep != null) oglos();
+      if (d.zamien) { const t = linie.textContent.split("\n"); t.splice(-2, 1, d.zamien); linie.textContent = t.join("\n"); info.linie.splice(-1, 1, d.zamien); info.ostatnia = Date.now(); }
+      if (d.postep != null) { pasek.className = ""; pasek.style.width = d.postep + "%"; info.postep = d.postep; }
       if (d.koniec) {
         es.close();
         S.zadanie = null;
@@ -108,6 +114,8 @@ function sledz(z, opis, po, logEl) {
           setTimeout(() => { if (!S.zadanie) box.classList.add("ukryte"); }, 6000);
         }
         odswiezPrzyciski();
+        Object.assign(info, { koniec: true, kod: d.kod, ostatnia: Date.now(), blad: d.kod !== 0 ? $("#zadanieBlad").textContent : "" });
+        oglos();
         const wynik = { kod: d.kod, tekst: txt, wynik: d.wynik, sesja: d.sesja, audyt: d.audyt };
         resolve(wynik);
         if (po) po(wynik);

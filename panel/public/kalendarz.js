@@ -63,6 +63,7 @@ function rysujKalendarz() {
         <button class="btn maly jasny" id="kalZamknij">✕ Zamknij</button>
       </div>
     </div>
+    <section id="kalClaude" class="kal-claude" hidden aria-live="polite"></section>
     <div class="kal-stat">
       <span title="Publikacje w tym miesiącu">🗒️ <b>${st.zaplanowane}</b> w planie</span>
       ${Object.entries(st.formaty || {}).filter(([, n]) => n).map(([id, n]) => `<span data-typ-publikacji="${esc(id)}">${S.start.publikacje.formaty[id].ikona} <b>${n}</b> · ${esc(S.start.publikacje.formaty[id].nazwa)}</span>`).join("")}
@@ -72,6 +73,7 @@ function rysujKalendarz() {
     <div class="kal-siatka">${DNI_KROTKO.map((n) => `<div class="kal-dn">${n}</div>`).join("")}${dni.map(komorka).join("")}</div>
     <p class="podpowiedz kal-legenda">Przeciągnij publikację, żeby zmienić jej dzień. „+” dodaje wpis, a 📋 otwiera grafik gabinetu.</p>
   </div>`;
+  rysujClaude();
   const on = (sel, fn) => { const b = $(sel, el); if (b) b.onclick = fn; };
   on("#kalPoprz", () => { KAL.m = plusMies(KAL.m, -1); odswiezKalendarz(); });
   on("#kalNast", () => { KAL.m = plusMies(KAL.m, 1); odswiezKalendarz(); });
@@ -139,6 +141,70 @@ function oknoGrafiku(dzien, tekst) {
   $("#grTak", m).onclick = async () => { try { await api("/api/grafik", { method: "PUT", body: { wpisy: { [dzien]: $("#grTekst", m).value.trim() } } }); zamknijModal(); odswiezKalendarz(); } catch (e) { blad(e); } };
   $("#grTekst", m).onkeydown = (e) => { if (e.key === "Enter") $("#grTak", m).click(); };
 }
+// ---------- panel „Claude pracuje” (zadanie w tle z app.js: S.zadanieInfo + zdarzenie „zadanie”) ----------
+// Pasek zadań na dole panelu leży pod nakładką kalendarza, więc kalendarz pokazuje własny: co robi Claude, ile to trwa,
+// kiedy był ostatni wpis w logu, cały log i „Przerwij”. Po każdym zapisanym tygodniu kalendarz się odświeża.
+const czasTrwania = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`; };
+const linieZnaczace = (Z) => Z.linie.map((l) => l.replace(/\s+$/, "")).filter((l) => l.trim() && !/^>\s|^\s*█/.test(l));
+function sygnalClaude(ciszy) {
+  return ciszy < 5000 ? "Pisze do logu na bieżąco."
+    : `Ostatni wpis ${czasTrwania(ciszy)} temu.${ciszy > 90000 ? " Claude myśli nad dłuższą odpowiedzią (scenariusz albo recenzja potrafi zająć kilka minut), proces dalej działa." : ""}`;
+}
+/** Co sekundę: tylko licznik i „ostatni wpis”, bez przerysowania logu (zaznaczenie tekstu i przewinięcie zostają). */
+function tykClaude() {
+  const box = $("#kalClaude"), Z = S.zadanieInfo;
+  if (!box || box.hidden || !Z || Z.koniec) return;
+  const teraz = Date.now(), cz = $(".kal-claude-czas", box), sy = $(".kal-claude-sygnal", box);
+  if (cz) cz.textContent = `⏱ ${czasTrwania(teraz - Z.start)}`;
+  if (sy) { sy.textContent = sygnalClaude(teraz - Z.ostatnia); sy.classList.toggle("dlugo", teraz - Z.ostatnia > 90000); }
+}
+function rysujClaude() {
+  const box = $("#kalClaude"), Z = S.zadanieInfo;
+  if (!box) return;
+  if (!Z || (Z.koniec && KAL.claudeZamkniete === Z.id)) { box.hidden = true; return; }
+  box.hidden = false;
+  const lin = linieZnaczace(Z), teraz = Date.now();
+  const krok = (lin[lin.length - 1] || "Uruchamiam…").replace(/^[✓!·✗]\s*/, "").trim();
+  const ciszy = teraz - Z.ostatnia;
+  const stan = Z.koniec ? (Z.kod === 0 ? "ok" : "blad") : "trwa";
+  const tytul = stan === "trwa" ? "✦ Claude pracuje" : stan === "ok" ? "✓ Claude skończył" : "✗ Zadanie przerwane";
+  const log = $("#kalClaudeLog", box);
+  const przewiniety = log && log.scrollTop + log.clientHeight < log.scrollHeight - 8; // nie przeskakuj, gdy ktoś czyta wyżej
+  box.className = `kal-claude ${stan}`;
+  box.innerHTML = `<div class="kal-claude-glowa">
+      <span class="kal-claude-kropka" aria-hidden="true"></span>
+      <b>${tytul}</b><span class="kal-claude-opis">${esc(Z.opis)}</span>
+      <span class="kal-claude-czas" title="Czas od startu">⏱ ${czasTrwania((Z.koniec ? Z.ostatnia : teraz) - Z.start)}</span>
+      <span class="kal-claude-przyciski">
+        <button class="btn maly jasny" id="kalClaudePokaz">${KAL.logOtwarty ? "Ukryj log" : `Pokaż log (${lin.length})`}</button>
+        ${stan === "trwa" ? `<button class="btn maly jasny" id="kalClaudeStop">Przerwij</button>` : `<button class="btn maly jasny" id="kalClaudeZamknij" title="Ukryj">✕</button>`}
+      </span>
+    </div>
+    <div class="kal-claude-krok">${stan === "blad" && Z.blad ? esc(Z.blad) : esc(krok)}</div>
+    ${stan === "trwa" ? `<div class="kal-claude-sygnal ${ciszy > 90000 ? "dlugo" : ""}">${sygnalClaude(ciszy)}</div>` : ""}
+    ${KAL.logOtwarty ? `<pre id="kalClaudeLog" class="log">${esc(lin.join("\n"))}</pre>` : ""}`;
+  const nowy = $("#kalClaudeLog", box);
+  if (nowy) nowy.scrollTop = przewiniety && log ? log.scrollTop : nowy.scrollHeight;
+  $("#kalClaudePokaz", box).onclick = () => { KAL.logOtwarty = !KAL.logOtwarty; rysujClaude(); };
+  const stop = $("#kalClaudeStop", box);
+  if (stop) stop.onclick = () => { stop.disabled = true; stop.textContent = "Przerywam…"; api(`/api/zadanie/${Z.id}/stop`, { method: "POST" }).catch(blad); };
+  const zamknij = $("#kalClaudeZamknij", box);
+  if (zamknij) zamknij.onclick = () => { KAL.claudeZamkniete = Z.id; rysujClaude(); };
+}
+document.addEventListener("zadanie", (e) => {
+  const Z = e.detail;
+  if (!KAL.otwarty) return;
+  rysujClaude();
+  // nowy tydzień albo scenariusz zapisany w trakcie dłuższego zadania: odśwież siatkę (maks. raz na 3 s)
+  const zapisane = Z.linie.filter((l) => /Plan zapisany|Scenariusze gotowe|Scenariusze:|recenzentka \d|Zaplanowane tygodnie/.test(l)).length;
+  if (Z.koniec || zapisane !== KAL.zapisaneLinie) {
+    KAL.zapisaneLinie = zapisane;
+    clearTimeout(KAL.odswiezTimer);
+    KAL.odswiezTimer = setTimeout(odswiezKalendarz, Z.koniec ? 300 : 3000);
+  }
+});
+setInterval(() => { if (KAL.otwarty) tykClaude(); }, 1000);
+
 function oknoMiesiaca(tygodnie) {
   if (tygodnie.length) return oknoUkladania(tygodnie[0], tygodnie);
   toast("Widoczne tygodnie mają już plan");

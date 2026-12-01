@@ -972,6 +972,23 @@ body.kalendarz-on { overflow: hidden; }
 .kal-ig { display: block; font-size: 11px; color: var(--szary); text-decoration: none; background: var(--tlo); border-radius: 8px; padding: 4px 6px; }
 .kal-uloz { margin-top: auto; border: 1px dashed var(--akcent); background: transparent; color: var(--akcent-2); border-radius: 8px; font: inherit; font-size: 11px; padding: 4px; cursor: pointer; }
 .kal-legenda { margin-top: 10px; }
+/* kalendarz: panel „Claude pracuje” (kalendarz.js, rysujClaude) */
+.kal-claude { background: var(--bialy); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; box-shadow: var(--cien); border-left: 4px solid var(--akcent); }
+.kal-claude.ok { border-left-color: var(--ok); } .kal-claude.blad { border-left-color: var(--blad); }
+.kal-claude-glowa { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; }
+.kal-claude-opis { color: var(--szary); }
+.kal-claude-czas { font-variant-numeric: tabular-nums; color: var(--szary); font-size: 13px; }
+.kal-claude-przyciski { margin-left: auto; display: flex; gap: 6px; }
+.kal-claude-kropka { width: 10px; height: 10px; border-radius: 50%; background: var(--akcent); flex-shrink: 0; }
+.kal-claude.trwa .kal-claude-kropka { animation: kal-puls 1.4s ease-in-out infinite; }
+.kal-claude.ok .kal-claude-kropka { background: var(--ok); } .kal-claude.blad .kal-claude-kropka { background: var(--blad); }
+@keyframes kal-puls { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.7); } }
+@media (prefers-reduced-motion: reduce) { .kal-claude.trwa .kal-claude-kropka { animation: none; } }
+.kal-claude-krok { margin-top: 6px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.kal-claude.blad .kal-claude-krok { color: var(--blad); font-weight: 500; }
+.kal-claude-sygnal { margin-top: 2px; font-size: 12.5px; color: var(--szary); }
+.kal-claude-sygnal.dlugo { color: var(--uwaga); }
+.kal-claude .log { max-height: 320px; }
 .pl-przenies { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; padding: 8px 10px; background: var(--tlo); border-radius: 12px; font-size: 13.5px; }
 .pl-przenies input { width: auto; padding: 4px 8px; }
 .pl-postep { margin: 2px 0 0; font-size: 12.5px; }
