@@ -20,6 +20,41 @@ const CIECIE = /cięcie|potem|następnie|→|->|przeskok|zmiana kadru|nowe ujęc
 const REHOOK = /zwrot|\bale\b|uwaga|najważniejsz|a teraz|i tu|czekaj|nie koniec|najlepsze|druga rzecz|trzecia|\d\s*\/\s*\d|niespodzian|tego nie|zaskocz/i;
 const NAGRODA = /efekt|\bpo\b|wynik|odpowied|reakcj|przed i po|przed\/po|finał|gotowe|końcowy|rezultat|zobacz/i;
 const CTA = /zapisz|obserwuj|link w bio|umów|booksy|wyślij|napisz|skomentuj|zostaw|zadzwoń|rezerw|zapisy/i;
+// ---------- treść (grupa „tresc”): najczęstsze zarzuty recenzentki AI zamienione na testy bez AI ----------
+// placeholder zostawiony przez scenarzystkę: [wpisz czas], XX zł, ???, TODO
+const PLACEHOLDER = /\[[^\]]{2,}\]|\bwpisz\b|\bX{2,}\b|\?\?\?|\bTODO\b|\.\.\. ?zł|\bilość\?/i;
+// zapowiedź albo ogólnik zamiast treści zaraz po hooku (sekundy 2-4,5 decydują, czy widz zostaje)
+const ZAPOWIEDZ = /^(a\s+)?(słyszę to|często słyszę|ciągle słyszę|wiele z was|dużo z was|dostaję|pytacie|pytałyście|dzisiaj|dziś|w tym (filmiku|odcinku|filmie)|zaraz (ci |wam )?(pokażę|powiem|zobaczysz)|pokażę (ci|wam)|opowiem|mam dla (was|ciebie)|zobaczcie|posłuchaj|słuchajcie|chcę (ci|wam)|zanim zaczniemy|najpierw powiem)|stopy mają ciężko|skóra ma ciężko|każda z nas|wszystkie to znamy|to temat, który/i;
+// mowa o gabinecie zamiast o widzu (ulotka)
+const ULOTKA = /(^|[\s„"(])u nas\b|\bw naszym\b|\bnasz(ym|a|e)? gabinet|\boferujemy\b|\bwykonujemy\b|\bdorabiamy\b|\bproponujemy\b|\bnasz(ych|ym|e)? (klientek|klientki|zabieg)/i;
+const ULOTKA_NAZWA = /w gabinecie [A-ZŁŚŻŹ]/; // „w gabinecie Wiktorii”: wielkość liter ma znaczenie
+// obraz, który tylko „mówi” (osoba do kamery, gest) i obraz-dowód (pokazuje to, o czym mowa)
+const TYLKO_MOWI = /do kamery|mówi do|gada|gestykul|pokazuje palcami|na palcach|liczy na palcach|gest(em)?\b|siedzi|stoi przy|na tle|kiwa|uśmiecha się do kamery|talking/i;
+const DOWOD = /zbliżen|makro|detal|przebitk|pokazuje na|pokazuje (efekt|produkt|narzędzie|stop|brw|rzęs|skór|paznok)|przed i po|przed\/po|efekt|nakłada|demonstr|w trakcie|zabieg|narzędzi|produkt|split|porówn|lupa|kadr na|ręce|dłoń z|aplikuj|szczotecz|pęset|frez|pilnik|wosk|pianka|wkładk|skan/i;
+// święta, miesiące i dni piszemy wielką literą, ale to nie nazwy sprzętu
+const SWIETA = /^(Mikołaj|Święt|Boż|Wigil|Sylwest|Walentyn|Wielkan|Dzień|Dnia|Nowy|Now[ye]go|Styczn|Lut|Marc|Kwie|Maj|Czerw|Lip|Sierp|Wrze|Paździer|Listopad|Grud|Poniedział|Wtor|Środ|Czwart|Piąt|Sobot|Niedziel)/;
+// ograne szablony hooka: działają tylko z zaskoczeniem w obrazie albo konkretną sytuacją
+const OGRANY = /^(\d+|trzy|dwa|cztery|pięć)\s+([\p{L}]+\s+)?(błęd|rzecz|sposob|powod|mit)|mit czy fakt|mit vs|fakt czy mit|robisz (to|te|ten)\b|nie rób tego|stop[,!]|przestań|to musisz wiedzieć|musisz to wiedzieć|czy wiesz, że/iu;
+const ZASKOCZENIE = /odwrotnie|zamiast|wbrew|nie (to|tak), co|a jednak|zaskocz|nieoczywist|kontrast|przekreśl|ups|wpadka|prawdziwa sytuacja|pov/i;
+// pytania klientki przed zapisem: czy boli, ile trwa, dla kogo, jak wygląda po, ile kosztuje
+const PYTANIA_KLIENTKI = [
+  ["ból i komfort", /\bboli|\bból|bezbol|szczyp|piecze|komfort|przyjemn|relaks|czuć|czujesz|nieprzyjemn|delikatn/i],
+  ["czas", /\d+\s*(min|minut|godz|h\b)|minut|godzin|trwa|tydzień|tygodni|miesiąc|ile to zajmuje|na ile/i],
+  ["dla kogo", /dla (ciebie|kogo|osób|każdej|ciebie, jeśli)|jeśli masz|gdy masz|nadaje się|sprawdzi się|przy (cienkich|rzadkich|wrażliw|suchej|tłustej)|nie dla/i],
+  ["jak wygląda po", /po zabiegu|zaraz po|następnego dnia|utrzymuje|wygląda po|efekt (od razu|naturalny)|bez (zaczerwien|opuchl)|wracasz/i],
+  ["cena", /\d+\s*zł|złotych|cena|kosztuje|koszt\b|w cenie/i],
+];
+// Zasady treści do promptów scenarzystki i autorki poprawek (te same testy co niżej, jednym tekstem).
+export const ZASADY_SCENARIUSZA = "TREŚĆ (twarde testy, recenzentka karze za to najczęściej): napis hooka NIE powtarza mowy (wspólny temat, inne słowa; obraz, tekst i głos mówią jedną myśl z trzech stron); zero placeholderów typu [wpisz czas] albo XX zł (bierz czasy i ceny z profilu gabinetu, a gdy ich nie ma, napisz zdanie bez liczby); zaraz po hooku (do 4,5 s) pierwsza konkretna wartość albo werdykt, nigdy zapowiedź czy ogólnik („słyszę to często”, „dzisiaj pokażę”); mów o widzu i jego sytuacji, nie o gabinecie (bez „u nas”, „oferujemy”, „dorabiamy”, bez nazw sprzętu, których klientka nie zna); każda wartość ma obraz-dowód (zbliżenie, przebitka, efekt, produkt w ręku), a nie samą osobę do kamery z gestem; żadne dwa fragmenty nie mają tego samego obrazu ani tego samego napisu; ograny szablon hooka („3 błędy”, „mit czy fakt”, „robisz to?”) tylko z zaskoczeniem w obrazie albo konkretną sytuacją widza; odpowiedz na co najmniej 2 pytania klientki (czy boli, ile trwa, dla kogo, jak wygląda po, ile kosztuje); jedno wezwanie na końcu, bez „lub” i „albo”.";
+const rdzen = (s) => slowa(s).map((w) => w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")).filter((w) => w.length >= 4).map((w) => w.slice(0, 5));
+// wszystkie napisy z dowolnej struktury (teleprompter bywa tekstem, listą albo listą obiektów)
+const teksty = (x) => (typeof x === "string" ? [x] : Array.isArray(x) ? x.flatMap(teksty) : x && typeof x === "object" ? Object.values(x).flatMap(teksty) : []);
+function nakladanie(a, b) {
+  const A = new Set(rdzen(a)), B = new Set(rdzen(b));
+  if (!A.size || !B.size) return 0;
+  let wsp = 0; for (const x of A) if (B.has(x)) wsp++;
+  return wsp / Math.min(A.size, B.size);
+}
 
 const bezAkcentow = (s) => String(s || "").replace(/\*/g, "");
 export const slowa = (s) => bezAkcentow(s).replace(/[„”"«»()\[\]]/g, " ").split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w));
@@ -149,9 +184,13 @@ export function ocenScenariusz(P) {
   if (sc.length) {
     const wczesne = sc.filter((w) => w.do <= D * 0.8 && CTA.test(`${w.mowisz || ""} ${w.na_ekranie || ""}`));
     const naKoncu = sc.filter((w) => w.do > D * 0.8 && CTA.test(`${w.mowisz || ""} ${w.na_ekranie || ""}`));
-    dodaj({ grupa: "struktura", id: "jedno_cta", waga: 3, tekst: "Jedno wezwanie (CTA) w ostatnich 20%", wynik: naKoncu.length && !wczesne.length ? 1 : naKoncu.length ? 0.5 : 0, gdzie: wczesne.map((w) => w.i),
-      zle: !naKoncu.length ? "Brak wezwania na końcu" : `Wezwanie też wcześniej: ${wczesne.map(nazwaW).join(", ")}`,
-      naprawa: !naKoncu.length ? "Dodaj na końcu jedno krótkie wezwanie (zapisz, wyślij, umów się)." : `Usuń wezwania z fragmentów ${wczesne.map(nazwaW).join(", ")}: jedno CTA, dopiero na końcu.` });
+    // „wyślij komuś… lub zadzwoń”: dwa różne wezwania w jednym zdaniu = żadne nie wybrzmiewa
+    const tekstCta = naKoncu.map((w) => `${w.mowisz || ""} ${w.na_ekranie || ""}`).join(" ");
+    const czasownikiCta = new Set((tekstCta.toLowerCase().match(/zapisz|obserwuj|umów|wyślij|napisz|skomentuj|zostaw|zadzwoń|rezerw/g) || []));
+    const dwaCta = naKoncu.length && (czasownikiCta.size >= 2 && /\s(lub|albo)\s/i.test(tekstCta) || czasownikiCta.size >= 3);
+    dodaj({ grupa: "struktura", id: "jedno_cta", waga: 3, tekst: "Jedno wezwanie (CTA) w ostatnich 20%", wynik: naKoncu.length && !wczesne.length && !dwaCta ? 1 : naKoncu.length ? 0.5 : 0, gdzie: [...wczesne, ...(dwaCta ? naKoncu : [])].map((w) => w.i),
+      zle: !naKoncu.length ? "Brak wezwania na końcu" : dwaCta ? `Wezwanie ciągnie w ${czasownikiCta.size} strony naraz (${[...czasownikiCta].join(", ")}): żadne nie wybrzmiewa` : `Wezwanie też wcześniej: ${wczesne.map(nazwaW).join(", ")}`,
+      naprawa: !naKoncu.length ? "Dodaj na końcu jedno krótkie wezwanie (zapisz, wyślij, umów się)." : dwaCta ? `Zostaw jedno wezwanie na końcu (najlepiej to, które pasuje do celu rolki) i usuń pozostałe (${[...czasownikiCta].join(", ")}), bez „lub” i „albo”.` : `Usuń wezwania z fragmentów ${wczesne.map(nazwaW).join(", ")}: jedno CTA, dopiero na końcu.` });
     const wys = /wysła|wyślij|udostępn|oznacz/i.test(`${(P.utrzymanie || []).join(" ")} ${sc.map((w) => `${w.mowisz || ""} ${w.na_ekranie || ""}`).join(" ")}`);
     dodaj({ grupa: "struktura", id: "moment_wyslania", waga: 3, tekst: "Moment do wysłania znajomej", wynik: wys ? 1 : 0,
       zle: "Nie ma momentu, przy którym widz pomyśli „muszę to wysłać X”",
@@ -161,6 +200,72 @@ export function ocenScenariusz(P) {
     brak("struktura", "moment_wyslania", 3, "Moment do wysłania", "Brak scenariusza.");
   }
 
+  // ---------- TREŚĆ (25): najczęstsze zarzuty recenzentki AI, sprawdzane bez AI ----------
+  const tekstW = (w) => `${w.mowisz || ""} ${w.na_ekranie || ""}`;
+  if (hook) {
+    const nakl = nakladanie(hook.tekst, hook.mowisz);
+    const zle = hook.tekst && hook.mowisz && nakl > 0.6;
+    dodaj({ grupa: "tresc", id: "hook_dubel", waga: 3, tekst: "Napis hooka nie powtarza mowy", wynik: zle ? Math.max(0, 1 - (nakl - 0.6) * 2.5) : 1, gdzie: sc[0] ? [sc[0].i] : [],
+      zle: `Napis „${bezAkcentow(hook.tekst)}” powtarza zdanie „${hook.mowisz}” (${Math.round(nakl * 100)}% tych samych słów): widz dostaje jedną informację zamiast dwóch`,
+      naprawa: "Napis hooka ma mówić o tym samym temacie innymi słowami niż mowa: np. mowa zadaje pytanie, a napis daje liczbę, przedmiot albo stawkę. Obraz, tekst i głos to jedna myśl z trzech stron." });
+    const ogr = OGRANY.test(bezAkcentow(hook.tekst).trim()) || OGRANY.test(String(hook.mowisz || "").trim());
+    const zask = ZASKOCZENIE.test(`${hook.wizual || ""} ${hook.tekst || ""} ${hook.mowisz || ""} ${hook.typ || ""}`);
+    dodaj({ grupa: "tresc", id: "hook_ograny", waga: 2, tekst: "Hook nie jest samym ogranym szablonem", wynik: ogr && !zask ? 0.3 : 1,
+      zle: `„${bezAkcentow(hook.tekst)}” to szablon znany z setek rolek („3 błędy”, „mit czy fakt”, „robisz to?”) bez zaskoczenia`,
+      naprawa: "Hook jest ogranym szablonem. Daj mu zaskoczenie: konkretną sytuację widza (przedmiot, miejsce, moment dnia), kontrast w obrazie albo odwrotną tezę. Zostaw liczbę tylko, gdy obraz od razu pokazuje pierwszy błąd." });
+  } else {
+    brak("tresc", "hook_dubel", 3, "Napis hooka nie powtarza mowy", "Brak hooka.");
+    brak("tresc", "hook_ograny", 2, "Hook nie jest ogranym szablonem", "Brak hooka.");
+  }
+  const wszystkieTeksty = [...hooki.map((h) => ({ t: `${h.tekst || ""} ${h.mowisz || ""}`, i: null })), ...sc.map((w) => ({ t: `${tekstW(w)} ${w.co_widac || ""}`, i: w.i })), ...(Array.isArray(P.materialy) ? P.materialy : []).map((m) => ({ t: teksty(m.teleprompter).join(" "), i: null }))];
+  if (hooki.length || sc.length) {
+    const ph = wszystkieTeksty.filter((x) => PLACEHOLDER.test(x.t));
+    const przyklad = ph.length ? (ph[0].t.match(PLACEHOLDER) || [""])[0] : "";
+    dodaj({ grupa: "tresc", id: "placeholder", waga: 4, tekst: "Bez placeholderów ([wpisz…], XX zł)", wynik: ph.length ? 0 : 1, gdzie: ph.map((x) => x.i).filter((i) => i != null),
+      zle: `W tekście został placeholder „${przyklad}”: dokładnie o to zapyta klientka`,
+      naprawa: `Usuń placeholdery (np. „${przyklad}”). Wpisz prawdziwy czas albo cenę z profilu gabinetu (lista zabiegów), a gdy jej nie znasz, przeredaguj zdanie tak, żeby nie potrzebowało liczby. Popraw też teleprompter.` });
+  } else brak("tresc", "placeholder", 4, "Bez placeholderów", "Brak scenariusza.");
+  if (sc.length > 1) {
+    const poHooku = sc.slice(1).filter((w) => w.od < 4.5);
+    const pusty = poHooku.filter((w) => ZAPOWIEDZ.test(String(w.mowisz || "").trim().replace(/^[„"]+/, "")) || ZAPOWIEDZ.test(String(w.na_ekranie || "").trim()));
+    dodaj({ grupa: "tresc", id: "szybka_wartosc", waga: 3, tekst: "Zaraz po hooku konkret, nie zapowiedź (do 4,5 s)", wynik: pusty.length ? 0 : 1, gdzie: pusty.map((w) => w.i),
+      zle: `${pusty.map((w) => `${nazwaW(w)}: „${String(w.mowisz || w.na_ekranie).slice(0, 60)}”`).join("; ")}: zapowiedź albo ogólnik w momencie, gdy odpada najwięcej widzów`,
+      naprawa: `Fragment ${pusty.map(nazwaW).join(", ")} zamień na pierwszą konkretną wartość albo werdykt (np. od razu „To mit, bo…”, pierwszy błąd z obrazem). Zapowiedzi i ogólniki wytnij.` });
+    const ul = sc.filter((w) => ULOTKA.test(tekstW(w)) || ULOTKA_NAZWA.test(tekstW(w)));
+    const firmy = sc.filter((w) => {
+      // nazwy sprzętu i marek w mowie: ≥2 słowa z wielkiej litery w środku zdania (Mesopeel, Nanocrystal…)
+      const s = slowa(w.mowisz); let n = 0;
+      for (let k = 1; k < s.length; k++) { const w = s[k].replace(/[^\p{L}]/gu, ""); if (/^[A-ZŁŚŻŹĆŃÓ][a-ząćęłńóśźż]{3,}[A-Z]?/.test(w) && !/[.!?:]$/.test(s[k - 1]) && !SWIETA.test(w)) n++; }
+      return n >= 2;
+    });
+    const zleU = [...new Set([...ul, ...firmy])];
+    dodaj({ grupa: "tresc", id: "ulotka", waga: 3, tekst: "Mowa o widzu, nie o gabinecie (bez „u nas”, nazw sprzętu)", wynik: zleU.length ? Math.max(0, 1 - zleU.length * 0.5) : 1, gdzie: zleU.map((w) => w.i),
+      zle: `Brzmi jak ulotka: ${zleU.map((w) => `${nazwaW(w)} „${String(w.mowisz || w.na_ekranie).slice(0, 50)}”`).join("; ")}`,
+      naprawa: `We fragmentach ${zleU.map(nazwaW).join(", ")} mów o widzu i jego sytuacji („masz…”, „jeśli…”), nie o gabinecie („u nas”, „oferujemy”, „dorabiamy”). Nazwy sprzętu zamień na to, co klientka poczuje albo zobaczy.` });
+    const wartosci = sc.slice(1).filter((w) => w.rola === "wartosc" || (!w.rola && slowa(w.mowisz).length && w.do <= D * 0.8));
+    const tylkoMowi = wartosci.filter((w) => TYLKO_MOWI.test(String(w.co_widac || "")) && !DOWOD.test(`${w.co_widac || ""} ${w.bodziec || ""}`));
+    if (wartosci.length) dodaj({ grupa: "tresc", id: "pokaz", waga: 4, tekst: "Pokaż, nie mów (wartość ma obraz-dowód)", wynik: 1 - tylkoMowi.length / wartosci.length, gdzie: tylkoMowi.map((w) => w.i),
+      zle: `Widz musi uwierzyć na słowo: ${tylkoMowi.map((w) => `${nazwaW(w)} (${String(w.co_widac).slice(0, 45)})`).join("; ")}`,
+      naprawa: `We fragmentach ${tylkoMowi.map(nazwaW).join(", ")} zamiast samej osoby do kamery daj obraz, który udowadnia to, co pada w mowie: zbliżenie, przebitkę na zabieg, produkt w ręku, błąd odegrany w kadrze. Wpisz go w "co_widac" i dopisz materiał, jeśli trzeba go nagrać.` });
+    else brak("tresc", "pokaz", 4, "Pokaż, nie mów", "Brak fragmentów z wartością.");
+    const powt = [];
+    for (let a = 0; a < sc.length; a++) for (let b = a + 1; b < sc.length; b++) {
+      const ta = bezAkcentow(sc[a].na_ekranie).toLowerCase().trim(), tb = bezAkcentow(sc[b].na_ekranie).toLowerCase().trim();
+      const ekran = ta && ta === tb && !/efekt indywidualny/.test(ta);
+      const obraz = nakladanie(sc[a].co_widac, sc[b].co_widac) >= 0.8 && rdzen(sc[a].co_widac).length >= 3;
+      if (ekran || obraz) powt.push([sc[a], sc[b], ekran ? "ten sam napis" : "prawie ten sam obraz"]);
+    }
+    dodaj({ grupa: "tresc", id: "powtorki", waga: 2, tekst: "Bez powtórzeń obrazu i napisu", wynik: powt.length ? Math.max(0, 1 - powt.length * 0.4) : 1, gdzie: [...new Set(powt.flatMap(([a, b]) => [a.i, b.i]))],
+      zle: `Powtórka: ${powt.slice(0, 3).map(([a, b, co]) => `${nazwaW(a)} i ${nazwaW(b)} (${co})`).join("; ")}: kilka sekund bez nowej informacji`,
+      naprawa: `Fragmenty ${powt.slice(0, 3).map(([a, b]) => `${nazwaW(a)} / ${nazwaW(b)}`).join(", ")} pokazują to samo. Drugi z pary zamień na nowy kadr i nową informację albo wytnij i skróć rolkę.` });
+    const caloscTekst = [...sc.map(tekstW), ...(P.utrzymanie || [])].join(" ");
+    const odp = PYTANIA_KLIENTKI.filter(([, re]) => re.test(caloscTekst)).map(([n]) => n);
+    const brakuje = PYTANIA_KLIENTKI.map(([n]) => n).filter((n) => !odp.includes(n));
+    dodaj({ grupa: "tresc", id: "pytania_klientki", waga: 4, tekst: "Odpowiedź na min. 2 pytania klientki (ból, czas, dla kogo, po, cena)", wynik: odp.length >= 2 ? 1 : odp.length * 0.4,
+      zle: odp.length ? `Rolka odpowiada tylko na: ${odp.join(", ")}. Klientka dalej nie wie: ${brakuje.slice(0, 3).join(", ")}` : `Rolka nie odpowiada na żadne pytanie, które decyduje o zapisie (${brakuje.slice(0, 3).join(", ")})`,
+      naprawa: `Wpleć w scenariusz odpowiedź na ${odp.length ? "jeszcze jedno" : "dwa"} z pytań klientki: ${brakuje.slice(0, 3).join(", ")}. Krótko, mówione, z prawdziwą liczbą z profilu gabinetu (czas, cena) albo odczuciem („czujesz tylko ciepło”). Bez obietnic efektu.` });
+  } else for (const [id, w, t] of [["szybka_wartosc", 3, "Konkret zaraz po hooku"], ["ulotka", 3, "Mowa o widzu, nie o gabinecie"], ["pokaz", 4, "Pokaż, nie mów"], ["powtorki", 2, "Bez powtórzeń"], ["pytania_klientki", 4, "Pytania klientki"]]) brak("tresc", id, w, t, "Brak scenariusza.");
+
   // ---------- reklama i klisze w całym tekście (bez punktów, tylko uwaga) ----------
   const caly = sc.map((w) => `${w.mowisz || ""} ${w.na_ekranie || ""}`).join(" ");
   const uwagi = [];
@@ -168,7 +273,8 @@ export function ocenScenariusz(P) {
   if (rekC.length) uwagi.push(`Słowa reklamowe w scenariuszu: ${rekC.join(", ")}`);
   if (klC.length) uwagi.push(`Klisze w scenariuszu: ${klC.join(", ")}`);
 
-  const GRUPY = { hook: ["Hook", 45], dynamika: ["Dynamika", 35], czytelnosc: ["Czytelność", 10], struktura: ["Struktura", 10] };
+  const GRUPY = { hook: ["Hook", 45], tresc: ["Treść", 25], dynamika: ["Dynamika", 35], czytelnosc: ["Czytelność", 10], struktura: ["Struktura", 10] };
+  const MAKS = Object.values(GRUPY).reduce((s, [, m]) => s + m, 0);
   const grupy = Object.fromEntries(Object.entries(GRUPY).map(([k, [nazwa, max]]) => {
     const t = testy.filter((x) => x.grupa === k && !x.pominiety);
     const mozliwe = t.reduce((s, x) => s + x.waga, 0);
@@ -178,8 +284,9 @@ export function ocenScenariusz(P) {
   const zdobyte = Object.values(grupy).reduce((s, g) => s + g.pkt, 0);
   return {
     wynik: mozliwe ? Math.round((zdobyte / mozliwe) * 100) : 0,
-    czesciowa: mozliwe < 100,
+    czesciowa: mozliwe < MAKS,
     sprawdzone: mozliwe,
+    maks: MAKS,
     grupy,
     testy,
     uwagi,
@@ -189,7 +296,7 @@ export function ocenScenariusz(P) {
 
 // Jedno polecenie dla Claude z wszystkimi poprawkami (najpierw hook, potem dynamika), dla przycisku „Napraw wszystko”.
 export function poleceniePoprawek(ocena) {
-  const kol = ["hook", "dynamika", "czytelnosc", "struktura"];
+  const kol = ["hook", "tresc", "dynamika", "czytelnosc", "struktura"];
   const zle = ocena.testy.filter((t) => !t.ok && !t.pominiety && t.naprawa).sort((a, b) => kol.indexOf(a.grupa) - kol.indexOf(b.grupa) || b.waga - b.pkt - (a.waga - a.pkt));
   if (!zle.length) return "";
   return `Panel ocenił scenariusz na ${ocena.wynik}/100. Popraw w tej kolejności (zmieniaj tylko to, nie ruszaj fragmentów z "zablokowany": true):\n${zle.map((t, k) => `${k + 1}. ${t.naprawa}`).join("\n")}\nPo poprawkach scenariusz ma spełniać progi oceny. Popraw też teleprompter w materiałach, jeśli zmienia się to, co osoba mówi w nagraniu.`;
@@ -208,13 +315,35 @@ export const KRYTERIA_HOOKA = [
   ["zatrzymanie", "Zatrzymanie kciuka", 25], ["ciekawosc", "Luka ciekawości", 20], ["konkret", "Konkret", 15],
   ["to_o_mnie", "„To o mnie”", 15], ["spojnosc", "Obraz + tekst + głos", 10], ["autentycznosc", "Autentyczność", 15],
 ];
-// Wynik recenzentki 0-100 (70% hook, 30% dynamika) i łączny: 60% twarda ocena + 40% recenzentka.
+// Kryteria dynamiki (cała rolka po hooku). Zamiast jednej liczby, która zawsze wychodziła 6/10, cztery oceny z kotwicami.
+export const KRYTERIA_DYNAMIKI = [
+  ["nowa_informacja", "Nowa informacja co fragment", 30], ["dowod", "Dowód obrazem", 30],
+  ["narastanie", "Narastanie napięcia", 20], ["nagroda", "Nagroda na końcu", 20],
+];
+// Ocena dynamiki 1-10: średnia ważona kryteriów, a dla starych recenzji (bez kryteriów) pole "ocena".
+export function ocenaDynamiki(d) {
+  if (!d) return null;
+  if (d.kryteria && KRYTERIA_DYNAMIKI.every(([k]) => d.kryteria[k]?.ocena != null))
+    return Math.round((KRYTERIA_DYNAMIKI.reduce((s, [k, , w]) => s + w * Number(d.kryteria[k].ocena), 0) / KRYTERIA_DYNAMIKI.reduce((s, [, , w]) => s + w, 0)) * 10) / 10;
+  return d.ocena != null ? Number(d.ocena) : null;
+}
+// Wiedza z Instagrama (źródła: 03_BIBLIOTEKA/research/zasady-instagrama.md) do promptów scenarzystki, autorki i recenzentki.
+export const WIEDZA_INSTAGRAMA = "CO MÓWI INSTAGRAM (Mosseri i oficjalny przewodnik Reels 2026): ranking opiera się na czasie oglądania, polubieniach na zasięg i WYSŁANIACH na zasięg, a wysłania najmocniej decydują o pokazaniu rolki osobom, które nie obserwują; liczy się odsetek, nie liczba. Dlatego każda rolka ma jeden konkretny powód, żeby wysłać ją jednej osobie (koleżanka, która boi się zabiegu; siostra, która robi ten błąd; mama z tym problemem) i zdanie albo obraz, przy którym ta osoba przychodzi widzowi do głowy. Pierwsze sekundy decydują (Instagram: odważne zdanie, zaskakujący obraz albo pytanie; wytnij wolny start), mierzone współczynnikiem pominięć. Dużo zapisów przy małej liczbie wysłań = treść „nie do wysłania”. Oryginalność od pierwszej sekundy: własne nagrania z gabinetu, nie przeróbki. Długość: 15-60 s na porady i kulisy, 3-15 s na szybkie przejścia. Tekst na ekranie podkreśla kluczowe momenty, napisy pokazują całą mowę (wiele osób ogląda bez dźwięku). W beauty najlepiej niosą proces i odsłona efektu: hook w 2 s nazywa zabieg i obawę albo efekt, efekt na końcu.";
+// Wysyłka (sends per reach): osobna ocena recenzentki 1-10, bo to sygnał, który Instagram wskazuje dla zasięgu poza obserwującymi.
+export const WAGI_RECENZJI = { hook: 0.6, dynamika: 0.25, wysylka: 0.15 };
+// Wynik recenzentki 0-100: z wysyłką 60% hook + 25% dynamika + 15% wysyłka; starsze recenzje (bez wysyłki)
+// 70% hook + 30% dynamika. Łączny: 60% twarda ocena + 40% recenzentka.
 export function wynikRecenzji(r) {
   if (!r?.hook?.kryteria) return null;
   const suma = KRYTERIA_HOOKA.reduce((s, [k, , w]) => s + w * (Number(r.hook.kryteria[k]?.ocena) || 0), 0) / KRYTERIA_HOOKA.reduce((s, [, , w]) => s + w, 0);
   const hook = Math.round(suma * 10);
-  const dyn = r.dynamika?.ocena != null ? Math.round(Number(r.dynamika.ocena) * 10) : null;
-  return { hook, dynamika: dyn, wynik: dyn == null ? hook : Math.round(0.7 * hook + 0.3 * dyn) };
+  const od = ocenaDynamiki(r.dynamika);
+  const dyn = od != null ? Math.round(od * 10) : null;
+  const wys = Number(r.wysylka?.ocena) > 0 ? Math.round(Number(r.wysylka.ocena) * 10) : null;
+  if (dyn == null) return { hook, dynamika: null, wysylka: wys, wynik: hook };
+  if (wys == null) return { hook, dynamika: dyn, wynik: Math.round(0.7 * hook + 0.3 * dyn) };
+  const W = WAGI_RECENZJI;
+  return { hook, dynamika: dyn, wysylka: wys, wynik: Math.round(W.hook * hook + W.dynamika * dyn + W.wysylka * wys) };
 }
 export const wynikLaczny = (twarda, recenzja) => (recenzja == null ? twarda : Math.round(0.6 * twarda + 0.4 * recenzja));
 

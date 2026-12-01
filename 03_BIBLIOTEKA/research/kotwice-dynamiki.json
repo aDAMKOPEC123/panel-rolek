@@ -1,0 +1,24 @@
+{
+  "opis": "Ocenione przykłady przebiegu rolki (po hooku) dla recenzentki AI (scripts/recenzja-ai.mjs): trzymają skalę dynamiki 1-10. Kryteria: nowa_informacja, dowod, narastanie, nagroda. Gdy będą wyniki z Instagrama (utrzymanie do końca), podmień na przebiegi z tego konta.",
+  "zrodlo": "eksperckie (2026-12-01)",
+  "kotwice": [
+    {
+      "poziom": "słaby",
+      "przebieg": "0-2 s hook pytanie | 2-5 s „Słyszę to bardzo często w gabinecie” do kamery | 5-12 s wyjaśnienie do kamery z gestem, napis powtarza mowę | 12-16 s to samo zbliżenie co w hooku | 16-20 s „Umów się, link w bio lub zadzwoń”",
+      "oceny": { "nowa_informacja": 3, "dowod": 2, "narastanie": 3, "nagroda": 3 },
+      "dlaczego": "Po hooku zapowiedź zamiast treści, cała wartość powiedziana do kamery bez obrazu, który ją udowadnia, końcówka powtarza początek, a wezwanie ciągnie w dwie strony. Widz nie dostaje niczego, czego nie znał po 2 s."
+    },
+    {
+      "poziom": "średni",
+      "przebieg": "0-2 s hook z liczbą „3 błędy” | 2-6 s błąd 1 pokazany w kadrze | 6-10 s błąd 2 do kamery | 10-14 s błąd 3 z przebitką | 14-18 s efekt po zabiegu z napisem „efekt indywidualny” | 18-20 s „Zapisz, żeby nie zapomnieć”",
+      "oceny": { "nowa_informacja": 6, "dowod": 5, "narastanie": 5, "nagroda": 6 },
+      "dlaczego": "Każdy fragment coś dodaje i jest nagroda, ale błędy są równej wagi (brak eskalacji, nic nie mówi, że trzeci jest najważniejszy), jeden z trzech tylko opowiedziany, a efekt nie odpowiada wprost na pytanie z hooka."
+    },
+    {
+      "poziom": "mocny",
+      "przebieg": "0-1,5 s makro efektu + „Ta laminacja trwała 55 minut. Zgadnij, co bolało” | 1,5-4 s werdykt od razu: „Nic. Najgorsze było czekanie” + przebitka na folię | 4-9 s krok po kroku w zbliżeniach, licznik czasu w rogu | 9-12 s zwrot: „Ale jeden błąd po wyjściu psuje wszystko” | 12-16 s błąd odegrany w kadrze (pocieranie oka), przekreślenie | 16-20 s przed/po z „efekt indywidualny”, odpowiedź na hook „i tak wygląda po 55 minutach” | 20-22 s „Wyślij tej, która boi się laminacji”",
+      "oceny": { "nowa_informacja": 9, "dowod": 9, "narastanie": 8, "nagroda": 9 },
+      "dlaczego": "Każdy fragment odpowiada na jedno pytanie i otwiera następne, wszystko pokazane obrazem (zbliżenia, licznik, błąd odegrany), w połowie zwrot podnosi stawkę, a końcówka zamyka pętlę z hooka i daje jedno wezwanie pasujące do treści."
+    }
+  ]
+}

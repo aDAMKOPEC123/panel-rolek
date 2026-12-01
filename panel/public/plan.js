@@ -124,7 +124,7 @@ async function oknoUkladania(odTyg, tygodnie = null) {
     <label class="pole"><span>Notatka do planu (opcjonalnie)</span><textarea id="plUwagi" maxlength="1000" rows="2" placeholder="np. w czwartek ogłaszamy promocję">${esc(plan?.ustawienia?.uwagi || "")}</textarea></label>
     <div id="plZezScen">
       <label class="rzad"><input type="checkbox" id="plScen" ${tygodnie ? "" : "checked"}> Claude od razu rozpisze scenariusze rolek</label>
-      <label class="rzad"><input type="checkbox" id="plDopr"> Dopracuj scenariusze rolek z recenzentką AI</label>
+      <label class="rzad" title="Recenzentka ocenia każdy scenariusz, słaby poprawia w pętli, a gdy utknie, turniej 3 nowych kątów. Ok. 1-6 min i 0,2-2 USD na rolkę. Bez zaznaczenia: szybka recenzja (poprawki tylko poniżej 75 pkt recenzentki)."><input type="checkbox" id="plDopr" checked> Dopracuj scenariusze do 90/100 (recenzentka, turniej hooków i kątów)</label>
     </div>
     <p class="podpowiedz">Zapis terminów aktualizuje wpisy bez tematu. Ułożenie planu z AI odświeża jego wcześniejsze propozycje i zachowuje Twoje tematy oraz rozpoczęte publikacje.</p>
     <p id="plBlad" role="status" class="podpowiedz"></p>
@@ -170,7 +170,7 @@ async function oknoUkladania(odTyg, tygodnie = null) {
       const scen = publikacje.some(czyWpisRolki) && $("#plScen", m).checked;
       zamknijModal();
       uruchom("plan-tygodnia", [...(tygodnie ? ["--tygodnie", tygodnie.join(",")] : ["--od", od]), "--publikacje", uklad,
-        ...(uwagi ? ["--uwagi", uwagi] : []), ...(scen ? ["--scenariusze"] : []), ...(scen && $("#plDopr", m).checked ? ["--dopracuj"] : [])],
+        ...(uwagi ? ["--uwagi", uwagi] : []), ...(scen ? ["--scenariusze"] : []), ...(scen ? [$("#plDopr", m).checked ? "--dopracuj" : "--szybka-recenzja"] : [])],
       { opis: "Plan publikacji", po: ({ kod }) => { if (!kod) toast("Plan publikacji zapisany"); poZmianiePlanu(); } });
     } catch (e) { $("#plBlad", m).textContent = e.message; }
     finally { trwa = false; if (m.isConnected) odswiez(); }

@@ -7,7 +7,8 @@ import crypto from "node:crypto";
 import { ROOT, PROJEKTY, wczytajConfig, osobaZConfigu } from "./lib.mjs";
 import { bankDoPromptu } from "./bank-hookow.mjs";
 import { policz, przepisDlaClaude } from "./algorytm.mjs";
-import { PROGI } from "./ocena-scenariusza.mjs";
+import { PROGI, ZASADY_SCENARIUSZA, WIEDZA_INSTAGRAMA } from "./ocena-scenariusza.mjs";
+import { zarzutyDoPromptu } from "./zarzuty-recenzentki.mjs";
 import { profilDoPromptu } from "./gabinet.mjs";
 import { kontekstAI, promptKontekstuAI } from "./kontekst-ai.mjs";
 
@@ -118,12 +119,15 @@ ${przepis ? `PRZEPIS Z WYNIKÓW KONTA:\n${przepis}\n` : ""}${wnioski ? `WNIOSKI 
 
 /** Zasady scenariusza z progami twardej oceny (scripts/ocena-scenariusza.mjs), żeby od razu przechodził. */
 export function zasadyScenariusza() {
-  return `ZASADY SCENARIUSZA (panel liczy twardą ocenę 0-100, pisz tak, żeby przeszła 85+):
+  return `ZASADY SCENARIUSZA (panel liczy twardą ocenę 0-100, pisz tak, żeby przeszła 92+):
 - Hook: tekst na ekranie 3-7 słów z jednym *akcentem*; zdanie mówione maks. 10 słów, bez „cześć”, „dzisiaj”, „pokażę ci”, „zapraszam”; w "wizual" hooka ruch, efekt albo zbliżenie; pierwszy wiersz scenariusza (rola "hook") kończy się najpóźniej w 2 s.
 - Dynamika: każdy fragment maks. 2,5 s albo z wpisanym "bodziec" (co się zmienia w obrazie lub dźwięku); mowa 2,3-3,2 słowa na sekundę fragmentu (licz słowa!) i bez fragmentów dużo wolniejszych od reszty.
 - Struktura: między 35% a 65% długości fragment "rola": "rehook" (zwrot, licznik, nowa obietnica); w ostatnich 30% fragment "rola": "nagroda" (efekt albo odpowiedź na hook); jedno CTA w ostatnich 20%.
 - Tekst na ekranie mieści się w czasie czytania (0,6 s + 0,3 s na słowo); gdy fragment ma mowę, na ekranie maks. 4 słowa.
 - Jeden „moment do wysłania” (zdanie albo obraz, przy którym widz pomyśli „muszę to komuś wysłać”), wpisany w "utrzymanie".
 - Długość zwykle 15-30 s. Materiały M1, M2… łatwe do nagrania telefonem; każdy fragment scenariusza wskazuje "material"; materiały z mową mają "teleprompter" słowo w słowo; "nazwa_pliku" np. "M1_mowa_hook".
-- Bez obietnic medycznych i gwarancji; przed/po zawsze z „efekt indywidualny”; podologia estetycznie, bez diagnoz; twarz klientki tylko za zgodą (daj też ujęcia bez twarzy).`;
+- Bez obietnic medycznych i gwarancji; przed/po zawsze z „efekt indywidualny”; podologia estetycznie, bez diagnoz; twarz klientki tylko za zgodą (daj też ujęcia bez twarzy).
+- ${ZASADY_SCENARIUSZA}
+- ${WIEDZA_INSTAGRAMA}
+${zarzutyDoPromptu(6)}`;
 }

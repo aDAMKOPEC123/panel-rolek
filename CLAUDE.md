@@ -37,6 +37,7 @@ System do montażu rolek IG/TikTok dla gabinetu beauty: kosmetologia (brwi, rzę
 - Kreator 8 kroków, „Poproś Claude”, Opcje, „Dokończ z Claude”
 - Koszty AI
 - Podpowiedzi narzędzi
+- Modele Claude
 
 ## Komendy (z katalogu głównego)
 ```bash

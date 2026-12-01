@@ -40,6 +40,8 @@
     "recenzja": "node scripts/recenzent.mjs",
     "turniej": "node scripts/turniej-hookow.mjs",
     "dopracuj": "node scripts/dopracuj.mjs",
+    "turniej-scenariuszy": "node scripts/turniej-scenariuszy.mjs",
+    "zarzuty": "node scripts/zarzuty-recenzentki.mjs",
     "kontrola-hooka": "node scripts/kontrola-hooka.mjs",
     "research-hook": "node scripts/research-hook.mjs",
     "styl": "node scripts/style-marki.mjs",

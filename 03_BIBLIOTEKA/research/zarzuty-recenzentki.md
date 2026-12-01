@@ -1,0 +1,29 @@
+# Zarzuty recenzentki AI
+Plik generowany automatycznie (scripts/zarzuty-recenzentki.mjs, po każdej recenzji). Nie edytuj ręcznie.
+Czyta go scenarzystka przed pisaniem scenariusza.
+
+NAJCZĘSTSZE ZARZUTY RECENZENTKI (z 11 recenzji, średnio łącznie 82/100; nie powtarzaj tych błędów):
+1. Zapowiedź albo wypełniacz zaraz po hooku (6×): Do 4,5 s pierwsza konkretna wartość albo werdykt. Zero „słyszę to często”, „dzisiaj pokażę”. Np. zarzut: „12,6-17,4 s: „Najpierw sprawdzam, co dokładnie się dzieje” i „Potem praca krok po kroku, na spokojnie” to puste ogólniki.”
+2. Brzmi jak ulotka gabinetu (4×): Mów o widzu i jego sytuacji. Nazwy sprzętu zamień na to, co klientka poczuje albo zobaczy. Np. zarzut: „2-4,4 s: „Jestem podolożką w Podomedycy w Chełmcu.” to zdanie o gabinecie, nie o widzu, i pada dokładnie w 3.”
+3. Końcówka nie zamyka pętli z hooka (4×): Ostatnie 30% wprost odpowiada na pytanie z hooka (efekt, werdykt), zapowiedziane na początku. Np. zarzut: „Pętla otwarta w hooku („Wczoraj wieczorem Ola napisała mi to”) nie wraca do końca rolki: nie wiadomo, co Wiktoria odpisała ani co Ola dostała.”
+4. Pominięty kontekst z profilu (sezon, okazja) (4×): Wpleć okazję z profilu (święta, sezon, promocja) w hook albo nagrodę, nie tylko w opis. Np. zarzut: „Nagroda to kapcie, a nie widoczna zmiana pięty, i w całym scenariuszu ani razu nie pada „przed świętami”, chociaż 1 grudnia to najmocniejszy argument w pomyśle.”
+5. Napis powtarza mowę (3×): Napis hooka mówi o tym samym innymi słowami: mowa pyta, napis daje liczbę, przedmiot albo stawkę. Np. zarzut: „Tekst na ekranie powtarza mowę.”
+6. Mówi zamiast pokazywać (3×): Każde twierdzenie ma obraz-dowód: zbliżenie, przebitka, błąd odegrany w kadrze, produkt w ręku. Np. zarzut: „Rdzeń wyjaśnienia (tępa a cienka końcówka, 7-9,5 s i 15-17,5 s) Wiktoria tylko pokazuje palcami i emoji.”
+7. Brak odpowiedzi na pytania klientki (3×): Odpowiedz krótko na 2 pytania: czy boli, ile trwa, dla kogo, jak wygląda po, ile kosztuje (liczby z profilu gabinetu). Np. zarzut: „Do tego nikt nie dostaje odpowiedzi na „czy boli”, a kontekst przedświąteczny z profilu nie pojawia się ani razu, także w ogólnym CTA „Jaki mit słyszałaś?”.”
+8. Placeholder zamiast konkretu (3×): Prawdziwy czas i cena z profilu gabinetu albo zdanie bez liczby. Nigdy [wpisz…]. Np. zarzut: „2-7 s to powtórka: „Od [kwota] zł, a zabieg wybiera ona” i zaraz „150 albo 200 złotych, termin wybiera ona”.”
+9. Ograny szablon hooka (3×): „3 błędy” i „mit czy fakt” tylko z zaskoczeniem: konkretna sytuacja widza, kontrast w obrazie, odwrotna teza. Np. zarzut: „Hook (0-2 s) to sam szablon „mit vs fakt” w formie pytania, a napis „Po wosku odrastają grubsze?” powtarza mowę prawie słowo w słowo.”
+10. Powtórki bez nowej informacji (3×): Każdy fragment dodaje nową informację i nowy kadr. Gdy nie ma czego dodać, skróć rolkę. Np. zarzut: „2-7 s to powtórka: „Od [kwota] zł, a zabieg wybiera ona” i zaraz „150 albo 200 złotych, termin wybiera ona”.”
+11. Wezwanie w dwie strony albo ogólne (3×): Jedno wezwanie pasujące do treści (np. „wyślij tej, która…”), bez „lub” i „albo”. Np. zarzut: „Do tego nikt nie dostaje odpowiedzi na „czy boli”, a kontekst przedświąteczny z profilu nie pojawia się ani razu, także w ogólnym CTA „Jaki mit słyszałaś?”.”
+12. Widz nie rozpoznaje siebie (3×): Pokaż konkretną sytuację widza (przedmiot, miejsce, moment dnia) i powód, dla którego to jej problem. Np. zarzut: „2-4,4 s: „Jestem podolożką w Podomedycy w Chełmcu.” to zdanie o gabinecie, nie o widzu, i pada dokładnie w 3.”
+13. Opóźniony start (intro, czołówka, za późny zwrot) (3×): Treść od pierwszej klatki, zwrot (rehook) najpóźniej w połowie rolki. Np. zarzut: „Rehook w 9,5 s („A tak wygląda, jak go wręczasz”) pokazuje pieczęć i wstążkę, a wręczenie dopiero w 14,5 s.”
+14. Obraz, tekst i głos ciągną w różne strony (2×): W 1. sekundzie jedna myśl: obraz ją pokazuje, tekst nazywa, głos zadaje pytanie. Jeden gag, który coś znaczy. Np. zarzut: „Hook (0-2 s) jest przeładowany: zalotka, grymas, trzask szuflady i jeszcze makro efektu mają się zmieścić w 2 s, a opis hooka mówi o „2 s mignięcia makro”.”
+15. Obietnica efektu (2×): Bez obietnic: opisuj odczucie i przebieg, przy efekcie „efekt indywidualny”. Np. zarzut: „Obietnica bez pokrycia: w 2-4 s pada „Masz dwa naraz?”
+Najsłabsze kryteria hooka: Luka ciekawości 5,6/10, Obraz + tekst + głos 5,7/10, Zatrzymanie kciuka 6,4/10. Najsłabsze w dynamice: Narastanie napięcia 5/10, Nowa informacja co fragment 6/10.
+
+## Wzór: tak oceniła mocne hooki
+- „Myślała, że ma za *rzadkie* brwi” / „Myślała, że ma za rzadkie brwi. Zobacz, co było pod spodem.” / obraz: makro: szczoteczka podnosi rzadkie włoski, mignięcie efektu po. Historia konkretnej osoby, w której widz rozpoznaje siebie, luka „co było pod spodem”, obraz i zdanie mówią to samo, ale się nie dublują.
+- „Tak, to są *igły*.” / „Tak, to są igły. I tak, na twarz.” / obraz: makro dermapenu dotykającego skóry, prowadząca unosi dermapen do obiektywu. Odpowiada na reakcję widza, zanim ten ją wypowie: szok, humor i pewność siebie w 6 słowach, obraz pokazuje dokładnie to, o czym mowa.
+
+## Wzór: mocny przebieg rolki (dynamika 8-9/10)
+- 0-1,5 s makro efektu + „Ta laminacja trwała 55 minut. Zgadnij, co bolało” | 1,5-4 s werdykt od razu: „Nic. Najgorsze było czekanie” + przebitka na folię | 4-9 s krok po kroku w zbliżeniach, licznik czasu w rogu | 9-12 s zwrot: „Ale jeden błąd po wyjściu psuje wszystko” | 12-16 s błąd odegrany w kadrze (pocieranie oka), przekreślenie | 16-20 s przed/po z „efekt indywidualny”, odpowiedź na hook „i tak wygląda po 55 minutach” | 20-22 s „Wyślij tej, która boi się laminacji”
+  Każdy fragment odpowiada na jedno pytanie i otwiera następne, wszystko pokazane obrazem (zbliżenia, licznik, błąd odegrany), w połowie zwrot podnosi stawkę, a końcówka zamyka pętlę z hooka i daje jedno wezwanie pasujące do treści.

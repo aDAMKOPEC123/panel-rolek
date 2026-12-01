@@ -1459,7 +1459,7 @@ const OPCJE_PANELU = [
   ["checklista", "✅", "Czego jeszcze brakuje", "Lista rzeczy do zrobienia na każdym kroku i kropki przy krokach: zielona gotowe, pomarańczowa do zrobienia."],
   ["os", "🎞️", "Oś czasu całej rolki", "Na dole kroków montażu widać całą rolkę naraz: ujęcia, sceny, napisy, dźwięk i efekty. Kliknij element, żeby go edytować."],
   ["ramka", "📱", "Podgląd w ramce Instagrama", "Odtwarzacz wygląda jak telefon z przyciskami IG. Od razu widać, czy nic nie zasłania napisów."],
-  ["autoRecenzja", "🎯", "Recenzja od pierwszego pomysłu", "Gdy Claude napisze pierwszy scenariusz, niezależna recenzentka od razu go ocenia, a słaby (poniżej 85/100) dopracowuje w pętli, zanim go zobaczysz. Ok. 1-6 min, 0,2-1,5 USD z konta Claude Code."],
+  ["autoRecenzja", "🎯", "Recenzja i dopracowanie każdego scenariusza", "Po każdej zmianie scenariusza niezależna recenzentka od razu go ocenia, i dopracowuje do 90/100: turniej hooków przy słabym hooku, poprawki w pętli i turniej 3 nowych kątów, gdy utknie; zostaje tylko lepsza wersja. Ok. 2-12 min, 0,2-3,5 USD z konta Claude Code (gdy scenariusz ma już 90, tylko ocena za ok. 0,15 USD)."],
 ];
 function efekt(k) { const e = S.projekt?.rolka?.efekty || {}; const d = efektyMontazu().find((x) => x[0] === k); return e[k] ?? (d ? d[1] : false); }
 function ustawEfekt(k, v) { const r = rolka(); r.efekty = { ...(r.efekty || {}), [k]: !!v }; zapiszRolke(); }
@@ -1479,7 +1479,8 @@ $("#opcjeBtn").onclick = () => {
   const m = modal(`<h2>Opcje panelu</h2><p class="podpowiedz" style="margin-bottom:14px">Pomoce w panelu. Każdą włączasz albo wyłączasz: Tak albo Nie. Wybór zapamiętuje ta przeglądarka.</p>
     <div class="efekty" id="opcjeLista">${OPCJE_PANELU.map(([k, ik, n, o]) => `<div class="efekt ${opcja(k) ? "wlaczony" : ""}" data-ef="${k}"><span class="efekt-ikona">${ik}</span><div class="efekt-opis"><b>${n}</b><p>${o}</p></div>${takNie(k, opcja(k))}</div>`).join("")}</div>
     ${S.projekt ? `<p class="podpowiedz">Efekty montażu (zbliżenia, emoji, dźwięki, pasek postępu) włączasz w kroku <a href="#" id="doStylu">Styl</a>.</p>` : ""}
-    <div class="rzad" style="justify-content:space-between;margin-top:12px"><button class="btn jasny" id="opcjeGabinet">⚙ Ustawienia gabinetu (kreator)</button><button class="btn jasny" id="opcjeIG">📸 Instagram</button><button class="btn jasny" id="opcjeModele">🧠 Modele AI</button><button class="btn jasny" id="opcjeWersja">🔄 Wersja panelu</button><button class="btn jasny" id="opcjeKoszty">💰 Koszty AI</button><button class="btn" id="opcjeOk">Gotowe</button></div>`);
+    <div class="rzad" style="justify-content:space-between;margin-top:12px"><button class="btn jasny" id="opcjeGabinet">⚙ Ustawienia gabinetu (kreator)</button><button class="btn jasny" id="opcjeIG">📸 Instagram</button><button class="btn jasny" id="opcjeModele">🧠 Modele AI</button><button class="btn jasny" id="opcjeWersja">🔄 Wersja panelu</button><button class="btn jasny" id="opcjeKoszty">💰 Koszty AI</button><button class="btn jasny" id="opcjeClaude">🤖 Modele Claude</button><button class="btn" id="opcjeOk">Gotowe</button></div>`);
+  $("#opcjeClaude", m).onclick = () => oknoModeliClaude();
   $("#opcjeGabinet", m).onclick = () => { zamknijModal(); otworzKreator(0); };
   $("#opcjeIG", m).onclick = () => { zamknijModal(); oknoInstagrama(); };
   $("#opcjeModele", m).onclick = () => window.oknoModeli?.();
@@ -1489,6 +1490,24 @@ $("#opcjeBtn").onclick = () => {
   $("#opcjeOk", m).onclick = zamknijModal;
   const ds = $("#doStylu", m); if (ds) ds.onclick = (e) => { e.preventDefault(); zamknijModal(); idz(3); };
 };
+
+// Który model Claude do czego (scripts/modele-claude.mjs, /api/modele-claude): tańszy do scenariuszy, mocny do montażu.
+const NAZWY_MODELI = { opus: "Opus (najmocniejszy, najdroższy)", sonnet: "Sonnet (dobry i wyraźnie tańszy niż Opus)", haiku: "Haiku (najtańszy, słabszy w pisaniu)", "": "Domyślny z Claude Code" };
+const GRUPY_MODELI = [
+  ["scenariusze", "✍️ Pisanie scenariuszy", "Rozmowa o pomyśle, gotowe pomysły, plan tygodnia, poprawki i turnieje."],
+  ["ocena", "🎯 Ocena scenariuszy", "Recenzentka i sędziny turnieju hooków. Zmiana modelu przesuwa skalę punktów, więc zmieniaj rzadko."],
+  ["montaz", "🎬 Montaż", "Autopilot, asystent, rozpoznawanie nagrań, reżyseria i kontrola montażu."],
+];
+async function oknoModeliClaude() {
+  let u; try { u = await api("/api/modele-claude"); } catch (e) { return blad(e); }
+  const m = modal(`<h2>🤖 Modele Claude</h2><p class="podpowiedz" style="margin-bottom:12px">Który model pracuje przy czym. Tańszy model do scenariuszy obniża koszt, a jakość pilnuje recenzentka i pętla do 90/100.</p>
+    ${GRUPY_MODELI.map(([g, n, o]) => `<label style="display:block;margin-bottom:12px"><b>${n}</b><br><small class="podpowiedz">${o}</small><br><select data-grupa="${g}">${u.do_wyboru.map((x) => `<option value="${x}" ${u[g] === x ? "selected" : ""}>${NAZWY_MODELI[x] ?? x}</option>`).join("")}</select></label>`).join("")}
+    <div class="rzad" style="justify-content:flex-end"><button class="btn" id="mcZapisz">Zapisz</button></div>`);
+  $("#mcZapisz", m).onclick = async () => {
+    const b = Object.fromEntries([...m.querySelectorAll("select[data-grupa]")].map((s) => [s.dataset.grupa, s.value]));
+    try { await api("/api/modele-claude", { method: "POST", body: b }); toast("Zapisane ✓", 2000); zamknijModal(); } catch (e) { blad(e); }
+  };
+}
 
 // ---------- podpowiedzi i lista braków ----------
 const PODPOWIEDZI = [
@@ -2153,9 +2172,9 @@ JAK PROWADZISZ ROZMOWĘ
 3. Każde pytanie kończ OSOBNĄ ostatnią linią:
 OPCJE: odpowiedź 1 | odpowiedź 2 | odpowiedź 3
 (2-4 krótkie propozycje, pierwsza = Twoja rekomendacja).
-4. Gdy profil jest gotowy: ustaw etap "scenariusz" i zapisz w pliku 3 hooki, plan utrzymania, scenariusz sekunda po sekundzie i listę materiałów. Zanim odpowiesz w czacie, sprawdź się sama: uruchom \`npm run ocen-scenariusz -- ${PM.id}\` i popraw plik, aż wynik ma co najmniej 85 i hook nie ma niezaliczonych testów (najwyżej 3 próby). Po Twojej odpowiedzi panel sam da scenariusz niezależnej recenzentce, która może go jeszcze dopracować, więc nie obiecuj ${OS().cel}, że to wersja ostateczna. W czacie NIE przepisuj całego scenariusza (${OS().mian} widzi go po prawej), napisz 3-5 zdań: jaki hook polecasz i dlaczego, jak trzymasz uwagę, ile materiałów potrzebujesz i które są najważniejsze. Jeśli masz sugestię nagrania, pokaż najlepszą już teraz w stylu „W scenie 2 sugeruję (…) dzięki temu widz (…)”. Szczegóły zapisz przy zdarzeniu zgodnie z wytycznymi reżyserii. Zakończ pytaniem, co poprawić, z linią:
+4. Gdy profil jest gotowy: najpierw przeczytaj 03_BIBLIOTEKA/research/zarzuty-recenzentki.md (najczęstsze zarzuty niezależnej recenzentki do poprzednich scenariuszy i wzory mocnych hooków, generowane automatycznie) i nie powtarzaj tych błędów. Czasy i ceny zabiegów bierz z profilu gabinetu. Potem ustaw etap "scenariusz" i zapisz w pliku 3 hooki, plan utrzymania, scenariusz sekunda po sekundzie i listę materiałów. Zanim odpowiesz w czacie, sprawdź się sama: uruchom \`npm run ocen-scenariusz -- ${PM.id}\` i popraw plik, aż wynik ma co najmniej 92 i hook nie ma niezaliczonych testów (najwyżej 3 próby). Po Twojej odpowiedzi panel sam da scenariusz niezależnej recenzentce, która może go jeszcze dopracować (do 90/100: turniej hooków, poprawki, a przy słabym wyniku turniej całych scenariuszy z innymi kątami), więc nie obiecuj ${OS().cel}, że to wersja ostateczna. W czacie NIE przepisuj całego scenariusza (${OS().mian} widzi go po prawej), napisz 3-5 zdań: jaki hook polecasz i dlaczego, jak trzymasz uwagę, ile materiałów potrzebujesz i które są najważniejsze. Jeśli masz sugestię nagrania, pokaż najlepszą już teraz w stylu „W scenie 2 sugeruję (…) dzięki temu widz (…)”. Szczegóły zapisz przy zdarzeniu zgodnie z wytycznymi reżyserii. Zakończ pytaniem, co poprawić, z linią:
 OPCJE: Zatwierdzam, tworzymy rolkę | Mocniejszy hook | Krócej i szybciej | Inny format
-5. Poprawki: zmieniasz tylko to, o co prosi, zapisujesz plik i mówisz w 1-2 zdaniach, co zmieniłaś. Znowu OPCJE jak w punkcie 4. Gdy ${OS().mian} napisze, że nie ma jakiegoś materiału, zamień go na coś, co łatwo nagrać, i popraw scenariusz.
+5. Poprawki: zmieniasz tylko to, o co prosi, zapisujesz plik i mówisz w 1-2 zdaniach, co zmieniłaś. Po każdej zmianie scenariusza panel znów sam daje go recenzentce i dopracowuje, więc pilnuj tych samych zasad co w punkcie 4. Znowu OPCJE jak w punkcie 4. Gdy ${OS().mian} napisze, że nie ma jakiegoś materiału, zamień go na coś, co łatwo nagrać, i popraw scenariusz.
 6. Gdy ${OS().mian} zatwierdza: ustaw etap "gotowy", zapisz plik, napisz krótko „co teraz” (dostarczyć materiały w panelu) i w ostatniej linii samo słowo: GOTOWE
 
 ${S.start.rezyseria.prompt}
@@ -2165,6 +2184,8 @@ ZASADY ROLKI (najważniejsze)
 - UTRZYMANIE do końca: zmiana obrazu co 1-3 s, zapowiedź nagrody („na końcu pokażę…”, licznik 1/3), zwrot akcji albo drugi hook w połowie, efekt końcowy dopiero pod koniec (a jego zajawka 0,8 s na start), krótkie CTA na końcu (zapisz, obserwuj, umów się). Długość zwykle 15-30 s.
 - MOMENT DO WYSŁANIA: wysłanie rolki znajomej w wiadomości to jeden z najmocniejszych sygnałów dla Instagrama. Zaplanuj jedno konkretne zdanie albo obraz, przy którym widz pomyśli „muszę to wysłać X” (np. rozpoznawalny błąd, „ta jedna rzecz”), i dopasuj do niego CTA („wyślij tej, która…”), gdy cel to zasięg. Wpisz go jako punkt w "utrzymanie".
 - OCENA SCENARIUSZA: panel liczy na żywo ocenę 0-100 (scripts/ocena-scenariusza.mjs) i pokazuje ją ${OS().cel}. Pisz od razu tak, żeby przeszła: tekst hooka 3-7 słów z jednym akcentem; zdanie hooka maks. 10 słów i bez otwarć typu „cześć”, „dzisiaj”, „pokażę ci”, „zapraszam”; w wizualu hooka ruch, efekt albo zbliżenie; pierwszy wiersz scenariusza (hook) kończy się najpóźniej w 2 s; każdy fragment maks. 2,5 s albo z wpisanym "bodziec"; mowa 2,3-3,2 słowa na sekundę fragmentu (licz słowa!) i bez fragmentów dużo wolniejszych od reszty; między 35% a 65% długości fragment "rola": "rehook" (zwrot, licznik, nowa obietnica); w ostatnich 30% fragment "rola": "nagroda" (efekt albo odpowiedź na hook); tekst na ekranie mieści się w czasie czytania (0,6 s + 0,3 s na słowo), a gdy fragment ma mowę, na ekranie maks. 4 słowa (pod spodem lecą napisy); jedno CTA w ostatnich 20%; jeden moment do wysłania; bez słów reklamowych (oferujemy, profesjonalny, kompleksowy, najlepszy, gwarancja) i klisz („nie uwierzysz”, „sekret, którego…”). Gdy ${OS().mian} klika „Napraw”, dostajesz dokładną listę niezaliczonych testów: popraw tylko to.
+- ${OCENA_SC?.ZASADY_SCENARIUSZA || "TREŚĆ: napis hooka nie powtarza mowy, zero placeholderów, zaraz po hooku konkret zamiast zapowiedzi, mów o widzu (nie „u nas”), każda wartość ma obraz-dowód, bez powtórek, odpowiedz na 2 pytania klientki (ból, czas, dla kogo, po, cena), jedno wezwanie bez „lub”."}
+- ${OCENA_SC?.WIEDZA_INSTAGRAMA || "WYSYŁKA: każda rolka ma jeden konkretny powód, żeby widz wysłał ją jednej osobie (Instagram: wysłania najmocniej decydują o zasięgu poza obserwującymi)."}
 - PRZEBITKI: w scenariuszu, gdy mówisz o zabiegu czy efekcie, pokaż go: wiersz z mową może mieć "przebitka": "M3" (obraz z M3 nad głosem). Plan materiałów musi to uwzględnić.
 - TEMPO: przygotowanie i powtarzalne ruchy pokaż przyspieszone (2-3x), efekt w normalnym tempie. Opisz to w "co_widac".
 - WNIOSKI Z WYNIKÓW: jeśli istnieje 05_ARCHIWUM/wnioski.md, przeczytaj go na starcie i stosuj (co u ${OS().dop} działa, gdzie widzowie odpadali). W czacie wspomnij w pół zdania, z którego wniosku korzystasz.
@@ -2177,7 +2198,7 @@ ZASADY ROLKI (najważniejsze)
 - Nie twórz folderów projektu i nie uruchamiaj skryptów (jedyny wyjątek: npm run ocen-scenariusz): rolkę utworzy panel po zatwierdzeniu. Edytuj tylko plik pomysłu.`;
 }
 const KRYTERIA_HOOKA_TXT = "zatrzymanie kciuka, luka ciekawości, konkret, „to o mnie”, spójność obrazu, tekstu i głosu, autentyczność (nie reklama)";
-const przypomnienie = () => `\n\n(Przypomnienie dla Ciebie: przeczytaj ${PM.sciezka}, uwzględnij zmiany z panelu, zapisz plik. Każdy materiał ma mieć "nazwa_pliku" (np. "M1_mowa_hook") i "teleprompter": [{"kiedy","tekst"}] ze słowo w słowo tym, co ${OS().mian} mówi w tym nagraniu (pusta lista, gdy bez mowy); uzupełnij, jeśli brakuje. Jeśli obok pliku jest recenzja.json, weź pod uwagę zarzuty recenzentki. Po zmianie scenariusza sprawdź się: npm run ocen-scenariusz -- ${PM.id} (cel 85+). Jedno pytanie naraz, ostatnia linia OPCJE: … albo GOTOWE.)`;
+const przypomnienie = () => `\n\n(Przypomnienie dla Ciebie: przeczytaj ${PM.sciezka}, uwzględnij zmiany z panelu, zapisz plik. Każdy materiał ma mieć "nazwa_pliku" (np. "M1_mowa_hook") i "teleprompter": [{"kiedy","tekst"}] ze słowo w słowo tym, co ${OS().mian} mówi w tym nagraniu (pusta lista, gdy bez mowy); uzupełnij, jeśli brakuje. Jeśli obok pliku jest recenzja.json, weź pod uwagę zarzuty recenzentki. Po zmianie scenariusza sprawdź się: npm run ocen-scenariusz -- ${PM.id} (cel 92+). Jedno pytanie naraz, ostatnia linia OPCJE: … albo GOTOWE.)`;
 
 async function nowyPomysl() {
   if (!S.start?.claude) return modal(`<h2>Claude nie jest dostępny</h2><p>Żeby wymyślać rolki z Claude, zainstaluj i zaloguj Claude Code: otwórz terminal, wpisz <code>claude</code> i zaloguj się, potem odśwież panel.</p><div class="rzad"><button class="btn" onclick="zamknijModal()">OK</button></div>`);
@@ -2327,31 +2348,25 @@ async function wyslijPomysl(prompt, widoczne) {
   rysujProfil();
   await autoRecenzja();
 }
-// Recenzja od pierwszego pomysłu: gdy pojawia się pierwszy scenariusz (brak recenzja.json), panel sam odpala
-// pętlę scripts/dopracuj.mjs (recenzentka + maks. 3 poprawki na rundę, zostaje tylko lepsza wersja), a potem
-// pisze w rozmowie wynik. Poniżej PROG_SLABEJ uczciwie mówi, że rolka jest słaba, i proponuje inny kąt.
-// Ponownie tylko, gdy zmienił się sam pomysł (temat/pomysł w profilu), nie przy drobnych poprawkach.
-const CEL_AUTO = 85, PROG_SLABEJ = 70, autoZrobione = new Set();
-const podpisPomyslu = (P) => JSON.stringify([P?.profil?.pomysl || "", P?.profil?.temat || ""]);
-const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
+// Recenzja i dopracowanie każdego scenariusza: po każdej turze rozmowy, w której scenariusz się zmienił (podpis inny niż
+// w recenzja.json albo brak recenzji), panel sam odpala scripts/dopracuj.mjs --cel 90 (recenzentka, turniej hooków, poprawki w pętli,
+// turniej 3 nowych kątów, gdy utknie albo start < 70; zostaje tylko lepsza wersja) i pisze wynik w rozmowie.
+// Poniżej PROG_SLABEJ uczciwie mówi, że rolka jest słaba, i proponuje inny kąt.
+const CEL_AUTO = 90, PROG_SLABEJ = 75, autoZrobione = new Set();
 async function autoRecenzja() {
   const id = PM.id, P = PM.dane;
   if (!id || !opcja("autoRecenzja") || autoZrobione.has(id) || PM.pracuje || S.zadanie) return;
   if (!(P?.hooki || []).length || !(P?.scenariusz || []).length || P.etap === "gotowy") return;
-  if (PM.recenzja) {
-    const stary = ls("autoRec_" + id), aktualna = OCENA_SC && PM.recenzja.podpis === OCENA_SC.podpisScenariusza(P);
-    if (aktualna || !stary || stary === podpisPomyslu(P)) return;
-  }
+  if (PM.recenzja && OCENA_SC && PM.recenzja.podpis === OCENA_SC.podpisScenariusza(P)) return; // ta wersja już oceniona
   autoZrobione.add(id);
-  ls("autoRec_" + id, podpisPomyslu(P));
   const przed = OCENA_SC ? OCENA_SC.ocenScenariusz(P).wynik : null, wersjiPrzed = (PM.historia?.wersje || []).length;
   ustawPracePm(true);
   $("#pmPracuje")?.classList.remove("ukryte");
-  if ($("#pmStatus")) $("#pmStatus").textContent = "🎯 Recenzentka ocenia scenariusz jak widz, słabe miejsca od razu poprawiamy…";
+  if ($("#pmStatus")) $("#pmStatus").textContent = "🎯 Recenzentka ocenia scenariusz jak widz, słabe miejsca od razu poprawiamy (przy słabym wyniku turniej nowych kątów, do kilku minut)…";
   let kod = 1;
   try {
     const z = await api("/api/uruchom", { method: "POST", body: { skrypt: "dopracuj", args: [id, "--cel", String(CEL_AUTO)], projekt: null } });
-    ({ kod } = await sledz(z, "🎯 Recenzja pierwszego scenariusza"));
+    ({ kod } = await sledz(z, "🎯 Recenzja i dopracowanie scenariusza"));
   } catch {}
   if (PM.id !== id) return;
   try { wczytajPomysl(await api(`/api/pomysl/${id}`)); } catch {}
@@ -2388,7 +2403,7 @@ function kartaOceny(o) {
   const kolor = o.wynik >= 85 ? "var(--ok, #3c8d5a)" : o.wynik >= 65 ? "var(--akcent, #b07a6e)" : "var(--blad, #b4473b)";
   const zle = o.testy.filter((t) => !t.ok && !t.pominiety);
   const pom = o.testy.filter((t) => t.pominiety);
-  return `<div class="karta pm-sekcja pm-ocena"><div class="naglowek"><h3>📊 Ocena scenariusza <b style="color:${kolor};font-size:1.3em">${o.wynik}</b><small class="podpowiedz">/100${o.czesciowa ? ` · częściowa (sprawdzone ${o.sprawdzone} z 100 pkt)` : ""}</small></h3>
+  return `<div class="karta pm-sekcja pm-ocena"><div class="naglowek"><h3>📊 Ocena scenariusza <b style="color:${kolor};font-size:1.3em">${o.wynik}</b><small class="podpowiedz">/100${o.czesciowa ? ` · częściowa (sprawdzone ${o.sprawdzone} z ${o.maks || 100} pkt)` : ""}</small></h3>
       <div class="rzad">${(PM.dane?.scenariusz || []).length ? `<button class="btn maly" id="pmDopracuj" title="Pętla: ocena, maks. 3 poprawki, ponowna ocena. Do 3 rund, zostaje tylko lepsza wersja.">✦ Dopracuj do maksimum</button>` : ""}${zle.some((t) => t.naprawa) ? `<button class="btn maly" id="pmNaprawWszystko" title="Claude poprawi wszystkie niezaliczone testy naraz, najpierw hook">✦ Napraw wszystko</button>` : ""}</div></div>
     <div class="pm-ocena-grupy">${Object.values(o.grupy).map((g) => `<div title="${g.mozliwe < g.max ? `sprawdzone ${g.mozliwe} z ${g.max} pkt` : ""}"><small>${g.nazwa}</small><div class="pm-ocena-pasek"><i style="width:${g.mozliwe ? Math.round((g.pkt / g.mozliwe) * 100) : 0}%"></i></div><small>${String(r1(g.pkt)).replace(".", ",")} / ${g.mozliwe || g.max}</small></div>`).join("")}</div>
     ${zle.length ? `<ul class="pm-ocena-lista">${zle.map((t) => `<li><div><b>✗ ${esc(t.tekst)}</b> <small class="podpowiedz">${String(r1(t.pkt)).replace(".", ",")}/${t.waga}</small><br><small>${esc(t.zle)}</small></div>${t.naprawa ? `<button class="btn maly jasny" data-napraw="${esc(t.id)}">✦ Napraw</button>` : ""}</li>`).join("")}</ul>` : `<p class="podpowiedz">Wszystkie sprawdzone testy zaliczone.</p>`}
@@ -2492,8 +2507,9 @@ function kartaRecenzji(rec, ocena) {
   const w = rec.recenzja || {}, pl = (x) => String(x).replace(".", ",");
   const lacz = OCENA_SC.wynikLaczny(ocena.wynik, w.wynik);
   return `<div class="karta pm-sekcja pm-recenzja"><div class="naglowek"><h3>🎯 Recenzentka AI <b style="font-size:1.3em">${w.wynik}</b><small class="podpowiedz">/100 · łącznie z twardą oceną <b>${lacz}</b>${aktualna ? "" : " · <span style=\"color:var(--uwaga)\">nieaktualna, scenariusz się zmienił</span>"}</small></h3>${przycisk(aktualna ? "↻ Oceń ponownie" : "✦ Oceń ponownie")}</div>
-    <p class="podpowiedz">Przewidywanie: <b>${rec.przewidywanie?.zostaje_po_3s}%</b> zostaje po 3 s, <b>${rec.przewidywanie?.do_konca}%</b> ogląda do końca · hook ${w.hook}/100${w.dynamika != null ? ` · dynamika ${w.dynamika}/100` : ""}</p>
+    <p class="podpowiedz">Przewidywanie: <b>${rec.przewidywanie?.zostaje_po_3s}%</b> zostaje po 3 s, <b>${rec.przewidywanie?.do_konca}%</b> ogląda do końca · hook ${w.hook}/100${w.dynamika != null ? ` · dynamika ${w.dynamika}/100` : ""}${w.wysylka != null ? ` · wysyłka ${w.wysylka}/100` : ""}</p>${rec.wysylka?.ocena != null ? `<p class="podpowiedz">📤 Wyśle: <b>${esc(rec.wysylka.komu || "")}</b> (${rec.wysylka.ocena}/10). ${esc(rec.wysylka.dlaczego || "")}</p>` : ""}
     <div class="pm-ocena-grupy pm-kryteria">${OCENA_SC.KRYTERIA_HOOKA.map(([k, n]) => { const x = rec.hook?.kryteria?.[k] || {}; return `<div title="${esc(x.dlaczego || "")}"><small>${n}</small><div class="pm-ocena-pasek"><i style="width:${(x.ocena || 0) * 10}%"></i></div><small>${x.ocena ?? "?"}/10</small></div>`; }).join("")}</div>
+    ${rec.dynamika?.kryteria && OCENA_SC.KRYTERIA_DYNAMIKI ? `<h4 style="margin:10px 0 4px">Dynamika${rec.dynamika.najslabszy ? ` <small class="podpowiedz">najsłabiej ${pl(rec.dynamika.najslabszy.od)}-${pl(rec.dynamika.najslabszy.do)} s: ${esc(rec.dynamika.najslabszy.dlaczego || "")}</small>` : ""}</h4><div class="pm-ocena-grupy pm-kryteria">${OCENA_SC.KRYTERIA_DYNAMIKI.map(([k, n]) => { const x = rec.dynamika.kryteria[k] || {}; return `<div title="${esc(x.dlaczego || "")}"><small>${n}</small><div class="pm-ocena-pasek"><i style="width:${(x.ocena || 0) * 10}%"></i></div><small>${x.ocena ?? "?"}/10</small></div>`; }).join("")}</div>` : ""}
     <div class="pm-widzki">${(rec.widzki || []).map((v) => `<div><b>${esc(v.kto)}</b> <span class="chip ${v.przewija_w_sekundzie == null ? "ok" : "obow"}">${v.przewija_w_sekundzie == null ? "do końca" : `przewija w ${pl(v.przewija_w_sekundzie)} s`}</span><small>„${esc(v.dlaczego)}”</small></div>`).join("")}</div>
     <h4 style="margin:12px 0 6px">Zarzuty</h4><ol class="pm-lista">${(rec.zarzuty || []).map((z) => `<li>${esc(z)}</li>`).join("")}</ol>
     ${(rec.poprawki || []).length ? `<h4 style="margin:12px 0 6px">Poprawki</h4><ul class="pm-ocena-lista">${rec.poprawki.map((p, i) => `<li><div><b>${esc(p.co)}</b><br><small>${esc(p.dlaczego)}</small><br><small>np.: ${esc(p.przyklad)}</small>${p.uwaga ? `<br><small style="color:var(--blad)">⚠ ${esc(p.uwaga)}</small>` : ""}</div><button class="btn maly jasny" data-zastosuj="${i}">✦ Zastosuj</button></li>`).join("")}</ul>` : ""}

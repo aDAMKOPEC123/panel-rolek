@@ -5,10 +5,11 @@
 //   npm run plan -- --publikacje pn:rolka:edukacyjny,wt:post:promocyjny,sr:karuzela,cz:story
 //   npm run plan -- --od RRRR-MM-DD --zamien RRRR-MM-DD [--uwagi "..."]   (nowy pomysł na jeden dzień, reszta zostaje)
 // --scenariusze: od razu pełne scenariusze dla każdego dnia (pomysly-ai.mjs), zapisane jako pomysły panelu (dzień -> pomysl).
-// Każdy nowy scenariusz, zanim trafi do planu i kalendarza, ocenia recenzentka AI (osobna sesja, recenzent.mjs przez
-// dopracuj.mjs --prog-rec 75): poniżej 75 pkt jej poprawki wchodzą od razu (maks. 2 rundy). Do tego czasu dzień zostaje
-// „plan” bez scenariusza. Ok. 0,16 USD na rolkę bez poprawek, do ok. 1 USD z poprawkami. --bez-recenzji pomija.
-// --dopracuj: zamiast tego mocniej, do łącznie 85 pkt (dopracuj.mjs --cel 85; ok. 1,5 USD i kilka minut na rolkę).
+// Każdy nowy scenariusz, zanim trafi do planu i kalendarza, przechodzi dopracuj.mjs --cel 85: recenzentka AI (osobna
+// sesja), poprawki w pętli, a gdy utkną poniżej 85 albo start < 70, turniej 3 nowych kątów (turniej-scenariuszy.mjs).
+// Do tego czasu dzień zostaje „plan” bez scenariusza. Ok. 0,2 USD na rolkę bez poprawek, do ok. 2 USD z turniejem.
+// --szybka-recenzja: dawny tryb (dopracuj.mjs --prog-rec 75, maks. 2 rundy, bez turnieju). --bez-recenzji pomija.
+// --dopracuj: zostaje dla zgodności (to teraz tryb domyślny).
 // Zapis: 01_PROJEKTY/_plan/<poniedziałek>.json. Panel: start, karta „🗓️ Plan na tydzień”.
 import fs from "node:fs";
 import path from "node:path";
@@ -138,7 +139,7 @@ export const PROG_RECENZJI = 75;
 
 /** Recenzja (i poprawki) jednego pomysłu w osobnym procesie; zwraca wynik z ostatniej linii dopracuj.mjs albo { blad }. */
 function recenzujPomysl(id, tryb) {
-  const args = tryb === "dopracuj" ? ["--cel", "85"] : ["--prog-rec", String(PROG_RECENZJI), "--rundy", "2"];
+  const args = tryb === "dopracuj" ? ["--cel", "90"] : ["--prog-rec", String(PROG_RECENZJI), "--rundy", "2"];
   return new Promise((res) => {
     const p = spawn(process.execPath, [path.join(ROOT, "scripts", "dopracuj.mjs"), id, ...args], { cwd: ROOT });
     let out = "";
@@ -154,9 +155,9 @@ function recenzujPomysl(id, tryb) {
 }
 
 /** Pełne scenariusze dla dni planu (tylko tych bez pomysłu i rolki), zapisane jako pomysły panelu.
- *  recenzja: "prog" (domyślnie: recenzentka AI w osobnej sesji, jej poprawki poniżej 75 pkt) | "dopracuj" (do łącznie 85)
+ *  recenzja: "dopracuj" (domyślnie: do łącznie 85, z turniejem kątów, gdy poprawki utkną) | "prog" (recenzentka, jej poprawki poniżej 75 pkt)
  *  | null (bez). Dzień dostaje scenariusz dopiero po recenzji, więc kalendarz nie pokazuje wersji sprzed poprawek. */
-export async function scenariuszeDlaPlanu(od, tylko = null, recenzja = "prog") {
+export async function scenariuszeDlaPlanu(od, tylko = null, recenzja = "dopracuj") {
   const plan = JSON.parse(fs.readFileSync(plikPlanu(od), "utf8"));
   const dni = plan.dni.filter((d) => czyRolka(d) && !d.termin && !d.pomysl && !d.projekt && !["pominieta", "opublikowana", "gotowa", "nagrane"].includes(d.stan) && (!tylko || tylko.includes(d.data)));
   if (!dni.length) return { ids: [], koszt: 0, czas_s: 0 };
@@ -165,15 +166,15 @@ export async function scenariuszeDlaPlanu(od, tylko = null, recenzja = "prog") {
   const gotowe = pomysly.map((P, i) => (P && dni[i] ? { d: dni[i], P, id: zapiszJakoPomysl(P, { tryb: "plan", zrodlo: `plan tygodnia, ${dni[i].data}` }) } : null)).filter(Boolean);
   let kosztRec = 0;
   if (recenzja && gotowe.length) {
-    info(`Recenzentka AI ocenia ${gotowe.length} ${gotowe.length === 1 ? "scenariusz" : "scenariusze"} (osobna sesja${recenzja === "dopracuj" ? ", dopracowanie do 85" : `, poprawki poniżej ${PROG_RECENZJI}`}; ok. 1-5 min)…`);
-    const kolejka = [...gotowe]; // maks. 3 naraz (każda recenzja to osobne sesje Claude)
-    await Promise.all(Array.from({ length: Math.min(3, kolejka.length) }, async () => {
+    info(`Recenzentka AI ocenia ${gotowe.length} ${gotowe.length === 1 ? "scenariusz" : "scenariusze"} (osobna sesja${recenzja === "dopracuj" ? ", dopracowanie do 90" : `, poprawki poniżej ${PROG_RECENZJI}`}; ok. 1-5 min)…`);
+    const kolejka = [...gotowe]; // maks. 3 naraz (każda recenzja to osobne sesje Claude), przy dopracowaniu 2 (turniej to 3 sesje naraz)
+    await Promise.all(Array.from({ length: Math.min(recenzja === "dopracuj" ? 2 : 3, kolejka.length) }, async () => {
       for (let g; (g = kolejka.shift()); ) {
         g.rec = await recenzujPomysl(g.id, recenzja);
         kosztRec += g.rec.koszt || 0;
         const tytul = g.P.profil?.temat || g.d.tytul;
         if (g.rec.blad) uwaga(`  ${g.d.data} ${tytul}: recenzja się nie udała (${g.rec.blad}); scenariusz zostaje bez niej.`);
-        else info(`  ${g.d.data} ${tytul}: recenzentka ${g.rec.recenzentka ?? "?"}/100${g.rec.rundy ? `, poprawiony (${g.rec.rundy} ${g.rec.rundy === 1 ? "runda" : "rundy"})` : ""}, łącznie ${g.rec.laczna}`);
+        else info(`  ${g.d.data} ${tytul}: recenzentka ${g.rec.recenzentka ?? "?"}/100${g.rec.rundy ? `, poprawiony (${g.rec.rundy} ${g.rec.rundy === 1 ? "runda" : "rundy"})` : ""}${g.rec.turniej ? ", nowy kąt z turnieju" : ""}, łącznie ${g.rec.laczna}`);
       }
     }));
   }
@@ -215,7 +216,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     } catch (e) { blad(e.message); }
   }
   const zamien = opt("zamien");
-  const trybRec = a.includes("--bez-recenzji") ? null : a.includes("--dopracuj") ? "dopracuj" : "prog";
+  // domyślnie pełne dopracowanie do 90 (z turniejem kątów); --szybka-recenzja = dawny tryb progu recenzentki 75
+  const trybRec = a.includes("--bez-recenzji") ? null : a.includes("--szybka-recenzja") ? "prog" : "dopracuj";
   // Kilka tygodni naraz (kalendarz: „✦ Zaplanuj miesiąc”): --tygodnie RRRR-MM-DD,RRRR-MM-DD (poniedziałki); pomija miniona i zaplanowane.
   if (opt("tygodnie")) {
     const dzisPon = iso(poniedzialek(new Date()));

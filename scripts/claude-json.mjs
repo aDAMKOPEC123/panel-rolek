@@ -5,6 +5,7 @@ import os from "node:os";
 import { spawn, spawnSync } from "node:child_process";
 import path from "node:path";
 import { zapiszKoszt } from "./koszty-ai.mjs";
+import { modelClaude } from "./modele-claude.mjs";
 
 let bin = null;
 // Krótki prompt systemowy zamiast domyślnego Claude Code: bez listy narzędzi, skilli, wtyczek i MCP z instalacji
@@ -26,6 +27,9 @@ export function claudeJson(prompt, schemat, { timeout = 6 * 60 * 1000, model, ef
   const b = claudeBin();
   if (!b) return Promise.reject(new Error("Komenda claude nie jest zainstalowana. Zainstaluj i zaloguj Claude Code w terminalu."));
   const t0 = Date.now();
+  rodzaj ||= path.basename(process.argv[1] || "inne").replace(/\.m?js$/, "");
+  // model z ustawień (scripts/modele-claude.mjs), gdy wywołujący nie podał własnego
+  if (model === undefined) model = modelClaude(rodzaj) || undefined;
   return new Promise((res, rej) => {
     const opcje = [...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...(budzet ? ["--max-budget-usd", String(budzet)] : [])];
     const narz = obrazy ? ["--tools", "Read", "--allowedTools", "Read"] : ["--tools", ""];
@@ -39,7 +43,7 @@ export function claudeJson(prompt, schemat, { timeout = 6 * 60 * 1000, model, ef
       clearTimeout(czas);
       let j;
       try { j = JSON.parse(out); } catch { return rej(new Error(`Claude nie zwrócił JSON: ${(err || out).slice(-400)}`)); }
-      zapiszKoszt(j, { zrodlo: "ocena", rodzaj: rodzaj || path.basename(process.argv[1] || "inne").replace(/\.m?js$/, "") });
+      zapiszKoszt(j, { zrodlo: "ocena", rodzaj });
       if (j.is_error || !j.structured_output) {
         const msg = String(j.result || err || "").slice(0, 400);
         return rej(new Error(/login|auth/i.test(msg) ? `${msg}\nZaloguj Claude Code w terminalu (claude).` : msg || "Brak odpowiedzi."));

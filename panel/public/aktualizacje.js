@@ -117,7 +117,7 @@
   }
 
   // Koszty AI (scripts/koszty-ai.mjs, GET /api/koszty): suma miesiąca, rodzaje, rolki, ostatnie wywołania
-  const NAZWY_KOSZTOW = { autopilot: "🪄 Autopilot", asystent: "✦ Asystent i poprawki", pomysl: "💡 Scenarzystka", recenzent: "🎯 Recenzentka", "turniej-hookow": "🏆 Turniej hooków", dopracuj: "✦ Dopracuj", "plan-tygodnia": "🗓️ Plan tygodnia", "szybkie-pomysly": "💡 Gotowe pomysły", rozpoznaj: "🔎 Rozpoznanie nagrań", "audyt-autopilota": "🔍 Recenzja montażu", "dobierz-montaz": "🎬 Dobór montażu", rezyseruj: "🎬 Reżyseria", gabinet: "🏥 Profil gabinetu", "research-hook": "📚 Bank hooków", server: "Panel" };
+  const NAZWY_KOSZTOW = { autopilot: "🪄 Autopilot", asystent: "✦ Asystent i poprawki", pomysl: "💡 Scenarzystka", recenzent: "🎯 Recenzentka", "turniej-hookow": "🏆 Turniej hooków", "turniej-scenariuszy": "🏆 Turniej scenariuszy", dopracuj: "✦ Dopracuj", "plan-tygodnia": "🗓️ Plan tygodnia", "szybkie-pomysly": "💡 Gotowe pomysły", rozpoznaj: "🔎 Rozpoznanie nagrań", "audyt-autopilota": "🔍 Recenzja montażu", "dobierz-montaz": "🎬 Dobór montażu", rezyseruj: "🎬 Reżyseria", gabinet: "🏥 Profil gabinetu", "research-hook": "📚 Bank hooków", server: "Panel" };
   async function oknoKosztow(miesiac) {
     let d;
     try { d = await api(`/api/koszty${miesiac ? `?m=${miesiac}` : ""}`); } catch (e) { return blad(e); }

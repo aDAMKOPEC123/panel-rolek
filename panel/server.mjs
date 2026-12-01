@@ -39,6 +39,7 @@ import { czySprawdzac, zapiszWpis, PLIK_KONTROLI } from "../scripts/kontrola-prz
 import { stanModeli } from "../scripts/modele.mjs";
 import { sprawdzAktualizacje, oznaczWidziane } from "../scripts/aktualizacje.mjs";
 import { zapiszKoszt, podsumowanieKosztow } from "../scripts/koszty-ai.mjs";
+import { modelClaude, ustawieniaModeli, MODELE_DO_WYBORU } from "../scripts/modele-claude.mjs";
 import { roznicaRolki } from "../scripts/zmiany-rolki.mjs";
 import { stanPodpowiedzi } from "../scripts/stan-podpowiedzi.mjs";
 import { podpowiedziRolki } from "../scripts/podpowiedzi.mjs";
@@ -284,7 +285,7 @@ function biblioteka() {
 }
 
 // ---------- zadania w tle (SSE) ----------
-const SKRYPTY = new Set(["plan-tygodnia", "szybkie-pomysly", "nowa-rolka", "inbox", "normalizuj", "transkrybuj", "wytnij-tlo", "zloz", "render", "okladka", "sprawdz", "archiwizuj", "podglad", "dopasuj-kwestie", "warianty-hooka", "vlog", "stabilizuj", "sledz", "ulepsz", "zwolnij", "bity", "kolor", "wzor", "przejscia-ai", "recenzent", "turniej-hookow", "dopracuj", "kontrola-hooka", "research-hook", "twarz", "obiekt", "rozpoznaj", "akcja", "kontrola-obrazu", "obiekty-auto", "gesty-auto", "modele", "aktualizacje"]);
+const SKRYPTY = new Set(["plan-tygodnia", "szybkie-pomysly", "nowa-rolka", "inbox", "normalizuj", "transkrybuj", "wytnij-tlo", "zloz", "render", "okladka", "sprawdz", "archiwizuj", "podglad", "dopasuj-kwestie", "warianty-hooka", "vlog", "stabilizuj", "sledz", "ulepsz", "zwolnij", "bity", "kolor", "wzor", "przejscia-ai", "recenzent", "turniej-hookow", "turniej-scenariuszy", "dopracuj", "kontrola-hooka", "research-hook", "twarz", "obiekt", "rozpoznaj", "akcja", "kontrola-obrazu", "obiekty-auto", "gesty-auto", "modele", "aktualizacje"]);
 const zadania = new Map();
 const czysc = (s) => s.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "");
 function noweZadanie(opis, cmd, args, opts = {}) {
@@ -400,6 +401,9 @@ function claudeZadanie(prompt, projekt, sesja, autopilot = null, { rodzaj = "asy
     "--allowedTools", "Read", "Edit", "Write", "Glob", "Grep", "Skill",
     "Bash(npm run:*)", "Bash(npx hyperframes:*)", "Bash(ffmpeg:*)", "Bash(ffprobe:*)", "Bash(node scripts/:*)", "Bash(ls:*)", "Bash(cat:*)"];
   if (sesja) args.unshift("--resume", sesja);
+  // model z ustawień: rozmowa o pomyśle = grupa „scenariusze”, autopilot i asystent = „montaż” (scripts/modele-claude.mjs)
+  const model = modelClaude(rodzaj);
+  if (model) args.push("--model", model);
   // Ślad „co dodał Claude” (scripts/zmiany-rolki.mjs): rolka przed zadaniem, różnica po udanym końcu -> kompozycja/zmiany-claude.json
   const projDir = projekt ? (() => { try { return projektDir(projekt); } catch { return null; } })() : null;
   const rolkaPrzed = projDir ? czytajJson(path.join(projDir, "kompozycja", "rolka.json"), null) : null;
@@ -871,7 +875,19 @@ trasa("POST", /^\/api\/projekt\/([^/]+)\/podpowiedz\/([^/]+)\/pomin$/, (m) => {
   piszJson(plik, d);
   return { ok: true };
 });
-trasa("GET", /^\/api\/koszty$/, (m, req, url) => podsumowanieKosztow(/^\d{4}-\d{2}$/.test(url.searchParams.get("m") || "") ? url.searchParams.get("m") : undefined));
+// Model Claude do scenariuszy, oceny i montażu (scripts/modele-claude.mjs, config.json -> claude_modele).
+trasa("GET", /^\/api\/modele-claude$/, () => ({ ...ustawieniaModeli(), do_wyboru: MODELE_DO_WYBORU }));
+trasa("POST", /^\/api\/modele-claude$/, async (m, req) => {
+  const b = await body(req);
+  const p = path.join(ROOT, "config.json");
+  const cfg = JSON.parse(fs.readFileSync(p, "utf8"));
+  const nowe = { ...ustawieniaModeli() };
+  for (const g of Object.keys(nowe)) if (b[g] !== undefined) { if (!MODELE_DO_WYBORU.includes(b[g])) throw blad400(`Nieznany model: ${b[g]}`); nowe[g] = b[g]; }
+  cfg.claude_modele = nowe;
+  fs.writeFileSync(p, JSON.stringify(cfg, null, 2) + "\n");
+  return nowe;
+});
+trasa("GET", /^\/api\/koszty$/,(m, req, url) => podsumowanieKosztow(/^\d{4}-\d{2}$/.test(url.searchParams.get("m") || "") ? url.searchParams.get("m") : undefined));
 trasa("GET", /^\/api\/modele$/, () => ({ modele: stanModeli(), system: process.platform }));
 // Kreator pierwszego uruchomienia (panel/kreator.mjs, panel/public/kreator.js)
 trasa("GET", /^\/api\/kreator$/, () => { const c = wczytajConfig(); return { ...stanKreatora(), gabinet: c.gabinet, cta: c.cta }; });

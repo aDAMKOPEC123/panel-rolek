@@ -11,7 +11,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { ROOT, blad, ok, info, uwaga, znajdzProjekt, osobaZConfigu } from "./lib.mjs";
 import { claudeJson, ZASADY_TRESCI, OBIETNICE } from "./claude-json.mjs";
-import { ocenScenariusz, podpisScenariusza, KRYTERIA_HOOKA } from "./ocena-scenariusza.mjs";
+import { modelClaude } from "./modele-claude.mjs";
+import { ocenScenariusz, podpisScenariusza, KRYTERIA_HOOKA, WIEDZA_INSTAGRAMA } from "./ocena-scenariusza.mjs";
 import { bankDoPromptu } from "./bank-hookow.mjs";
 // imię z ustawień (config.json -> gabinet.osoba) w przypadkach: OS.mian, OS.dop, OS.cel, OS.bier; czytane przy każdym użyciu
 const OS = new Proxy({}, { get: (_, k) => osobaZConfigu()[k] });
@@ -62,6 +63,8 @@ KAŻDY HOOK
 - bez słów reklamowych: oferujemy, zapraszamy, profesjonalny, kompleksowy, najlepszy, gwarancja.
 Dwa hooki tego samego typu mają iść w różne strony (inna emocja albo inny obraz).
 ${ZASADY_TRESCI}
+${WIEDZA_INSTAGRAMA}
+Najmocniejszy hook w beauty nazywa w 2 s zabieg i obawę albo efekt, a widz od razu myśli o osobie, której to wyśle.
 
 PRZYKŁADY OCENIONYCH HOOKÓW (żeby wiedzieć, co jest mocne):
 ${kotwice.map((k) => `- [${k.poziom}] „${k.tekst}” / „${k.mowisz}” / ${k.wizual}. ${k.dlaczego}`).join("\n")}
@@ -120,7 +123,7 @@ kolejnosci[1] = kolejnosci[0].slice().reverse();
 info("Dwie sędziny oceniają finał równolegle (ok. 1 min) ...");
 let sedziny;
 try {
-  sedziny = await Promise.all(kolejnosci.map((k) => claudeJson(promptSedzi(k), schematSedzia)));
+  sedziny = await Promise.all(kolejnosci.map((k) => claudeJson(promptSedzi(k), schematSedzia, { model: modelClaude("sedzina") || undefined })));
 } catch (e) { blad("Ocena finału się nie udała.", e.message); }
 sedziny.forEach((s) => (koszt += s.koszt));
 const n = dopuszczeni.length;

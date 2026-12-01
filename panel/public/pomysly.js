@@ -50,7 +50,7 @@ function kartyPropozycji(Z) {
 function podepnijPropozycje(box) {
   if (!box) return;
   box.querySelectorAll("[data-wybierz]").forEach((b) => (b.onclick = async () => {
-    try { const p = await api(`/api/propozycje/wybierz/${b.dataset.wybierz}`, { method: "POST" }); zamknijModal(); wczytajPomysl(p); pokazPomysl(); toast("Scenariusz gotowy: popraw, co chcesz, i kliknij „Zatwierdzam”", 4000); }
+    try { const p = await api(`/api/propozycje/wybierz/${b.dataset.wybierz}`, { method: "POST" }); zamknijModal(); wczytajPomysl(p); pokazPomysl(); if (typeof autoRecenzja === "function") setTimeout(() => autoRecenzja(), 0); toast("Scenariusz gotowy: popraw, co chcesz, i kliknij „Zatwierdzam”", 4000); }
     catch (e) { blad(e); }
   }));
 }
