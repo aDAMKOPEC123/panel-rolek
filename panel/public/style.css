@@ -1026,3 +1026,25 @@ body.bez-licencji header, body.bez-licencji #ekran { display: none !important; }
 .pod-pasuje { margin: 8px 0; padding: 8px 10px; border: 1px dashed var(--akcent); border-radius: 12px; }
 .pod-nie { color: var(--szary); font-size: 12px; margin: 2px 0 6px; }
 @media (max-width: 700px) { .pod-poz { grid-template-columns: 24px 1fr; } .pod-akcje { grid-column: 1 / -1; flex-direction: row; } }
+
+/* Planowanie dzień po dniu (plan.js: kartaKrokowa) i typy tygodni w oknie planu */
+.pl-tryb { display: grid; gap: 8px; margin: 4px 0 14px; }
+.pl-tryb-opcja { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--akcent) 7%, var(--bialy)); cursor: pointer; }
+.pl-tryb-opcja:has(input:checked) { box-shadow: 0 0 0 2px var(--akcent); }
+.pl-tryb-opcja input { margin-top: 4px; }
+.pl-tryb-opcja small { display: block; margin-top: 2px; }
+.pl-typy { display: grid; gap: 8px; }
+.pl-typ { display: grid; grid-template-columns: minmax(120px, 160px) 1fr; gap: 4px 10px; align-items: center; }
+.pl-typ small { grid-column: 2; margin: 0; }
+.kw-karta { box-shadow: 0 0 0 2px var(--akcent); }
+.kw-propozycja { padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--akcent) 9%, var(--bialy)); margin: 8px 0 10px; }
+.kw-propozycja h4 { margin: 6px 0; font-size: 1.15em; }
+.kw-propozycja p { margin: 4px 0; }
+.kw-dzien { font-size: 13px; color: var(--szary); }
+.kw-dzien::first-letter { text-transform: uppercase; }
+.kw-karta textarea { width: 100%; box-sizing: border-box; }
+.kw-chipy { margin: 6px 0 10px; }
+.kw-akcje { flex-wrap: wrap; gap: 6px; }
+.pl-czeka { display: inline-block; font-size: 11px; font-weight: 700; color: var(--bialy); background: var(--akcent); border-radius: 999px; padding: 1px 8px; margin: 2px 0; }
+.pl-rolka:has(.pl-czeka) { box-shadow: 0 0 0 2px var(--akcent); }
+@media (max-width: 560px) { .pl-typ { grid-template-columns: 1fr; } .pl-typ small { grid-column: 1; } }

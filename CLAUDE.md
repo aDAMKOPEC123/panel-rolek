@@ -38,6 +38,7 @@ System do montażu rolek IG/TikTok dla gabinetu beauty: kosmetologia (brwi, rzę
 - Koszty AI
 - Podpowiedzi narzędzi
 - Modele Claude
+- Planowanie dzień po dniu
 
 ## Komendy (z katalogu głównego)
 ```bash

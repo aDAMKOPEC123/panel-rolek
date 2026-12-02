@@ -40,6 +40,7 @@ import { stanModeli } from "../scripts/modele.mjs";
 import { sprawdzAktualizacje, oznaczWidziane } from "../scripts/aktualizacje.mjs";
 import { zapiszKoszt, podsumowanieKosztow } from "../scripts/koszty-ai.mjs";
 import { modelClaude, ustawieniaModeli, MODELE_DO_WYBORU } from "../scripts/modele-claude.mjs";
+import { stanDlaPanelu } from "../scripts/plan-krokowy.mjs";
 import { roznicaRolki } from "../scripts/zmiany-rolki.mjs";
 import { stanPodpowiedzi } from "../scripts/stan-podpowiedzi.mjs";
 import { podpowiedziRolki } from "../scripts/podpowiedzi.mjs";
@@ -285,7 +286,7 @@ function biblioteka() {
 }
 
 // ---------- zadania w tle (SSE) ----------
-const SKRYPTY = new Set(["plan-tygodnia", "szybkie-pomysly", "nowa-rolka", "inbox", "normalizuj", "transkrybuj", "wytnij-tlo", "zloz", "render", "okladka", "sprawdz", "archiwizuj", "podglad", "dopasuj-kwestie", "warianty-hooka", "vlog", "stabilizuj", "sledz", "ulepsz", "zwolnij", "bity", "kolor", "wzor", "przejscia-ai", "recenzent", "turniej-hookow", "turniej-scenariuszy", "dopracuj", "kontrola-hooka", "research-hook", "twarz", "obiekt", "rozpoznaj", "akcja", "kontrola-obrazu", "obiekty-auto", "gesty-auto", "modele", "aktualizacje"]);
+const SKRYPTY = new Set(["plan-tygodnia", "plan-krokowy", "szybkie-pomysly", "nowa-rolka", "inbox", "normalizuj", "transkrybuj", "wytnij-tlo", "zloz", "render", "okladka", "sprawdz", "archiwizuj", "podglad", "dopasuj-kwestie", "warianty-hooka", "vlog", "stabilizuj", "sledz", "ulepsz", "zwolnij", "bity", "kolor", "wzor", "przejscia-ai", "recenzent", "turniej-hookow", "turniej-scenariuszy", "dopracuj", "kontrola-hooka", "research-hook", "twarz", "obiekt", "rozpoznaj", "akcja", "kontrola-obrazu", "obiekty-auto", "gesty-auto", "modele", "aktualizacje"]);
 const zadania = new Map();
 const czysc = (s) => s.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "");
 function noweZadanie(opis, cmd, args, opts = {}) {
@@ -972,6 +973,8 @@ trasa("PUT", /^\/api\/kalendarz\/wpis\/(\w+)\/poprawka$/, async (m, req) => {
   return wynik;
 });
 trasa("GET", /^\/api\/kalendarz\.ics$/, () => ({ __plik: { typ: "text/calendar; charset=utf-8", nazwa: "rolki.ics", tresc: icsKal().tresc } }));
+// Planowanie dzień po dniu (scripts/plan-krokowy.mjs): stan sesji, obecna propozycja i typy tygodnia; ruchy przez /api/uruchom.
+trasa("GET", /^\/api\/plan-krokowy$/, () => stanDlaPanelu());
 // Plan rolek na tydzień (scripts/plan-tygodnia.mjs): GET ?od=RRRR-MM-DD (poniedziałek, domyślnie ten tydzień), układanie przez /api/uruchom
 const isoDnia = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 trasa("GET", /^\/api\/plan$/, (m, req, url) => {

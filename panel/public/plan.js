@@ -30,6 +30,8 @@ async function kartaPlanu(od) {
   const box = $("#planKarta");
   try { await wczytajTydzien(od); } catch { if (box) box.innerHTML = ""; return; }
   if (!box) return;
+  PL.krok = await api("/api/plan-krokowy").catch(() => null);
+  const krok = kartaKrokowa(PL.krok);
   const { plan, dzis } = PL.dane;
   // Claude nie zna gabinetu: wywiad z kreatora (krok „gabinet”, scripts/gabinet.mjs)
   const bezProfilu = PL.dane.gabinet === false ? `<button class="pl-dzis pl-gabinet" id="plGabinet">🏥 <b>Claude nie zna jeszcze Twojego gabinetu.</b> <span>Opowiedz o zabiegach, cenach i klientkach albo podaj stronę www (3 min), a plan i pomysły trafią w Twoją ofertę →</span></button>` : "";
@@ -37,7 +39,7 @@ async function kartaPlanu(od) {
   const nawigacja = `<div class="pl-nawigacja"><button class="btn maly jasny" data-tydzien="-7" title="Poprzedni tydzień">←</button><b>${dataPl(PL.od)} – ${dataPl(dodajDni(PL.od, 6))}</b>${tenTydzien ? '<span class="chip">ten tydzień</span>' : ""}<button class="btn maly jasny" data-tydzien="7" title="Następny tydzień">→</button><button class="btn maly jasny" id="plKalendarz" title="Cały miesiąc, przeciąganie rolek, eksport do telefonu">🗓️ Kalendarz miesiąca</button></div>`;
   if (!plan || !plan.dni.length) {
     const ok = (PL.dane.okazje || []).slice(0, 3);
-    box.innerHTML = `<div class="karta pl-karta"><div class="naglowek"><div><h3>🗓️ Plan publikacji na tydzień</h3>${nawigacja}
+    box.innerHTML = `${krok}<div class="karta pl-karta"><div class="naglowek"><div><h3>🗓️ Plan publikacji na tydzień</h3>${nawigacja}
       <p class="podpowiedz">Ustal dni na rolki, posty, karuzele i animowane Story.${ok.length ? ` Okazje w pobliżu: ${ok.map((o) => esc(o.okazja.split(" (")[0])).join(", ")}.` : ""}</p></div>
       <button class="btn" id="plUloz">Zaplanuj tydzień</button></div>${bezProfilu}</div>`;
     podepnijPlan(box);
@@ -49,7 +51,7 @@ async function kartaPlanu(od) {
   const doPublikacji = plan.dni.filter((d) => d.data === dzis && aktywne(d) && !doNagrania.includes(d));
   const wTyg = plan.dni.filter((d) => d.stan !== "pominieta");
   const postep = `${wTyg.length} w planie · ${wTyg.filter((d) => d.stan === "opublikowana").length} opublikowane`;
-  box.innerHTML = `<div class="karta pl-karta">
+  box.innerHTML = `${krok}<div class="karta pl-karta">
     <div class="naglowek"><div><h3>🗓️ Plan na tydzień <small class="podpowiedz">${esc(plan.motyw || "")}</small></h3>${nawigacja}<p class="podpowiedz pl-postep">${postep}</p></div>
       <div class="rzad" style="gap:6px">${plan.dni.some((d) => czyWpisRolki(d) && !d.termin && !d.pomysl && !d.projekt && (d.stan || "plan") === "plan") ? `<button class="btn maly" id="plScenariusze" data-zadanie title="Scenariusze dla zaplanowanych rolek">✍️ Napisz scenariusze rolek</button>` : ""}<button class="btn maly jasny" id="plUloz">Edytuj tydzień</button></div></div>
     ${bezProfilu}
@@ -73,9 +75,10 @@ function kafelekRolki(d, { przeciagany = false } = {}) {
   const jakosc = d.jakosc_publikacji;
   const ocena = jakosc?.recenzja?.ai?.ocena;
   return `<button class="pl-rolka ${esc(d.stan || "plan")}" data-typ-publikacji="${esc(typWpisu(d))}" data-wpis="${esc(d.id)}" ${przeciagany ? 'draggable="true"' : ""} title="${esc(d.tytul)}"><span class="pl-typ-publikacji">${format.ikona} ${esc(format.nazwa)}</span>
-    <b>${d.termin ? "Do zaplanowania" : esc(d.tytul)}</b><small>${cel ? esc(cel) + " · " : ""}${d.termin ? "" : st[1] + " · "}${esc(d.godzina || "18:00")}</small>${ocena != null ? `<small>Recenzja planu ${ocena}/100</small>` : jakosc?.nieaktualna ? "<small>Plan do ponownej recenzji</small>" : ""}</button>`;
+    ${d.akceptacja === "czeka" ? '<span class="pl-czeka">do akceptacji</span>' : ""}<b>${d.termin ? "Do zaplanowania" : esc(d.tytul)}</b><small>${cel ? esc(cel) + " · " : ""}${d.termin ? "" : st[1] + " · "}${esc(d.godzina || "18:00")}</small>${ocena != null ? `<small>Recenzja planu ${ocena}/100</small>` : jakosc?.nieaktualna ? "<small>Plan do ponownej recenzji</small>" : ""}</button>`;
 }
 function podepnijPlan(box) {
+  podepnijKrokowa(box);
   box.querySelectorAll("[data-tydzien]").forEach((b) => (b.onclick = () => kartaPlanu(dodajDni(PL.od, Number(b.dataset.tydzien)))));
   box.querySelectorAll("[data-wpis]").forEach((b) => (b.onclick = () => szczegolyRolki(b.dataset.wpis, PL.od)));
   const u = $("#plUloz", box); if (u) u.onclick = oknoUkladania;
@@ -104,9 +107,16 @@ async function oknoUkladania(odTyg, tygodnie = null) {
   try { dane = await api(`/api/plan?od=${encodeURIComponent(od)}`); } catch (e) { return blad(e); }
   const plan = dane.plan, rozklad = rozkladZTygodnia(plan, od);
   const grafik = tygodnie ? {} : await api("/api/grafik").catch(() => ({}));
+  const typy = (await api("/api/plan-krokowy").catch(() => null))?.typy || [];
   const daty = DNI_KLUCZE.map((k, i) => [k, dodajDni(od, i)]);
-  const m = modal(`<h2>${tygodnie ? `Plan na ${ileTygodni(tygodnie.length)}` : `Plan na tydzień ${dataPl(od)} – ${dataPl(dodajDni(od, 6))}`}</h2>
+  const m = modal(`<h2>${tygodnie ? `Plan na ${ileTygodni(tygodnie.length)}` : `Plan od tygodnia ${dataPl(od)} – ${dataPl(dodajDni(od, 6))}`}</h2>
     ${tygodnie ? `<p class="podpowiedz">Ten sam rozkład dla tygodni od ${tygodnie.map((d) => dataPl(d)).join(", ")}.</p>` : ""}
+    <div class="pl-tryb">
+      <label class="pl-tryb-opcja"><input type="radio" name="plTryb" value="krok" checked><span><b>🪜 Dzień po dniu</b> <small class="podpowiedz">Claude proponuje jedną publikację naraz. Akceptujesz albo prosisz o inną, dajesz wskazówkę do następnej. Mniej zbędnych pomysłów i tokenów.</small></span></label>
+      <label class="pl-tryb-opcja"><input type="radio" name="plTryb" value="calosc"><span><b>📦 Cały tydzień naraz</b> <small class="podpowiedz">Wszystkie publikacje w jednym podejściu, jak dotąd.</small></span></label>
+      ${tygodnie ? "" : `<label class="pole"><span>Zakres</span><select id="plZakres"><option value="1">1 tydzień</option><option value="2">2 tygodnie</option><option value="3">3 tygodnie</option><option value="4">miesiąc (4 tygodnie)</option></select></label>`}
+      <div id="plTypy" class="pl-typy"></div>
+    </div>
     <div class="pl-rozklad">
       <div class="pl-rozklad-glowa" aria-hidden="true"><span>Dzień</span><span>Format</span><span>Cel</span></div>
       ${daty.map(([k, d], i) => {
@@ -123,7 +133,7 @@ async function oknoUkladania(odTyg, tygodnie = null) {
       <div class="pl-grafik-dni">${daty.map(([, d], i) => `<label><span>${DNI_KROTKO[i]} ${dataPl(d, { day: "numeric" })}</span><input data-grafik="${d}" value="${esc(grafik[d] || "")}" placeholder="np. laminacja rzęs 10:00"></label>`).join("")}</div></details>`}
     <label class="pole"><span>Notatka do planu (opcjonalnie)</span><textarea id="plUwagi" maxlength="1000" rows="2" placeholder="np. w czwartek ogłaszamy promocję">${esc(plan?.ustawienia?.uwagi || "")}</textarea></label>
     <div id="plZezScen">
-      <label class="rzad"><input type="checkbox" id="plScen" ${tygodnie ? "" : "checked"}> Claude od razu rozpisze scenariusze rolek</label>
+      <label class="rzad"><input type="checkbox" id="plScen"><span id="plScenTekst"> Claude od razu rozpisze scenariusze rolek</span></label>
       <label class="rzad" title="Recenzentka ocenia każdy scenariusz, słaby poprawia w pętli, a gdy utknie, turniej 3 nowych kątów. Ok. 1-6 min i 0,2-2 USD na rolkę. Bez zaznaczenia: szybka recenzja (poprawki tylko poniżej 75 pkt recenzentki)."><input type="checkbox" id="plDopr" checked> Dopracuj scenariusze do 90/100 (recenzentka, turniej hooków i kątów)</label>
     </div>
     <p class="podpowiedz">Zapis terminów aktualizuje wpisy bez tematu. Ułożenie planu z AI odświeża jego wcześniejsze propozycje i zachowuje Twoje tematy oraz rozpoczęte publikacje.</p>
@@ -131,6 +141,22 @@ async function oknoUkladania(odTyg, tygodnie = null) {
     <div class="rzad"><button class="btn" id="plTerminy" data-zadanie>Zapisz terminy</button>
       <button class="btn jasny" id="plStart" data-zadanie>✦ Ułóż plan z Claude</button>
       <button class="btn jasny" id="plNie">Anuluj</button></div>`);
+  // tryb i typy tygodni: jeden wybór typu na każdy tydzień zakresu
+  const tryb = () => m.querySelector('input[name="plTryb"]:checked')?.value || "krok";
+  const ileTyg = () => (tygodnie ? tygodnie.length : Number($("#plZakres", m)?.value || 1));
+  const startTyg = () => (tygodnie ? tygodnie[0] : od);
+  const listaTyg = () => (tygodnie || Array.from({ length: ileTyg() }, (_, i) => dodajDni(od, 7 * i)));
+  const wybraneTypy = {};
+  const rysujTypy = () => {
+    const box = $("#plTypy", m); if (!box || !typy.length) return;
+    box.innerHTML = listaTyg().map((t, i) => {
+      const w = wybraneTypy[t] || (i === 0 && plan?.typ_tygodnia) || "mieszany";
+      const opis = typy.find((x) => x.id === w)?.opis || "";
+      return `<label class="pl-typ"><span>Tydzień od ${dataPl(t)}</span><select data-pl-typ="${t}">${typy.map((x) => `<option value="${x.id}"${x.id === w ? " selected" : ""}>${x.ikona} ${esc(x.nazwa)}</option>`).join("")}</select><small class="podpowiedz">${esc(opis)}</small></label>`;
+    }).join("");
+    box.querySelectorAll("[data-pl-typ]").forEach((s) => (s.onchange = () => { wybraneTypy[s.dataset.plTyp] = s.value; rysujTypy(); }));
+  };
+  const czytajTypy = () => listaTyg().map((t) => m.querySelector(`[data-pl-typ="${t}"]`)?.value || "mieszany");
   const wiersze = [...m.querySelectorAll("[data-pl-dzien]")];
   const czytaj = () => wiersze.map((w) => ({
     dzien: w.dataset.plDzien, typ_publikacji: $("[data-pl-format]", w).value, cel_publikacji: $("[data-pl-cel]", w).value,
@@ -139,7 +165,11 @@ async function oknoUkladania(odTyg, tygodnie = null) {
     for (const w of wiersze) $("[data-pl-cel]", w).disabled = !$("[data-pl-format]", w).value;
     const u = czytaj(), maRolka = u.some(czyWpisRolki);
     $("#plZezScen", m).hidden = !maRolka || !S.start.claude;
+    const krok = tryb() === "krok";
+    $("#plScenTekst", m).textContent = krok ? " Po akceptacji rolki Claude od razu rozpisze jej scenariusz (dopracowanie do 90/100, kilka minut i 0,2-3 USD na rolkę)" : " Claude od razu rozpisze scenariusze rolek";
+    $("#plDopr", m).parentElement.hidden = krok;
     $("#plDopr", m).disabled = !$("#plScen", m).checked;
+    $("#plStart", m).textContent = krok ? "🪜 Zacznij planować dzień po dniu" : "✦ Ułóż plan z Claude";
     $("#plTerminy", m).dataset.zablokowany = u.length ? "" : "1";
     $("#plStart", m).dataset.zablokowany = u.length && S.start.claude ? "" : "1";
     $("#plStart", m).title = S.start.claude ? "" : "Wymaga Claude Code";
@@ -147,6 +177,10 @@ async function oknoUkladania(odTyg, tygodnie = null) {
   };
   wiersze.forEach((w) => { $("[data-pl-format]", w).onchange = odswiez; });
   $("#plScen", m).onchange = odswiez;
+  // zmiana trybu: dzień po dniu domyślnie bez scenariuszy (pisze je dopiero po akceptacji, jeśli zaznaczysz)
+  m.querySelectorAll('input[name="plTryb"]').forEach((r) => (r.onchange = () => { $("#plScen", m).checked = tryb() === "calosc" && !tygodnie; odswiez(); }));
+  const zakres = $("#plZakres", m); if (zakres) zakres.onchange = rysujTypy;
+  rysujTypy();
   const zapiszGrafik = () => {
     const wpisy = Object.fromEntries([...m.querySelectorAll("[data-grafik]")].map((i) => [i.dataset.grafik, i.value.trim()])
       .filter(([d, t]) => t !== (grafik[d] || "")));
@@ -168,8 +202,17 @@ async function oknoUkladania(odTyg, tygodnie = null) {
       }
       const uklad = publikacje.map((u) => [u.dzien, u.typ_publikacji, u.cel_publikacji].join(":")).join(",");
       const scen = publikacje.some(czyWpisRolki) && $("#plScen", m).checked;
+      const typyTyg = czytajTypy().join(",");
+      if (tryb() === "krok") {
+        const n = ileTyg(), start = startTyg();
+        zamknijModal();
+        return uruchom("plan-krokowy", ["--start", ...(tygodnie ? ["--tygodnie", tygodnie.join(",")] : ["--od", start, "--tygodni", String(n)]), "--publikacje", uklad, "--typy", typyTyg,
+          ...(uwagi ? ["--uwagi", uwagi] : []), ...(scen ? ["--scenariusze"] : []), "--dalej"],
+        { opis: "Planowanie dzień po dniu: pierwsza propozycja", po: ({ kod }) => { if (!kod) toast("Pierwsza propozycja czeka na akceptację", 3000); poZmianiePlanu(); } });
+      }
+      const wieleTyg = tygodnie || (ileTyg() > 1 ? listaTyg() : null);
       zamknijModal();
-      uruchom("plan-tygodnia", [...(tygodnie ? ["--tygodnie", tygodnie.join(",")] : ["--od", od]), "--publikacje", uklad,
+      uruchom("plan-tygodnia", [...(wieleTyg ? ["--tygodnie", wieleTyg.join(",")] : ["--od", od]), "--publikacje", uklad, "--typy", typyTyg,
         ...(uwagi ? ["--uwagi", uwagi] : []), ...(scen ? ["--scenariusze"] : []), ...(scen ? [$("#plDopr", m).checked ? "--dopracuj" : "--szybka-recenzja"] : [])],
       { opis: "Plan publikacji", po: ({ kod }) => { if (!kod) toast("Plan publikacji zapisany"); poZmianiePlanu(); } });
     } catch (e) { $("#plBlad", m).textContent = e.message; }
@@ -292,4 +335,52 @@ async function scenariuszZPlanu(d) {
     const tekst = `${opisDniaDlaClaude(d)} Zrób z tego scenariusz (możesz poprawić hook, jeśli znajdziesz mocniejszy). Kategoria: ${d.kategoria}. ${d.wyglad === "naturalny" ? "Wygląd naturalny, jak vlog." : ""}`;
     wyslijPomysl(promptPomyslu("pomysl", tekst) + (przepis ? `\n\nPRZEPIS Z WYNIKÓW ${OS().dop.toUpperCase()} (samouczący się algorytm panelu):\n${przepis}` : ""), `🗓️ Z planu: ${d.tytul}`);
   } catch (e) { blad(e); }
+}
+
+// ---------- Planowanie dzień po dniu (scripts/plan-krokowy.mjs, GET /api/plan-krokowy) ----------
+// Jedna propozycja naraz: „Akceptuję” (z sugestią do następnej), „Inny pomysł” (z powodem), „Pomiń dzień”, „Zakończ”.
+const SUGESTIE_KROKU = ["Więcej sprzedaży", "Coś lżejszego, z humorem", "Bez mówienia do kamery", "Pokaż efekt przed/po", "Odpowiedz na pytanie klientki", "Krótsza, 7-15 s", "Kulisy gabinetu"];
+function kartaKrokowa(K) {
+  const s = K?.sesja;
+  if (!s || s.stan !== "trwa") return "";
+  const p = K.propozycja, w = p?.wpis, n = K.nastepny, typy = K.typy || [];
+  const typ = (od) => typy.find((t) => t.id === s.tygodnie.find((x) => x.od === od)?.typ) || typy[0] || { ikona: "", nazwa: "" };
+  const dzien = (d) => dataPl(d, { weekday: "long", day: "numeric", month: "long" });
+  const format = (k) => (S.start.publikacje.formaty[k.typ_publikacji] || {}).nazwa || k.typ_publikacji;
+  const cel = (k) => (k.cel_publikacji && k.cel_publikacji !== "dowolny" ? ` · ${S.start.publikacje.cele[k.cel_publikacji] || ""}` : "");
+  const pole = `<textarea id="kwUwaga" rows="2" maxlength="500" placeholder="${p ? "Opcjonalnie: przy akceptacji to wskazówka do NASTĘPNEJ publikacji, przy „Inny pomysł” to, co zmienić" : "Opcjonalnie: wskazówka do następnej publikacji"}"></textarea>
+    <div class="chipy kw-chipy">${SUGESTIE_KROKU.map((t) => `<button class="chip-btn" data-kw-chip="${esc(t)}">${esc(t)}</button>`).join("")}</div>`;
+  const tresc = p && w ? `<div class="kw-propozycja">
+      <div class="kw-dzien">${esc(dzien(p.data))} · ${esc(format(p))}${esc(cel(p))} <span class="chip">${typ(p.od).ikona} ${esc(typ(p.od).nazwa)}</span></div>
+      <h4>${esc(w.tytul)}</h4>
+      ${w.hook_tekst ? `<p><small>Hook</small> <b>${akcentHtml(w.hook_tekst)}</b>${w.hook_mowa ? ` <span class="podpowiedz">„${esc(w.hook_mowa)}”</span>` : ""}</p>` : ""}
+      ${w.dlaczego_teraz ? `<p class="podpowiedz">💡 ${esc(w.dlaczego_teraz)}</p>` : ""}
+      ${((w.co_nagrac?.length ? w.co_nagrac : w.plan_tresci) || []).length ? `<details><summary class="podpowiedz">${czyWpisRolki(w) ? "Co nagrać" : "Plan treści"} (${(w.co_nagrac?.length ? w.co_nagrac : w.plan_tresci).length})</summary><ul class="pm-lista">${(w.co_nagrac?.length ? w.co_nagrac : w.plan_tresci).map((u) => `<li><small><b>${esc(u.co)}</b> · ${esc(u.jak)}</small></li>`).join("")}</ul></details>` : ""}
+      ${w.cta ? `<p class="podpowiedz">📣 ${esc(w.cta)}${w.godzina ? ` · publikacja ${esc(w.godzina)}` : ""}</p>` : ""}
+      ${p.odrzucone?.length ? `<p class="podpowiedz">Odrzucone na ten dzień: ${p.odrzucone.map((o) => `„${esc(o.tytul)}”`).join(", ")}</p>` : ""}
+    </div>${pole}
+    <div class="rzad kw-akcje"><button class="btn" id="kwDalej" data-zadanie title="Akceptuje tę publikację i od razu układa następną (z Twoją wskazówką)">✓ Akceptuję, planuj następną</button>
+      <button class="btn jasny" id="kwOk" data-zadanie title="Akceptuje i robi przerwę: następną zaplanujesz, kiedy zechcesz">✓ Akceptuję, przerwa</button>
+      <button class="btn jasny" id="kwInny" data-zadanie title="Nowa propozycja na ten sam dzień; wpisz wyżej, co zmienić">↻ Inny pomysł</button>
+      <button class="btn jasny" id="kwPomin" data-zadanie title="Bez publikacji tego dnia">⏭ Pomiń dzień</button></div>`
+    : n ? `<p>Następna: <b>${esc(dzien(n.data))}</b> · ${esc(format(n))}${esc(cel(n))} <span class="chip">${typ(n.od).ikona} ${esc(typ(n.od).nazwa)}</span></p>${pole}
+    <div class="rzad kw-akcje"><button class="btn" id="kwNastepna" data-zadanie>▶ Zaplanuj następną</button><button class="btn jasny" id="kwPominN" data-zadanie>⏭ Pomiń ten dzień</button></div>` : "";
+  return `<div class="karta pl-karta kw-karta"><div class="naglowek"><div><h3>🪜 Planowanie dzień po dniu <small class="podpowiedz">${s.postep.gotowe}/${s.postep.razem} · zaakceptowane ${s.postep.zaakceptowane}</small></h3>
+      <p class="podpowiedz">${s.tygodnie.map((t) => `${dataPl(t.od)}: ${typ(t.od).ikona} ${esc(typ(t.od).nazwa)}`).join(" · ")}</p></div>
+      <button class="btn maly jasny" id="kwKoniec" data-zadanie title="Kończy planowanie; propozycja, która czeka, zostaje w planie">Zakończ planowanie</button></div>
+    ${tresc}</div>`;
+}
+function podepnijKrokowa(box) {
+  const t = $("#kwUwaga", box);
+  box.querySelectorAll("[data-kw-chip]").forEach((b) => (b.onclick = () => { if (!t) return; t.value = t.value.trim() ? `${t.value.trim()}, ${b.dataset.kwChip.toLowerCase()}` : b.dataset.kwChip; t.focus(); }));
+  const tekst = () => (t?.value || "").trim();
+  const idz = (args, opis, po) => uruchom("plan-krokowy", args, { opis, po: ({ kod }) => { if (!kod && po) toast(po, 2500); poZmianiePlanu(); } });
+  const on = (id, fn) => { const b = $(id, box); if (b) b.onclick = fn; };
+  on("#kwDalej", () => idz(["--akceptuj", ...(tekst() ? ["--sugestia", tekst()] : []), "--dalej"], "Akceptacja i następna propozycja", "Następna propozycja czeka"));
+  on("#kwOk", () => idz(["--akceptuj", ...(tekst() ? ["--sugestia", tekst()] : [])], "Akceptacja publikacji", "Zaakceptowane ✓"));
+  on("#kwInny", () => idz(["--inny", ...(tekst() ? ["--uwaga", tekst()] : [])], "Inny pomysł na ten dzień", "Nowa propozycja czeka"));
+  on("#kwPomin", () => idz(["--pomin", "--dalej"], "Pomijam dzień i planuję następny", "Następna propozycja czeka"));
+  on("#kwNastepna", () => idz(["--dalej", ...(tekst() ? ["--sugestia", tekst()] : [])], "Następna propozycja", "Następna propozycja czeka"));
+  on("#kwPominN", () => idz(["--pomin"], "Pomijam dzień", "Pominięte"));
+  on("#kwKoniec", () => idz(["--zakoncz"], "Koniec planowania", "Planowanie zakończone"));
 }
