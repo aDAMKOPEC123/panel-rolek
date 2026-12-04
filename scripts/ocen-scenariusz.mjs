@@ -3,13 +3,13 @@
 // Pomysł: _pomysly/<id>/pomysl.json, projekt: <projekt>/scenariusz.json.
 import fs from "node:fs";
 import path from "node:path";
-import { ROOT, blad, znajdzProjekt } from "./lib.mjs";
+import { ROOT, PROJEKTY, ARCHIWUM, blad, znajdzProjekt } from "./lib.mjs";
 import { ocenScenariusz, poleceniePoprawek } from "./ocena-scenariusza.mjs";
 
 const args = process.argv.slice(2);
 const cel = args.find((a) => !a.startsWith("--"));
 if (!cel) blad("Podaj id pomysłu albo projekt.", "npm run ocen-scenariusz -- 2026-11-16_142420");
-const pom = path.join(ROOT, "01_PROJEKTY", "_pomysly", cel, "pomysl.json");
+const pom = path.join(PROJEKTY, "_pomysly", cel, "pomysl.json");
 const plik = fs.existsSync(pom) ? pom : path.join(znajdzProjekt(cel), "scenariusz.json");
 if (!fs.existsSync(plik)) blad(`Nie ma scenariusza: ${path.relative(ROOT, plik)}`);
 const pl = (x) => String(x).replace(".", ",");

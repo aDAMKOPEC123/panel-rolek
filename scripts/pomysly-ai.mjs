@@ -4,14 +4,15 @@
 // i plan-tygodnia.mjs --scenariusze (scenariusze dla dni planu w tle).
 import fs from "node:fs";
 import path from "node:path";
-import { PROJEKTY, KATEGORIE, osobaZConfigu } from "./lib.mjs";
+import { PROJEKTY, KATEGORIE, osobaZConfigu, naZmianeFirmy } from "./lib.mjs";
 import { claudeJson, ZASADY_TRESCI, OBIETNICE } from "./claude-json.mjs";
 import { ocenScenariusz, poleceniePoprawek, ROLE } from "./ocena-scenariusza.mjs";
 import { kontekstGabinetu, zasadyScenariusza, oznaczPytania } from "./kontekst-rolek.mjs";
 import { SCHEMAT_REZYSERII, WYTYCZNE_REZYSERII, porzadkujRezyserie } from "./rezyseria-montazu.mjs";
 import { FUNKCJE, katalogDoPromptu } from "./katalog-funkcji.mjs";
 
-export const POMYSLY_DIR = path.join(PROJEKTY, "_pomysly");
+export let POMYSLY_DIR;
+naZmianeFirmy(() => { POMYSLY_DIR = path.join(PROJEKTY, "_pomysly"); });
 export const PROG_POPRAWKI = 85;
 const S = (opis) => ({ type: "string", description: opis });
 const B = { type: "boolean" };
@@ -87,7 +88,7 @@ const obietnica = (P) => OBIETNICE.test(JSON.stringify([
 export async function generujPomysly({ ile = 3, wskazowka = "", kategoria = "", dni = null, od = new Date() } = {}) {
   const OS = osobaZConfigu();
   const zadanie = dni
-    ? `Rozpisz na pełne scenariusze ${dni.length} rolek z planu tygodnia, każdą dokładnie według jej opisu (możesz wzmocnić hook, jeśli znajdziesz lepszy, ale nie zmieniaj tematu):\n${dni.map((d, i) => `${i + 1}. ${d.data}: ${d.tytul} [${d.kategoria}, ${d.format}, wygląd ${d.wyglad}]. Hook: ${d.hook_tekst} / „${d.hook_mowa}”. Dlaczego teraz: ${d.dlaczego_teraz}. Ujęcia: ${d.co_nagrac.map((u) => u.co).join("; ")}. CTA: ${d.cta}.`).join("\n")}\nZwróć pomysły w tej samej kolejności.`
+    ? `Rozpisz na pełne scenariusze ${dni.length} rolek z planu tygodnia, każdą dokładnie według jej opisu (możesz wzmocnić hook, jeśli znajdziesz lepszy, ale nie zmieniaj tematu):\n${dni.map((d, i) => `${i + 1}. ${d.data}: ${d.tytul} [${d.kategoria}, ${d.format}, wygląd ${d.wyglad}]. Hook: ${d.hook_tekst} / „${d.hook_mowa}”. Dlaczego teraz: ${d.dlaczego_teraz}. Ujęcia: ${d.co_nagrac.map((u) => u.co).join("; ")}. CTA: ${d.cta}.${d.komu_wysle ? ` Komu widz wyśle: ${d.komu_wysle}.` : ""}${d.slowa_lokalne ? ` Słowa lokalne (napis, pierwsze zdanie, opis): ${d.slowa_lokalne}.` : ""}`).join("\n")}\nZwróć pomysły w tej samej kolejności.`
     : `Wymyśl ${ile} RÓŻNE gotowe rolki (inny format, inny typ hooka, najlepiej inna kategoria usług), od razu z pełnym scenariuszem.${kategoria ? ` Kategoria: ${kategoria}.` : ""}${wskazowka ? ` Wskazówka od ${OS.dop}: „${wskazowka}”.` : ""}
 SAMOKONTROLA (po cichu): najpierw wymyśl 8 kandydatów, oceń każdego surowo jak widzka w autobusie (zatrzymanie kciuka, luka ciekawości, konkret, „to o mnie”, spójność obrazu, tekstu i głosu, autentyczność). Odrzuć poniżej 7, bez mocnego obrazu w 1. sekundzie i takie, których ${OS.mian} nie nagra telefonem w zwykły dzień pracy. Zwróć ${ile} najlepszych, od najmocniejszego. Jeśli są pytania klientek, co najmniej jeden pomysł odpowiada na jedno z nich; jeśli jest grafik zabiegów, budujesz pod te wizyty.`;
   const prompt = (dodatek = "") => `${zadanie}\n\n${kontekstGabinetu({ od, dni: 10 })}\n${zasadyScenariusza()}\nW "kto_mowi" pisz „${OS.mian} do kamery” albo „lektor” albo „bez mowy, sam tekst”. Teleprompter: krótkie zdania mówione, naturalne, bez długich myślników.\n${ZASADY_TRESCI}\nNAGRANIA POD FUNKCJE MONTAŻU: przy materiałach wpisz w "pod_funkcje" 1-3 funkcje panelu, które realnie podniosą tę rolkę, i wpleć ich wskazówkę NAGRAJ w "jak". Katalog:\n${katalogDoPromptu()}\n${WYTYCZNE_REZYSERII}${dodatek}`;

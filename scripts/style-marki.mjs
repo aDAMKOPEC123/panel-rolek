@@ -7,10 +7,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { BRAND, wczytajConfig, zapiszConfig, slug, blad, ok, info, uwaga } from "./lib.mjs";
+import { BRAND, ROOT, DANE, wczytajConfig, zapiszConfig, slug, blad, ok, info, uwaga, naZmianeFirmy } from "./lib.mjs";
 
-export const STYLE_DIR = path.join(BRAND, "style");
-const USTAWIENIA = path.join(STYLE_DIR, "_ustawienia.json");
+export let STYLE_DIR, USTAWIENIA;
+naZmianeFirmy(() => { STYLE_DIR = path.join(BRAND, "style"); USTAWIENIA = path.join(STYLE_DIR, "_ustawienia.json"); });
 export const DOMYSLNY = "marka";
 export const ROLE_KOLOROW = [
   ["akcent", "Akcent", "słowa kluczowe, liczby, kreski, pasek postępu"],
@@ -31,7 +31,8 @@ const HEX = /^#[0-9a-f]{6}$/i;
 const czytaj = (p, d) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return d; } };
 const pisz = (p, v) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, JSON.stringify(v, null, 2) + "\n"); };
 const poprawneId = (id) => typeof id === "string" && /^[a-z0-9][a-z0-9-]{0,40}$/.test(id);
-const relB = (p) => (p ? path.relative(path.dirname(BRAND), p).split(path.sep).join("/") : null);
+// ścieżka względem katalogu głównego (panel podaje ją do /media), u firmy: firmy/<id>/02_BRAND/...
+const relB = (p) => (p ? path.relative(ROOT, p).split(path.sep).join("/") : null);
 function pierwszyPlik(dir, nazwy) {
   for (const n of nazwy) for (const ext of [".png", ".svg", ".webp", ".jpg", ".jpeg"]) { const p = path.join(dir, n + ext); if (fs.existsSync(p)) return p; }
   return null;
@@ -95,7 +96,7 @@ function oczysc(d) {
 export function zapiszStyl(id, dane) {
   const s = oczysc(dane);
   if (id === DOMYSLNY) {
-    const p = path.join(path.dirname(BRAND), "config.json");
+    const p = path.join(DANE, "config.json");
     const cfg = JSON.parse(fs.readFileSync(p, "utf8"));
     cfg.kolory = { ...cfg.kolory, ...s.kolory };
     cfg.fonty = { ...cfg.fonty, naglowki: s.fonty.naglowki, tekst: s.fonty.tekst };

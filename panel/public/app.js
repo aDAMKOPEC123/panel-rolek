@@ -187,6 +187,7 @@ async function ekranStart(el) {
     <div id="stylKarta"></div>
     <div id="pomyslyLista"></div>
     <div id="algorytmKarta"></div>
+    <div id="kalibracjaKarta"></div>
     <div id="bankHookow"></div>
     <div class="zakladki"><div class="przelacznik"><button class="wybrany" data-z="rolki">Rolki w trakcie</button><button data-z="archiwum">Archiwum i wyniki</button></div></div>
     <div id="lista"></div>`;
@@ -198,6 +199,7 @@ async function ekranStart(el) {
   kartaPytan();
   listaPomyslow();
   kartaAlgorytmu();
+  kartaKalibracji();
   kartaBanku();
   $("#poprzednieBtn").onclick = () => $("#lista").scrollIntoView({ behavior: "smooth" });
   el.querySelectorAll("[data-z]").forEach((b) => (b.onclick = () => { el.querySelectorAll("[data-z]").forEach((x) => x.classList.toggle("wybrany", x === b)); b.dataset.z === "rolki" ? listaRolek() : listaArchiwum(); }));
@@ -209,19 +211,19 @@ async function kartaBanku() {
   const B = await api("/api/research/hooki").catch(() => ({ hooki: [] }));
   const n = B.hooki.length;
   box.innerHTML = `<div class="karta"><div class="naglowek"><div><h3>📚 Bank hooków <small class="podpowiedz">${n ? `${n} z researchu` : "pusty"}</small></h3><p class="podpowiedz">Hooki, które zatrzymały Cię w cudzych rolkach. Claude nazywa mechanizm i pisze wersję dla gabinetu, a generator hooków, recenzentka i scenarzystka biorą z nich mechanizm (nigdy słowa).</p></div><button class="btn maly" id="bankDodaj">+ Dodaj hook</button></div>
-    ${n ? `<ul class="pm-ocena-lista">${B.hooki.slice(0, 6).map((h) => `<li><div><span class="chip">${esc(h.typ)}</span> <span class="chip">${esc(h.kategoria || "")}</span>${h.wyswietlenia ? ` <small class="podpowiedz">${esc(h.wyswietlenia)} wyśw.</small>` : ""} <small class="podpowiedz">${h.ocena}/10</small><br><b>„${esc(h.hook)}”</b>${h.konto ? ` <small class="podpowiedz">${esc(h.konto)}</small>` : ""}${h.link ? ` <a href="${esc(h.link)}" target="_blank" rel="noopener">link</a>` : ""}<br><small>💡 ${esc(h.mechanizm)}</small><br><small>➜ Nasza wersja: <b>${esc(h.nasza_wersja?.tekst || "").replace(/\*(.+?)\*/g, "<em>$1</em>")}</b> / „${esc(h.nasza_wersja?.mowisz || "")}”</small>${h.uwaga ? `<br><small style="color:var(--blad)">⚠ ${esc(h.uwaga)}</small>` : ""}</div><button class="btn maly jasny" data-bank-usun="${esc(h.id)}" title="Usuń z banku">✕</button></li>`).join("")}</ul>${n > 6 ? `<p class="podpowiedz">i ${n - 6} więcej w 03_BIBLIOTEKA/research/hooki.md</p>` : ""}` : ""}</div>`;
+    ${n ? `<ul class="pm-ocena-lista">${B.hooki.slice(0, 6).map((h) => `<li><div><span class="chip">${esc(h.typ)}</span> <span class="chip">${esc(h.kategoria || "")}</span>${h.wyswietlenia ? ` <small class="podpowiedz">${esc(h.wyswietlenia)} wyśw.</small>` : ""}${h.krotnosc >= 3 ? ` <span class="chip ok" title="tyle razy więcej niż zwykła rolka tego konta: temat z popytem">🔥 ${h.krotnosc}x średniej</span>` : h.krotnosc ? ` <small class="podpowiedz">${h.krotnosc}x średniej</small>` : ""} <small class="podpowiedz">${h.ocena}/10</small><br><b>„${esc(h.hook)}”</b>${h.konto ? ` <small class="podpowiedz">${esc(h.konto)}</small>` : ""}${h.link ? ` <a href="${esc(h.link)}" target="_blank" rel="noopener">link</a>` : ""}<br><small>💡 ${esc(h.mechanizm)}</small><br><small>➜ Nasza wersja: <b>${esc(h.nasza_wersja?.tekst || "").replace(/\*(.+?)\*/g, "<em>$1</em>")}</b> / „${esc(h.nasza_wersja?.mowisz || "")}”</small>${h.uwaga ? `<br><small style="color:var(--blad)">⚠ ${esc(h.uwaga)}</small>` : ""}</div><button class="btn maly jasny" data-bank-usun="${esc(h.id)}" title="Usuń z banku">✕</button></li>`).join("")}</ul>${n > 6 ? `<p class="podpowiedz">i ${n - 6} więcej w 03_BIBLIOTEKA/research/hooki.md</p>` : ""}` : ""}</div>`;
   $("#bankDodaj", box).onclick = () => {
     const m = modal(`<h2>📚 Dodaj hook z researchu</h2><p class="podpowiedz">Wpisz, co zatrzymało Cię w cudzej rolce. Tylko tekst i link, bez pobierania filmu. Cytat zapisze się krótko (maks. 15 słów).</p>
       <label class="pole"><span>Tekst na ekranie w 1. sekundzie</span><input id="bkHook" placeholder="np. Przestań tak nakładać krem"></label>
       <label class="pole"><span>Pierwsze zdanie (co mówi)</span><input id="bkMowa"></label>
       <label class="pole"><span>Co widać w 1. sekundzie</span><input id="bkWizual" placeholder="np. zbliżenie palca, nagle stop-klatka"></label>
-      <div class="rzad" style="gap:10px"><label class="pole" style="flex:1"><span>Konto</span><input id="bkKonto" placeholder="@konto"></label><label class="pole" style="flex:1"><span>Wyświetlenia</span><input id="bkWysw" placeholder="np. 120 tys."></label></div>
+      <div class="rzad" style="gap:10px"><label class="pole" style="flex:1"><span>Konto</span><input id="bkKonto" placeholder="@konto"></label><label class="pole" style="flex:1"><span>Wyświetlenia</span><input id="bkWysw" placeholder="np. 120 tys."></label><label class="pole" style="flex:1" title="Zwykła liczba wyświetleń rolek tego konta (spójrz na kilka ostatnich). Rolka, która ma kilka razy więcej niż zwykle, to temat z prawdziwym popytem."><span>Zwykle ma (średnio)</span><input id="bkSrednia" placeholder="np. 8 tys."></label></div>
       <label class="pole"><span>Link (opcjonalnie)</span><input id="bkLink" placeholder="https://www.instagram.com/reel/..."></label>
       <label class="pole"><span>Kategoria</span><select id="bkKat"><option value="">zgadnij</option>${["brwi", "rzesy", "twarz", "podologia", "gabinet", "inne"].map((k) => `<option>${k}</option>`).join("")}</select></label>
       <div class="rzad"><button class="btn" id="bkTak">Dodaj i przeanalizuj</button><button class="btn jasny" id="bkNie">Anuluj</button></div>`);
     $("#bkNie", m).onclick = zamknijModal;
     $("#bkTak", m).onclick = () => {
-      const d = { hook: $("#bkHook", m).value.trim(), mowa: $("#bkMowa", m).value.trim(), wizual: $("#bkWizual", m).value.trim(), konto: $("#bkKonto", m).value.trim(), wyswietlenia: $("#bkWysw", m).value.trim(), link: $("#bkLink", m).value.trim(), kategoria: $("#bkKat", m).value };
+      const d = { hook: $("#bkHook", m).value.trim(), mowa: $("#bkMowa", m).value.trim(), wizual: $("#bkWizual", m).value.trim(), konto: $("#bkKonto", m).value.trim(), wyswietlenia: $("#bkWysw", m).value.trim(), srednia_konta: $("#bkSrednia", m).value.trim(), link: $("#bkLink", m).value.trim(), kategoria: $("#bkKat", m).value };
       if (!d.hook && !d.mowa) return toast("Wpisz tekst z ekranu albo pierwsze zdanie");
       if (d.link && !/^https?:\/\//i.test(d.link)) return toast("Link musi zaczynać się od https://");
       zamknijModal();
@@ -1305,6 +1307,25 @@ async function kartaAlgorytmu() {
   </div>`;
   box.querySelectorAll("[data-alg-otworz]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); if (a.dataset.gdzie === "archiwum") return toast("Ta rolka jest w archiwum: wpisz wyniki przez „Archiwum i wyniki” albo npm run archiwizuj -- --wyniki", 5000); otworz(a.dataset.algOtworz, 7); }));
   const sz = $("#algSzczegoly", box); if (sz) sz.onclick = () => pokazSzczegolyAlgorytmu(A);
+}
+// Ocena a rzeczywistość (scripts/kalibracja.mjs): czy wysoka ocena scenariusza daje wyświetlenia.
+async function kartaKalibracji() {
+  const box = $("#kalibracjaKarta"); if (!box) return;
+  let K; try { K = await api("/api/kalibracja"); } catch { return; }
+  if (!$("#kalibracjaKarta")) return;
+  const cel = K.cel.toLocaleString("pl-PL");
+  const kor = (v) => v == null ? "-" : `<span class="${v >= 0.3 ? "plus" : v <= 0 ? "minus" : ""}">${v.toFixed(2)}</span>`;
+  const wiersze = Object.values(K.korelacje).filter((v) => v.n);
+  box.innerHTML = `<div class="karta alg-karta"><div class="naglowek"><div><h3>🎯 Ocena a rzeczywistość <small class="podpowiedz">cel: ${cel} wyświetleń</small></h3>
+    <p>${K.rolek >= 3 ? `${K.rolek} rolek z oceną i wynikami · do celu dobija <b>${K.trafione}%</b> · mediana ${(K.medianaWyswietlen || 0).toLocaleString("pl-PL")} · pewność: ${esc(K.pewnosc)}` : `Porównuję ocenę scenariusza (recenzja) z wyświetleniami z Instagrama. Potrzebne co najmniej 3 rolki, które mają recenzję i wyniki (teraz: ${K.rolek}).`}</p></div></div>
+    ${K.rolek >= 3 ? `<div class="alg-kolumny"><div><h4>Co idzie w parze z wyświetleniami</h4><table class="alg-tabela"><tr><th>Ocena</th><th title="korelacja rang z wyświetleniami">Wyśw.</th><th>Wysłania</th><th>Zapisy</th></tr>${wiersze.map((v) => `<tr><td>${esc(v.nazwa)} <small>(${v.n})</small></td><td>${kor(v.wyswietlenia)}</td><td>${kor(v.wyslania)}</td><td>${kor(v.zapisy)}</td></tr>`).join("")}</table><small class="podpowiedz">1 = im wyższa ocena, tym więcej; 0 = bez związku.</small></div>
+      <div><h4>Ocena łączna a wynik</h4><ul class="alg-lista">${K.progi.filter((p) => p.n).map((p) => `<li><b>${esc(p.nazwa)}</b>: ${p.n} rolek, mediana ${(p.mediana || 0).toLocaleString("pl-PL")}, do celu ${p.trafione}%</li>`).join("")}</ul>
+        ${K.progCelu != null ? `<p class="ramka ok">Od oceny <b>${K.progCelu}</b> rolki zwykle dobijają do ${cel}.</p>` : ""}
+        ${K.blad3s ? `<p><small>Zostający po 3 s: ${esc(K.blad3s.opis)} (${K.blad3s.n} rolek).</small></p>` : ""}</div>
+      <div><h4>Wagi oceny ${K.wagiAktywne ? "(sugerowane z Twoich wyników)" : "(domyślne, od 8 rolek z wynikami sugeruję własne)"}</h4><ul class="alg-lista">
+        <li>twarda ${Math.round(K.wagi.twarda * 100)}% · recenzentka ${Math.round(K.wagi.recenzja * 100)}%</li>
+        <li>hook ${Math.round(K.wagi.r_hook * 100)}% · dynamika ${Math.round(K.wagi.r_dynamika * 100)}% · wysyłka ${Math.round(K.wagi.r_wysylka * 100)}%</li></ul></div></div>` : ""}
+  </div>`;
 }
 function pokazSzczegolyAlgorytmu(A) {
   const wymiary = Object.entries(A.cechy);
@@ -2515,7 +2536,7 @@ function kartaRecenzji(rec, ocena) {
   const w = rec.recenzja || {}, pl = (x) => String(x).replace(".", ",");
   const lacz = OCENA_SC.wynikLaczny(ocena.wynik, w.wynik);
   return `<div class="karta pm-sekcja pm-recenzja"><div class="naglowek"><h3>🎯 Recenzentka AI <b style="font-size:1.3em">${w.wynik}</b><small class="podpowiedz">/100 · łącznie z twardą oceną <b>${lacz}</b>${aktualna ? "" : " · <span style=\"color:var(--uwaga)\">nieaktualna, scenariusz się zmienił</span>"}</small></h3>${przycisk(aktualna ? "↻ Oceń ponownie" : "✦ Oceń ponownie")}</div>
-    <p class="podpowiedz">Przewidywanie: <b>${rec.przewidywanie?.zostaje_po_3s}%</b> zostaje po 3 s, <b>${rec.przewidywanie?.do_konca}%</b> ogląda do końca · hook ${w.hook}/100${w.dynamika != null ? ` · dynamika ${w.dynamika}/100` : ""}${w.wysylka != null ? ` · wysyłka ${w.wysylka}/100` : ""}</p>${rec.wysylka?.ocena != null ? `<p class="podpowiedz">📤 Wyśle: <b>${esc(rec.wysylka.komu || "")}</b> (${rec.wysylka.ocena}/10). ${esc(rec.wysylka.dlaczego || "")}</p>` : ""}
+    <p class="podpowiedz">Przewidywanie: <b>${rec.przewidywanie?.zostaje_po_3s}%</b> zostaje po 3 s, <b>${rec.przewidywanie?.do_konca}%</b> ogląda do końca · hook ${w.hook}/100${w.dynamika != null ? ` · dynamika ${w.dynamika}/100` : ""}${w.wysylka != null ? ` · wysyłka ${w.wysylka}/100` : ""}</p>${rec.wysylka?.ocena != null ? `<p class="podpowiedz">📤 Wyśle: <b>${esc(rec.wysylka.komu || "")}</b> (${rec.wysylka.ocena}/10). ${esc(rec.wysylka.dlaczego || "")}</p>` : ""}${rec.zapis?.ocena != null ? `<p class="podpowiedz">🔖 Zapisze: ${rec.zapis.ocena}/10. ${esc(rec.zapis.dlaczego || "")}</p>` : ""}${rec.petla ? `<p class="podpowiedz">🔁 Pętla: ${rec.petla.jest ? "jest" : "brak"}. ${esc(rec.petla.jak || "")}</p>` : ""}
     <div class="pm-ocena-grupy pm-kryteria">${OCENA_SC.KRYTERIA_HOOKA.map(([k, n]) => { const x = rec.hook?.kryteria?.[k] || {}; return `<div title="${esc(x.dlaczego || "")}"><small>${n}</small><div class="pm-ocena-pasek"><i style="width:${(x.ocena || 0) * 10}%"></i></div><small>${x.ocena ?? "?"}/10</small></div>`; }).join("")}</div>
     ${rec.dynamika?.kryteria && OCENA_SC.KRYTERIA_DYNAMIKI ? `<h4 style="margin:10px 0 4px">Dynamika${rec.dynamika.najslabszy ? ` <small class="podpowiedz">najsłabiej ${pl(rec.dynamika.najslabszy.od)}-${pl(rec.dynamika.najslabszy.do)} s: ${esc(rec.dynamika.najslabszy.dlaczego || "")}</small>` : ""}</h4><div class="pm-ocena-grupy pm-kryteria">${OCENA_SC.KRYTERIA_DYNAMIKI.map(([k, n]) => { const x = rec.dynamika.kryteria[k] || {}; return `<div title="${esc(x.dlaczego || "")}"><small>${n}</small><div class="pm-ocena-pasek"><i style="width:${(x.ocena || 0) * 10}%"></i></div><small>${x.ocena ?? "?"}/10</small></div>`; }).join("")}</div>` : ""}
     <div class="pm-widzki">${(rec.widzki || []).map((v) => `<div><b>${esc(v.kto)}</b> <span class="chip ${v.przewija_w_sekundzie == null ? "ok" : "obow"}">${v.przewija_w_sekundzie == null ? "do końca" : `przewija w ${pl(v.przewija_w_sekundzie)} s`}</span><small>„${esc(v.dlaczego)}”</small></div>`).join("")}</div>
@@ -2923,6 +2944,8 @@ Nigdy nie zakładaj zgody na wizerunek klientki. Zero obietnic medycznych. Nie r
     // licencja: bez aktywnego kodu tylko ekran aktywacji (licencja.js), reszta API jest zablokowana na serwerze
     const start = await api("/api/start");
     if (!start.licencja?.aktywna) return pokazAktywacje(start.licencja);
+    // kilka gabinetów: najpierw wybór firmy (firmy.js); po wyborze strona wczytuje się od nowa
+    if (await wyborFirmyNaStarcie(start)) return;
     [S.start, S.szablony, S.formaty, S.hooki, S.muzyka, S.lottie] = [start, ...(await Promise.all([api("/api/szablony"), api("/api/formaty"), api("/api/hooki"), api("/api/muzyka"), api("/api/lottie").catch(() => [])]))];
     // odmiana imienia (moduł /lib/osoba.mjs) przed pierwszym ekranem, żeby powitanie miało wołacz
     if (!window.odmienImie) await new Promise((ok) => { window.addEventListener("osoba-gotowa", ok, { once: true }); setTimeout(ok, 2000); });

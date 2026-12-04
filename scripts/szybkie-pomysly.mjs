@@ -4,10 +4,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { PROJEKTY, KATEGORIE, blad, ok, info } from "./lib.mjs";
+import { PROJEKTY, KATEGORIE, blad, ok, info, naZmianeFirmy } from "./lib.mjs";
 import { generujPomysly } from "./pomysly-ai.mjs";
 
-export const PROPOZYCJE = path.join(PROJEKTY, "_plan", "propozycje.json");
+export let PROPOZYCJE;
+naZmianeFirmy(() => { PROPOZYCJE = path.join(PROJEKTY, "_plan", "propozycje.json"); });
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const a = process.argv.slice(2);

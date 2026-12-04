@@ -1048,3 +1048,26 @@ body.bez-licencji header, body.bez-licencji #ekran { display: none !important; }
 .pl-czeka { display: inline-block; font-size: 11px; font-weight: 700; color: var(--bialy); background: var(--akcent); border-radius: 999px; padding: 1px 8px; margin: 2px 0; }
 .pl-rolka:has(.pl-czeka) { box-shadow: 0 0 0 2px var(--akcent); }
 @media (max-width: 560px) { .pl-typ { grid-template-columns: 1fr; } .pl-typ small { grid-column: 1; } }
+/* wybór gabinetu (firmy.js) */
+body.wybor-firmy header, body.wybor-firmy #ekran { visibility: hidden; }
+#firmy { position: fixed; inset: 0; z-index: 55; display: grid; place-items: center; padding: 20px; background: var(--tlo); overflow: auto; }
+.firmy-okno { width: min(760px, 100%); background: var(--bialy); border-radius: 26px; padding: 30px; box-shadow: 0 30px 80px rgba(43, 35, 33, 0.14); }
+.firmy-gora { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.firmy-gora h1 { margin: 0; }
+.firmy-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 6px; }
+.firma-karta { display: flex; gap: 12px; align-items: center; text-align: left; border: 1px solid var(--linia); border-left: 6px solid var(--kolor-firmy, var(--akcent)); border-radius: var(--r); padding: 14px; background: var(--bialy); cursor: pointer; }
+.firma-karta:hover { background: var(--tlo); }
+.firma-karta.aktywna { box-shadow: 0 0 0 2px var(--kolor-firmy, var(--akcent)) inset; }
+.firma-karta.dodaj { border-style: dashed; border-left-width: 1px; }
+.firma-znak { flex: 0 0 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; font: 700 22px var(--font-n); color: #fff; background: var(--kolor-firmy, var(--akcent)); overflow: hidden; }
+.firma-karta.dodaj .firma-znak { background: var(--nude); color: var(--tekst); }
+.firma-znak img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+.firma-opis { display: flex; flex-direction: column; min-width: 0; }
+.firma-opis b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.firma-opis small { color: var(--szary); }
+.firma-nowa { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--linia); }
+.firma-nowa label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; flex: 1 1 240px; }
+.firma-nowa label.firma-kolor { flex: 0 0 auto; }
+.firma-nowa input[type=color] { width: 56px; height: 40px; padding: 2px; border: 1px solid var(--linia); border-radius: 10px; }
+.firma-btn { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.firma-nowa input:not([type=color]) { padding: 10px 12px; border: 1px solid var(--linia); border-radius: 10px; background: var(--bialy); font-weight: 400; }

@@ -6,7 +6,7 @@
 // Zmienna CLAUDE_MODEL_<GRUPA> (np. CLAUDE_MODEL_SCENARIUSZE=haiku) nadpisuje config do testów.
 import fs from "node:fs";
 import path from "node:path";
-import { ROOT } from "./lib.mjs";
+import { DANE } from "./lib.mjs";
 
 export const DOMYSLNE_MODELE = { scenariusze: "sonnet", ocena: "sonnet", montaz: "opus" };
 export const MODELE_DO_WYBORU = ["opus", "sonnet", "haiku", ""];
@@ -19,7 +19,7 @@ export const grupaModelu = (rodzaj) => (OCENA.has(rodzaj) ? "ocena" : SCENARIUSZ
 /** Ustawienia z config.json uzupełnione domyślnymi. */
 export function ustawieniaModeli() {
   let cfg = {};
-  try { cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "config.json"), "utf8")).claude_modele || {}; } catch {}
+  try { cfg = JSON.parse(fs.readFileSync(path.join(DANE, "config.json"), "utf8")).claude_modele || {}; } catch {}
   const out = {};
   for (const [g, d] of Object.entries(DOMYSLNE_MODELE)) {
     const v = process.env[`CLAUDE_MODEL_${g.toUpperCase()}`] ?? cfg[g];

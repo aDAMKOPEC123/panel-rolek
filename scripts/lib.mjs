@@ -11,12 +11,84 @@ process.noDeprecation = true; // ostrzeżenie Node o shell:true przy npx na Wind
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // Licencja: każdy skrypt z scripts/ uruchomiony bezpośrednio (konsola, npm run, zadanie z panelu) wymaga aktywnego kodu.
 if (/[\\/]scripts[\\/][^\\/]+\.m?js$/i.test(process.argv[1] || "")) wymagajLicencji();
-export const PROJEKTY = path.join(ROOT, "01_PROJEKTY");
-export const SZABLON_ROLKI = path.join(PROJEKTY, "_SZABLON_ROLKI");
+export const SZABLON_ROLKI = path.join(ROOT, "01_PROJEKTY", "_SZABLON_ROLKI"); // szablon z repozytorium, wspólny
 export const SZABLONY_HF = path.join(ROOT, "04_SZABLONY_HF");
-export const ARCHIWUM = path.join(ROOT, "05_ARCHIWUM");
-export const BRAND = path.join(ROOT, "02_BRAND");
 export const IS_WIN = process.platform === "win32";
+
+// ---- Wiele gabinetów (firm): docs/PANEL.md, sekcja „Wiele gabinetów” ----
+// Dane gabinetu (config.json, 02_BRAND, 00_INBOX, 01_PROJEKTY, 05_ARCHIWUM, 03_BIBLIOTEKA/research) są w firmy/<id>/,
+// w tym samym układzie co dawniej w katalogu głównym. Kod, szablony, narzedzia/, licencja i reszta 03_BIBLIOTEKA: wspólne.
+// Wybór firmy dla procesu: --firma <id> > zmienna ROLKI_FIRMA > firmy/firmy.json -> ostatnia > pierwsza z listy.
+// Bez firm (instalacja jeszcze niezmigrowana, scripts/firmy.mjs) dane są w katalogu głównym (FIRMA = null).
+// Serwer panelu przełącza firmę bez restartu (ustawFirme): stałe poniżej to żywe powiązania (export let), a moduły
+// z pochodnymi ścieżkami przeliczają je w naZmianeFirmy(). ustawFirme ustawia też process.env.ROLKI_FIRMA, więc każdy
+// proces potomny (skrypty, claude -p i jego Bash) pracuje na tej samej firmie.
+export const FIRMY = path.resolve(process.env.ROLKI_FIRMY_DIR || path.join(ROOT, "firmy"));
+export const PLIK_FIRM = path.join(FIRMY, "firmy.json");
+export const RESEARCH_WSPOLNY = path.join(ROOT, "03_BIBLIOTEKA", "research"); // kotwice, zasady Instagrama (z repo)
+export const ID_FIRMY = /^[a-z0-9][a-z0-9-]{0,39}$/;
+export let FIRMA = null;
+export let DANE = ROOT;
+export let PROJEKTY, ARCHIWUM, BRAND, INBOX, RESEARCH;
+const sluchaczeFirmy = new Set();
+let startoweSprawdzone = false;
+
+/** Rejestruje przeliczenie pochodnych ścieżek (wywołuje od razu i po każdej zmianie firmy). */
+export function naZmianeFirmy(fn) { sluchaczeFirmy.add(fn); fn(); return fn; }
+
+export function czytajFirmy(katalog = FIRMY) {
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(katalog, "firmy.json"), "utf8"));
+    return { ostatnia: typeof j.ostatnia === "string" ? j.ostatnia : null, firmy: Array.isArray(j.firmy) ? j.firmy.filter((f) => ID_FIRMY.test(f?.id || "")) : [] };
+  } catch { return { ostatnia: null, firmy: [] }; }
+}
+export function zapiszFirmy(r, katalog = FIRMY) {
+  fs.mkdirSync(katalog, { recursive: true });
+  const plik = path.join(katalog, "firmy.json"), t = `${plik}.${process.pid}.czesc`;
+  fs.writeFileSync(t, JSON.stringify({ ostatnia: r.ostatnia || null, firmy: r.firmy || [] }, null, 2) + "\n", "utf8");
+  fs.renameSync(t, plik);
+}
+export const katalogFirmy = (id) => path.join(FIRMY, id);
+export function firmaIstnieje(id) { return ID_FIRMY.test(String(id || "")) && czytajFirmy().firmy.some((f) => f.id === id) && fs.existsSync(katalogFirmy(id)); }
+
+function ustawSciezki(id) {
+  FIRMA = id || null;
+  DANE = id ? katalogFirmy(id) : ROOT;
+  PROJEKTY = path.join(DANE, "01_PROJEKTY");
+  ARCHIWUM = path.join(DANE, "05_ARCHIWUM");
+  BRAND = path.join(DANE, "02_BRAND");
+  INBOX = path.join(DANE, "00_INBOX");
+  RESEARCH = path.join(DANE, "03_BIBLIOTEKA", "research");
+  if (id) process.env.ROLKI_FIRMA = id; else delete process.env.ROLKI_FIRMA;
+  startoweSprawdzone = false;
+  for (const fn of sluchaczeFirmy) fn();
+}
+
+/** Przełącza firmę w tym procesie (serwer panelu). zapamietaj: zapisuje ją jako ostatnią (terminal też jej użyje). */
+export function ustawFirme(id, { zapamietaj = false } = {}) {
+  if (id != null && !firmaIstnieje(id)) blad(`Nie ma gabinetu „${id}”.`, "Lista gabinetów: npm run firmy");
+  ustawSciezki(id);
+  if (zapamietaj && id) { const r = czytajFirmy(); r.ostatnia = id; zapiszFirmy(r); }
+  return FIRMA;
+}
+
+/** Firma dla nowego procesu: --firma <id> (usuwane z argv, żeby skrypty go nie widziały) > ROLKI_FIRMA > ostatnia > pierwsza. */
+function firmaStartowa() {
+  const a = process.argv;
+  let z = null;
+  for (let i = 2; i < a.length; i++) {
+    if (a[i] === "--firma" && a[i + 1] != null) { z = a[i + 1]; a.splice(i, 2); break; }
+    if (a[i].startsWith("--firma=")) { z = a[i].slice(8); a.splice(i, 1); break; }
+  }
+  const r = czytajFirmy();
+  if (z != null) {
+    if (!firmaIstnieje(z)) { console.error(`✗ BŁĄD: Nie ma gabinetu „${z}”. Dostępne: ${r.firmy.map((f) => f.id).join(", ") || "(brak)"}`); process.exit(1); }
+    return z;
+  }
+  for (const k of [process.env.ROLKI_FIRMA, r.ostatnia]) if (k && firmaIstnieje(k)) return k;
+  return r.firmy.find((f) => firmaIstnieje(f.id))?.id || null;
+}
+ustawSciezki(firmaStartowa());
 
 export const KATEGORIE = ["brwi", "rzesy", "twarz", "podologia", "pedicure", "gabinet", "edukacja"];
 
@@ -40,23 +112,23 @@ export function blad(msg, podpowiedz) {
   process.exit(1);
 }
 
-/** Nowa instalacja (z GitHuba): brakujące config.json i pliki marki kopiowane z szablon_startowy/ (istniejących nie rusza). */
-let startoweSprawdzone = false;
-export function zapewnijPlikiStartowe() {
-  if (startoweSprawdzone) return;
-  startoweSprawdzone = true;
+/** Brakujące config.json i pliki marki wybranej firmy (albo katalogu głównego bez firm) kopiowane z szablon_startowy/
+ *  (istniejących nie rusza). Firma dostaje też 02_BRAND/brand.md z katalogu głównego (ton i zakazane słowa). */
+export function zapewnijPlikiStartowe(dane = DANE) {
+  if (dane === DANE) { if (startoweSprawdzone) return; startoweSprawdzone = true; }
   const SZ = path.join(ROOT, "szablon_startowy");
   if (!fs.existsSync(SZ)) return;
   const kopiuj = (zrodlo, cel) => { if (!fs.existsSync(cel) && fs.existsSync(zrodlo)) { fs.mkdirSync(path.dirname(cel), { recursive: true }); fs.copyFileSync(zrodlo, cel); } };
-  kopiuj(path.join(SZ, "config.json"), path.join(ROOT, "config.json"));
-  for (const n of fs.existsSync(path.join(SZ, "02_BRAND")) ? fs.readdirSync(path.join(SZ, "02_BRAND")) : []) kopiuj(path.join(SZ, "02_BRAND", n), path.join(ROOT, "02_BRAND", n));
-  for (const d of ["00_INBOX", "01_PROJEKTY/_pomysly", "01_PROJEKTY/_plan", "05_ARCHIWUM", "02_BRAND/style", "02_BRAND/logo", "02_BRAND/watermark", "02_BRAND/fonty"]) fs.mkdirSync(path.join(ROOT, d), { recursive: true });
+  kopiuj(path.join(SZ, "config.json"), path.join(dane, "config.json"));
+  for (const n of fs.existsSync(path.join(SZ, "02_BRAND")) ? fs.readdirSync(path.join(SZ, "02_BRAND")) : []) kopiuj(path.join(SZ, "02_BRAND", n), path.join(dane, "02_BRAND", n));
+  if (dane !== ROOT) kopiuj(path.join(ROOT, "02_BRAND", "brand.md"), path.join(dane, "02_BRAND", "brand.md"));
+  for (const d of ["00_INBOX", "01_PROJEKTY/_pomysly", "01_PROJEKTY/_plan", "05_ARCHIWUM", "02_BRAND/style", "02_BRAND/logo", "02_BRAND/watermark", "02_BRAND/fonty", "03_BIBLIOTEKA/research"]) fs.mkdirSync(path.join(dane, d), { recursive: true });
 }
 
 export function wczytajConfig() {
   zapewnijPlikiStartowe();
-  const p = path.join(ROOT, "config.json");
-  if (!fs.existsSync(p)) blad("Brak pliku config.json w katalogu głównym.", "Przywróć config.json z kopii albo z repozytorium.");
+  const p = path.join(DANE, "config.json");
+  if (!fs.existsSync(p)) blad(FIRMA ? `Brak pliku config.json gabinetu „${FIRMA}” (firmy/${FIRMA}/config.json).` : "Brak pliku config.json w katalogu głównym.", "Przywróć config.json z kopii albo z repozytorium.");
   try {
     return JSON.parse(fs.readFileSync(p, "utf8"));
   } catch (e) {
@@ -69,7 +141,7 @@ export function osobaZConfigu(cfg = wczytajConfig()) { return odmienImie(cfg.gab
 
 /** Zapis config.json z panelu: ten sam układ co plik (końce linii, końcowy enter), bo bywa edytowany ręcznie. */
 export function zapiszConfig(cfg) {
-  const p = path.join(ROOT, "config.json");
+  const p = path.join(DANE, "config.json");
   const stary = fs.existsSync(p) ? fs.readFileSync(p, "utf8") : "";
   let t = JSON.stringify(cfg, null, 2);
   if (!stary || /\n$/.test(stary)) t += "\n";

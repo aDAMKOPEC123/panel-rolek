@@ -5,6 +5,7 @@ System do montażu rolek IG/TikTok dla gabinetu beauty: kosmetologia (brwi, rzę
 **Do montażu rolki używaj skilla `rolki-beauty`** (`.claude/skills/rolki-beauty/SKILL.md`). Do HyperFrames: skille `hyperframes`, `hyperframes-cli`, `hyperframes-registry`, `media-use`.
 
 ## Struktura
+Kilka gabinetów: dane każdego (`config.json`, `00_INBOX`, `01_PROJEKTY`, `02_BRAND`, `05_ARCHIWUM`, `03_BIBLIOTEKA/research`) są w `firmy/<id>/` w tym samym układzie, więc ścieżki niżej oznaczają folder wybranego gabinetu (`ROLKI_FIRMA`, `--firma <id>`; `docs/PANEL.md` > Wiele gabinetów). Kod, szablony, narzedzia, licencja i reszta biblioteki są wspólne.
 - `00_INBOX/` surowe pliki z telefonu
 - `01_PROJEKTY/<RRRR-MM-DD_kategoria_temat>/` jedna rolka: `raw/ proxy/ wyciete/ audio/ napisy/ kompozycja/ render/ final/ brief.md`. Szablon: `_SZABLON_ROLKI`.
 - `02_BRAND/` ton i zakazane słowa (`brand.md`), role kolorów, styl napisów (`caption-skin.json`), fonty, logo, watermark
@@ -39,11 +40,13 @@ System do montażu rolek IG/TikTok dla gabinetu beauty: kosmetologia (brwi, rzę
 - Podpowiedzi narzędzi
 - Modele Claude
 - Planowanie dzień po dniu
+- Wiele gabinetów
 
 ## Komendy (z katalogu głównego)
 ```bash
 npm run panel                                        # panel graficzny w przeglądarce
 npm run srodowisko                                   # sprawdza narzędzia
+npm run firmy [-- wybierz <id> | dodaj "Nazwa" | migruj [--proba]]  # gabinety; każda komenda: -- ... --firma <id>
 npm run inbox                                        # lista plików w 00_INBOX
 npm run nowa-rolka -- <kategoria> "temat" [--z-inbox] [--data RRRR-MM-DD]
 npm run normalizuj -- <projekt> [--cisza]            # raw -> proxy (1080x1920, 30 fps, -14 LUFS)

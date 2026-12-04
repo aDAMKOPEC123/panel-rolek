@@ -4,6 +4,7 @@
   "type": "module",
   "description": "System montażu rolek IG/TikTok (kosmetologia i podologia) w HyperFrames",
   "scripts": {
+    "firmy": "node scripts/firmy.mjs",
     "nowa-rolka": "node scripts/nowa-rolka.mjs",
     "inbox": "node scripts/inbox.mjs",
     "normalizuj": "node scripts/normalizuj.mjs",
@@ -16,6 +17,7 @@
     "okladka": "node scripts/okladka.mjs",
     "warianty-hooka": "node scripts/warianty-hooka.mjs",
     "algorytm": "node scripts/algorytm.mjs",
+    "kalibracja": "node scripts/kalibracja.mjs",
     "vlog": "node scripts/vlog.mjs",
     "stabilizuj": "node scripts/stabilizuj.mjs",
     "ulepsz": "node scripts/ulepsz.mjs",

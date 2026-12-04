@@ -4,7 +4,7 @@
 // --z-inbox przenosi wszystkie pliki z 00_INBOX do raw/ nowej rolki.
 import fs from "node:fs";
 import path from "node:path";
-import { ROOT, PROJEKTY, SZABLON_ROLKI, KATEGORIE, blad, ok, info, uwaga, slug, dzis, ustawWBrief } from "./lib.mjs";
+import { ROOT, PROJEKTY, INBOX, SZABLON_ROLKI, KATEGORIE, blad, ok, info, uwaga, slug, dzis, ustawWBrief } from "./lib.mjs";
 import { stylDlaNowych, wczytajStyl } from "./style-marki.mjs";
 
 const args = process.argv.slice(2);
@@ -45,7 +45,8 @@ if (fs.existsSync(rj)) {
 }
 
 if (zInbox) {
-  const inbox = path.join(ROOT, "00_INBOX");
+  const inbox = INBOX;
+  fs.mkdirSync(inbox, { recursive: true });
   const pliki = fs.readdirSync(inbox).filter((n) => n.toLowerCase() !== "readme.md" && fs.statSync(path.join(inbox, n)).isFile());
   for (const p of pliki) fs.renameSync(path.join(inbox, p), path.join(cel, "raw", p));
   if (pliki.length) ok(`Przeniesiono z 00_INBOX do raw/: ${pliki.length} plik(ów)`);

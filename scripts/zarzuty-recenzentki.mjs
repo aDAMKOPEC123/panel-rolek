@@ -6,10 +6,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ROOT } from "./lib.mjs";
+import { ROOT, PROJEKTY, ARCHIWUM, RESEARCH, RESEARCH_WSPOLNY, naZmianeFirmy } from "./lib.mjs";
 import { KRYTERIA_HOOKA, KRYTERIA_DYNAMIKI } from "./ocena-scenariusza.mjs";
 
-export const PLIK_ZARZUTOW = path.join(ROOT, "03_BIBLIOTEKA", "research", "zarzuty-recenzentki.md");
+export let PLIK_ZARZUTOW;
+naZmianeFirmy(() => { PLIK_ZARZUTOW = path.join(RESEARCH, "zarzuty-recenzentki.md"); });
 export const KATEGORIE = [
   ["dubel", "Napis powtarza mowę", /powtarza (mow|zdani|tekst|to samo)|napis powtarza|słowo w słowo|prawie słowo|dubl/i, "Napis hooka mówi o tym samym innymi słowami: mowa pyta, napis daje liczbę, przedmiot albo stawkę."],
   ["niespojnosc", "Obraz, tekst i głos ciągną w różne strony", /trzy różne|w różne strony|nie pasuje do|niespójn|gag bez znaczenia|nie jest związany|niezwiązan|przeładowan/i, "W 1. sekundzie jedna myśl: obraz ją pokazuje, tekst nazywa, głos zadaje pytanie. Jeden gag, który coś znaczy."],
@@ -37,7 +38,7 @@ function znajdzRecenzje() {
       else if (e.name === "recenzja.json") out.push(path.join(d, e.name));
     }
   };
-  szukaj(path.join(ROOT, "01_PROJEKTY")); szukaj(path.join(ROOT, "05_ARCHIWUM"));
+  szukaj(PROJEKTY); szukaj(ARCHIWUM);
   return out;
 }
 
@@ -75,7 +76,7 @@ ${z.hook.length ? `Najsłabsze kryteria hooka: ${z.hook.slice(0, 3).map((x) => `
 /** Zapisuje 03_BIBLIOTEKA/research/zarzuty-recenzentki.md (z kotwicami „mocny” jako wzorem). */
 export function zapiszZarzuty() {
   const z = zbierzZarzuty();
-  const kotw = (plik) => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, "03_BIBLIOTEKA", "research", plik), "utf8")).kotwice || []; } catch { return []; } };
+  const kotw = (plik) => { try { return JSON.parse(fs.readFileSync(path.join(RESEARCH_WSPOLNY, plik), "utf8")).kotwice || []; } catch { return []; } };
   const mocneH = kotw("kotwice-hookow.json").filter((k) => /mocn|dobr/i.test(k.poziom)).slice(0, 3);
   const mocneD = kotw("kotwice-dynamiki.json").filter((k) => /mocn/i.test(k.poziom)).slice(0, 1);
   const md = `# Zarzuty recenzentki AI

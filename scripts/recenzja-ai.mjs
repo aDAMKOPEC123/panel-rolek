@@ -4,7 +4,7 @@
 // (03_BIBLIOTEKA/research/kotwice-*.json), wnioski z wyników i bank hooków.
 import fs from "node:fs";
 import path from "node:path";
-import { ROOT, osobaZConfigu } from "./lib.mjs";
+import { ROOT, ARCHIWUM, osobaZConfigu } from "./lib.mjs";
 import { claudeJson, ZASADY_TRESCI, OBIETNICE } from "./claude-json.mjs";
 import { modelClaude } from "./modele-claude.mjs";
 import { bankDoPromptu } from "./bank-hookow.mjs";
@@ -34,7 +34,7 @@ const DYN_OPIS = {
 export function promptRecenzji(P, { plik } = {}) {
   const twarda = ocenScenariusz(P);
   const kotwice = kotwiceZ("kotwice-hookow.json"), kotwiceD = kotwiceZ("kotwice-dynamiki.json");
-  const wnioski = czytaj(path.join(ROOT, "05_ARCHIWUM", "wnioski.md")).slice(0, 4000);
+  const wnioski = czytaj(path.join(ARCHIWUM, "wnioski.md")).slice(0, 4000);
   const research = bankDoPromptu(5, (P.profil || {}).kategoria);
   const pr = P.profil || {};
   const sc = (P.scenariusz || []).slice().sort((a, b) => Number(a.od) - Number(b.od));
@@ -74,6 +74,7 @@ ${KRYTERIA_DYNAMIKI.map(([k, n]) => `- ${k} (${n}): ${DYN_OPIS[k]}`).join("\n")}
 
 KOTWICE DYNAMIKI (ocenione przebiegi):
 ${kotwiceD.map((k) => `- [${k.poziom}] ${k.przebieg} → ${Object.entries(k.oceny).map(([a, b]) => `${a} ${b}`).join(", ")}. ${k.dlaczego}`).join("\n")}
+SKALA ZAPISU (czy widz zapisze rolkę, żeby do niej wrócić; zapisy to drugi po wysłaniach sygnał „ta treść ma wartość”): 3 = nic do zapamiętania; 6 = jedna ogólna rada; 9 = konkret, do którego się wraca (lista kroków, „co zabrać na wizytę”, pielęgnacja dzień po dniu, liczby), a rolka mówi albo pokazuje, po co ją zapisać.
 SKALA WYSYŁKI (czy widz wyśle tę rolkę jednej konkretnej osobie; Instagram wskazuje wysłania jako najważniejszy sygnał zasięgu poza obserwującymi): 3 = nie ma powodu, żeby komuś wysłać; 6 = przydatne ogólnie, ale nikt konkretny nie przychodzi do głowy; 9 = w trakcie oglądania widz myśli o konkretnej osobie (koleżanka, która boi się zabiegu; siostra, która robi ten błąd) i rolka daje jej wartość, ulgę albo śmiech.
 
 ${WIEDZA_INSTAGRAMA}
@@ -90,7 +91,9 @@ JAK OCENIASZ
 5. "przewidywanie": % widzów zostających po 3 s i % oglądających do końca (realistycznie dla małego konta beauty: zwykle 30-60% po 3 s i 10-35% do końca).
 6. "dynamika": oceny 1-10 w 4 kryteriach dynamiki, każde z jednym zdaniem "dlaczego" (bez scenariusza: kryteria null), i najsłabszy moment (od, do, dlaczego).
 7. "wysylka": ocena 1-10 według skali wysyłki, "komu" (do kogo widz wyśle, jedną frazą) i "dlaczego" (jedno zdanie). Bez scenariusza ocena null.
-8. "poprawki": maks. 3, najpierw hook, potem dynamika albo wysyłka (co da widzowi powód do wysłania). Każda: co zmienić, dlaczego i gotowy przykład tekstu albo obrazu. Jeśli poprawkę da się zrobić funkcją montażu panelu (lista niżej), nazwij ją w "co" i w "przyklad" napisz, co dokładnie nagrać (kadr, ruch, zapas sekund); to najtańsza droga do lepszego hooka i dynamiki.
+8. "zapis": ocena 1-10 według skali zapisu i "dlaczego" (jedno zdanie). Bez scenariusza ocena null.
+9. "petla": czy koniec rolki naturalnie wraca do początku albo zachęca do obejrzenia jeszcze raz (true/false) i "jak" (jedno zdanie: jak to zrobić albo jak już jest zrobione).
+10. "poprawki": maks. 3, najpierw hook, potem dynamika, wysyłka albo zapis (co da widzowi powód do wysłania lub zapisania). Każda: co zmienić, dlaczego i gotowy przykład tekstu albo obrazu. Jeśli poprawkę da się zrobić funkcją montażu panelu (lista niżej), nazwij ją w "co" i w "przyklad" napisz, co dokładnie nagrać (kadr, ruch, zapas sekund); to najtańsza droga do lepszego hooka i dynamiki.
 
 FUNKCJE MONTAŻU PANELU (NAGRAJ = co trzeba mieć w nagraniu):
 ${katalogDoPromptu()}
@@ -109,9 +112,11 @@ export const SCHEMAT_RECENZJI = {
     przewidywanie: { type: "object", properties: { zostaje_po_3s: { type: "integer", minimum: 0, maximum: 100 }, do_konca: { type: "integer", minimum: 0, maximum: 100 } }, required: ["zostaje_po_3s", "do_konca"] },
     dynamika: { type: "object", properties: { kryteria: { type: "object", properties: kryt(KRYTERIA_DYNAMIKI, true), required: KRYTERIA_DYNAMIKI.map(([k]) => k) }, najslabszy: { type: ["object", "null"], properties: { od: { type: "number" }, do: { type: "number" }, dlaczego: { type: "string" } } } }, required: ["kryteria"] },
     wysylka: { type: "object", properties: { ocena: { type: ["integer", "null"], minimum: 1, maximum: 10 }, komu: { type: "string" }, dlaczego: { type: "string" } }, required: ["ocena", "komu", "dlaczego"] },
+    zapis: { type: "object", properties: { ocena: { type: ["integer", "null"], minimum: 1, maximum: 10 }, dlaczego: { type: "string" } }, required: ["ocena", "dlaczego"] },
+    petla: { type: "object", properties: { jest: { type: "boolean" }, jak: { type: "string" } }, required: ["jest", "jak"] },
     poprawki: { type: "array", maxItems: 3, items: { type: "object", properties: { co: { type: "string" }, dlaczego: { type: "string" }, przyklad: { type: "string" } }, required: ["co", "dlaczego", "przyklad"] } },
   },
-  required: ["zarzuty", "hook", "hooki_ranking", "widzki", "przewidywanie", "dynamika", "wysylka", "poprawki"],
+  required: ["zarzuty", "hook", "hooki_ranking", "widzki", "przewidywanie", "dynamika", "wysylka", "zapis", "petla", "poprawki"],
 };
 
 /** Recenzja dokumentu P. Zwraca obiekt do zapisu w recenzja.json (bez zapisu). Rzuca błąd, gdy Claude nie odpowie. */

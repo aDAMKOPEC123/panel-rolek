@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { ROOT, BRAND, czytajBrief, zapiszJSONAtomowo, ROZSZ_WIDEO, ROZSZ_OBRAZ, ROZSZ_AUDIO } from "./lib.mjs";
+import { ROOT, BRAND, DANE, czytajBrief, zapiszJSONAtomowo, ROZSZ_WIDEO, ROZSZ_OBRAZ, ROZSZ_AUDIO } from "./lib.mjs";
 import { wczytajStyl } from "./style-marki.mjs";
 import { TYPY_PUBLIKACJI, CELE_PUBLIKACJI, typPublikacji } from "./publikacje.mjs";
 
@@ -36,7 +36,7 @@ export function zapiszPreferencjeAI(katalog, zmiany) {
 }
 
 export function kontekstAI({ projekt, katalog = projekt, dokument, publikacja, pola, rolka, dopasowanie, uwagi } = {}) {
-  const cfg = czytaj(path.join(ROOT, "config.json"));
+  const cfg = czytaj(path.join(DANE, "config.json"));
   const styl = rolka?.styl && rolka.styl !== "marka" ? wczytajStyl(rolka.styl) : null;
   const marka = styl?.gabinet || cfg.gabinet || {};
   pola ??= projekt && fs.existsSync(path.join(projekt, "brief.md")) ? czytajBrief(projekt).pola : {};

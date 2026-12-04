@@ -9,9 +9,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { ROOT, blad, ok, info, osobaZConfigu } from "./lib.mjs";
+import { ROOT, RESEARCH, blad, ok, info, osobaZConfigu } from "./lib.mjs";
 import { claudeJson, ZASADY_TRESCI, OBIETNICE } from "./claude-json.mjs";
-import { czytajBank, zapiszBank, krotko, TYPY_RESEARCH } from "./bank-hookow.mjs";
+import { czytajBank, zapiszBank, krotko, krotnosc, TYPY_RESEARCH } from "./bank-hookow.mjs";
 // imię z ustawień (config.json -> gabinet.osoba) w przypadkach: OS.mian, OS.dop, OS.cel, OS.bier; czytane przy każdym użyciu
 const OS = new Proxy({}, { get: (_, k) => osobaZConfigu()[k] });
 
@@ -46,7 +46,7 @@ HOOK Z RESEARCHU
 - tekst na ekranie: ${d.hook || "(brak)"}
 - pierwsze zdanie: ${d.mowa || "(brak)"}
 - co widać w 1. sekundzie: ${d.wizual || "(nie opisano)"}
-- konto: ${d.konto || "?"} · wyświetlenia: ${d.wyswietlenia || "?"} · kategoria: ${d.kategoria || "?"}
+- konto: ${d.konto || "?"} · wyświetlenia: ${d.wyswietlenia || "?"}${d.srednia_konta ? ` (zwykle to konto ma ${d.srednia_konta}, czyli ${krotnosc(d.wyswietlenia, d.srednia_konta) ?? "?"}x więcej: temat z popytem, nie tylko duże konto)` : ""} · kategoria: ${d.kategoria || "?"}
 ${d.notatka ? `- notatka ${OS.dop}: ${d.notatka}` : ""}
 
 ZWRÓĆ
@@ -76,7 +76,7 @@ const wpis = {
   konto: String(d.konto || "").trim(), link: String(d.link || "").trim(),
   kategoria: d.kategoria || a.kategoria,
   hook: krotko(d.hook || d.mowa), mowa: krotko(d.mowa), wizual: String(d.wizual || "").slice(0, 200),
-  typ: a.typ, format: a.format, dlugosc: String(d.dlugosc || ""), wyswietlenia: String(d.wyswietlenia || ""),
+  typ: a.typ, format: a.format, dlugosc: String(d.dlugosc || ""), wyswietlenia: String(d.wyswietlenia || ""), srednia_konta: String(d.srednia_konta || ""), krotnosc: krotnosc(d.wyswietlenia, d.srednia_konta),
   mechanizm: a.mechanizm, ocena: a.ocena, nasza_wersja: a.nasza_wersja,
   ...(OBIETNICE.test(`${a.nasza_wersja.tekst} ${a.nasza_wersja.mowisz}`) ? { uwaga: "Nasza wersja obiecuje efekt: przeredaguj przed użyciem." } : {}),
   koszt_usd: Math.round(o.koszt * 1000) / 1000,
@@ -87,4 +87,4 @@ ok(`Dodano do banku [${wpis.id}]: ${wpis.typ}, ocena ${wpis.ocena}/10 (${o.czas_
 console.log(`  Mechanizm: ${wpis.mechanizm}`);
 console.log(`  Nasza wersja: „${wpis.nasza_wersja.tekst}” / „${wpis.nasza_wersja.mowisz}” / ${wpis.nasza_wersja.wizual}`);
 if (wpis.uwaga) console.log(`  ! ${wpis.uwaga}`);
-info(`Bank: ${B.hooki.length} hooków · ${path.relative(ROOT, path.join(ROOT, "03_BIBLIOTEKA", "research", "hooki.md"))}`);
+info(`Bank: ${B.hooki.length} hooków · ${path.relative(ROOT, path.join(RESEARCH, "hooki.md"))}`);

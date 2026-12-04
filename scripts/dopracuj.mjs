@@ -13,7 +13,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { ROOT, blad, ok, info, uwaga, znajdzProjekt, osobaZConfigu } from "./lib.mjs";
+import { ROOT, PROJEKTY, ARCHIWUM, blad, ok, info, uwaga, znajdzProjekt, osobaZConfigu } from "./lib.mjs";
 import { claudeJson, ZASADY_TRESCI, OBIETNICE } from "./claude-json.mjs";
 import { ocenScenariusz, podpisScenariusza, wynikLaczny, PROGI, ZASADY_SCENARIUSZA, WIEDZA_INSTAGRAMA } from "./ocena-scenariusza.mjs";
 import { zarzutyDoPromptu } from "./zarzuty-recenzentki.mjs";
@@ -30,7 +30,7 @@ const RUNDY = Math.max(1, Math.min(5, opt("rundy", 3))), CEL = opt("cel", 90), P
 const wynikRec = (o) => o.rec?.recenzja?.wynik ?? null;
 const celOsiagniety = (o) => (PROG_REC != null ? (wynikRec(o) ?? 0) >= PROG_REC : o.laczna >= CEL && hookOk(o));
 if (!cel) blad("Podaj id pomysłu albo projekt.", "npm run dopracuj -- 2026-11-16_142420");
-const pom = path.join(ROOT, "01_PROJEKTY", "_pomysly", cel, "pomysl.json");
+const pom = path.join(PROJEKTY, "_pomysly", cel, "pomysl.json");
 const plik = fs.existsSync(pom) ? pom : path.join(znajdzProjekt(cel), "scenariusz.json");
 if (!fs.existsSync(plik)) blad(`Nie ma scenariusza: ${path.relative(ROOT, plik)}`);
 const KAT = path.dirname(plik);

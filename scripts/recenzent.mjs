@@ -5,7 +5,7 @@
 // 03_BIBLIOTEKA/research/zarzuty-recenzentki.md (najczęstsze zarzuty, czyta je scenarzystka).
 import fs from "node:fs";
 import path from "node:path";
-import { ROOT, blad, ok, info, uwaga, znajdzProjekt } from "./lib.mjs";
+import { ROOT, PROJEKTY, ARCHIWUM, blad, ok, info, uwaga, znajdzProjekt } from "./lib.mjs";
 import { recenzuj } from "./recenzja-ai.mjs";
 import { KRYTERIA_HOOKA, KRYTERIA_DYNAMIKI } from "./ocena-scenariusza.mjs";
 import { zapiszZarzuty } from "./zarzuty-recenzentki.mjs";
@@ -13,7 +13,7 @@ import { zapiszZarzuty } from "./zarzuty-recenzentki.mjs";
 const args = process.argv.slice(2);
 const cel = args.find((a) => !a.startsWith("--"));
 if (!cel) blad("Podaj id pomysłu albo projekt.", "npm run recenzja -- 2026-11-16_142420");
-const pom = path.join(ROOT, "01_PROJEKTY", "_pomysly", cel, "pomysl.json");
+const pom = path.join(PROJEKTY, "_pomysly", cel, "pomysl.json");
 const plik = fs.existsSync(pom) ? pom : path.join(znajdzProjekt(cel), "scenariusz.json");
 if (!fs.existsSync(plik)) blad(`Nie ma scenariusza: ${path.relative(ROOT, plik)}`);
 const P = JSON.parse(fs.readFileSync(plik, "utf8"));

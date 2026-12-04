@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { ROOT, PROJEKTY, wczytajConfig, osobaZConfigu } from "./lib.mjs";
+import { ROOT, PROJEKTY, ARCHIWUM, RESEARCH, wczytajConfig, osobaZConfigu, naZmianeFirmy } from "./lib.mjs";
 import { bankDoPromptu } from "./bank-hookow.mjs";
 import { policz, przepisDlaClaude } from "./algorytm.mjs";
 import { PROGI, ZASADY_SCENARIUSZA, WIEDZA_INSTAGRAMA } from "./ocena-scenariusza.mjs";
@@ -52,7 +52,8 @@ export const PORY = ["zima (sucha skóra, pękające pięty, święta i karnawa�
   "jesień (sezon na kwasy, laser, mezoterapię; mniej słońca)", "listopad (pielęgnacja przed zimą, Black Friday, przygotowanie do świąt)", "grudzień (święta, sylwester, vouchery na prezent)"];
 
 // --- bank pytań klientek ---
-export const PYTANIA = path.join(ROOT, "03_BIBLIOTEKA", "research", "pytania.json");
+export let PYTANIA;
+naZmianeFirmy(() => { PYTANIA = path.join(RESEARCH, "pytania.json"); });
 export const czytajPytania = () => czytajJ(PYTANIA, { pytania: [] });
 export function dodajPytanie({ tekst, zrodlo = "", kategoria = "" }) {
   const t = String(tekst || "").trim().replace(/\s+/g, " ").slice(0, 300);
@@ -72,7 +73,8 @@ export function oznaczPytania(teksty, gdzie) {
 }
 
 // --- grafik zabiegów (co faktycznie jest w gabinecie w najbliższe dni) ---
-export const GRAFIK = path.join(PROJEKTY, "_plan", "grafik.json");
+export let GRAFIK;
+naZmianeFirmy(() => { GRAFIK = path.join(PROJEKTY, "_plan", "grafik.json"); });
 export const czytajGrafik = () => czytajJ(GRAFIK, {});
 export function zapiszGrafik(wpisy) {
   const G = czytajGrafik();
@@ -105,7 +107,7 @@ export function kontekstGabinetu({ od = new Date(), dni = 10, bezPrzepisu = fals
   const G = czytajGrafik();
   const grafik = Array.from({ length: dni }, (_, i) => iso(plus(od, i))).filter((d) => G[d]).map((d) => `- ${d} (${NAZWY_DNI[(data(d).getDay() + 6) % 7]}): ${G[d]}`);
   const pyt = czytajPytania().pytania.filter((p) => !p.uzyte).slice(0, 15);
-  const wnioski = czytaj(path.join(ROOT, "05_ARCHIWUM", "wnioski.md")).slice(0, 2500);
+  const wnioski = czytaj(path.join(ARCHIWUM, "wnioski.md")).slice(0, 2500);
   let przepis = ""; if (!bezPrzepisu) try { przepis = przepisDlaClaude(policz({ zapisz: false }), "mieszany", false); } catch {}
   const bank = bankDoPromptu(6);
   return `GABINET: ${g.nazwa && !/todo/i.test(g.nazwa) ? g.nazwa : "gabinet beauty"}${g.miasto && !/todo/i.test(g.miasto) ? `, ${g.miasto}` : ""}. Mówi do kamery ${OS.mian}. Usługi: ${usl}.

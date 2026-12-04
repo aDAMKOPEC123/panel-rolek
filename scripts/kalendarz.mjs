@@ -5,12 +5,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { PROJEKTY, ARCHIWUM, KATEGORIE, czytajBrief, wczytajConfig, zapiszJSONAtomowo } from "./lib.mjs";
+import { PROJEKTY, ARCHIWUM, KATEGORIE, czytajBrief, wczytajConfig, zapiszJSONAtomowo, naZmianeFirmy } from "./lib.mjs";
 import { iso, data, plus, okazje, czytajGrafik } from "./kontekst-rolek.mjs";
 import { TYPY_PUBLIKACJI, CELE_PUBLIKACJI, DNI_PUBLIKACJI, typPublikacji, czyRolka, wyborPublikacji, rozkladPublikacji } from "./publikacje.mjs";
+import { wskazowkiPublikacji } from "./popyt.mjs";
 import { maKontrolePublikacji, maRozpiskePublikacji, pokazJakoscPublikacji, podpisJakosciPublikacji, recenzujPlanyPublikacji } from "./jakosc-publikacji.mjs";
 
-const PLAN_DIR = path.join(PROJEKTY, "_plan");
+let PLAN_DIR;
+naZmianeFirmy(() => { PLAN_DIR = path.join(PROJEKTY, "_plan"); });
 const czytajJ = (p, d) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return d; } };
 const piszJ = (p, v) => {
   // plan tygodnia bez rolek i bez motywu (powstał tylko przez przeniesienie albo własny wpis) = bez pliku, tydzień dalej „do ułożenia”
@@ -306,9 +308,11 @@ export function ics({ od, doD } = {}) {
     const format = TYPY_PUBLIKACJI[typPublikacji(d)]?.nazwa || "Publikacja";
     const tytul = d.termin ? format : `${format} · ${d.tytul}`;
     const cel = d.cel_publikacji !== "dowolny" ? CELE_PUBLIKACJI[d.cel_publikacji] : "";
-    const opis = [cel, d.hook_tekst?.replace(/\*/g, ""), d.hook_mowa && `Pierwsze zdanie: „${d.hook_mowa}”`, d.dlaczego_teraz, ...(czyRolka(d) ? d.co_nagrac || [] : d.plan_tresci || []).map((u) => `• ${u.co} (${u.jak})`), d.cta && `CTA: ${d.cta}`].filter(Boolean).join("\n");
+    const opis = [cel, d.hook_tekst?.replace(/\*/g, ""), d.hook_mowa && `Pierwsze zdanie: „${d.hook_mowa}”`, d.dlaczego_teraz, ...(czyRolka(d) ? d.co_nagrac || [] : d.plan_tresci || []).map((u) => `• ${u.co} (${u.jak})`), d.cta && `CTA: ${d.cta}`, ...wskazowkiPublikacji(d)].filter(Boolean).join("\n");
     if (czyRolka(d) && d.nagraj_dnia && !["nagrane", "gotowa"].includes(d.stan)) ev.push(["BEGIN:VEVENT", `UID:nagranie-${d.id}@rolki`, `DTSTAMP:${teraz}`, `DTSTART:${czas(d.nagraj_dnia, "09:00")}`, `DTEND:${plusMin(d.nagraj_dnia, "09:00", 30)}`, `SUMMARY:${tekst(`🎥 Nagraj: ${d.tytul}`)}`, `DESCRIPTION:${tekst(`${d.kiedy_nagrac ? d.kiedy_nagrac + "\n" : ""}${opis}`)}`, "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${tekst(`Nagraj: ${d.tytul}`)}`, "TRIGGER:-PT15M", "END:VALARM", "END:VEVENT"]);
     ev.push(["BEGIN:VEVENT", `UID:publikacja-${d.id}@rolki`, `DTSTAMP:${teraz}`, `DTSTART:${czas(d.data, d.godzina || "18:00")}`, `DTEND:${plusMin(d.data, d.godzina || "18:00", 15)}`, `SUMMARY:${tekst(`📤 ${tytul}`)}`, `DESCRIPTION:${tekst(opis)}`, "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${tekst(`Publikacja: ${tytul}`)}`, "TRIGGER:-PT30M", "END:VALARM", "END:VEVENT"]);
+    // pierwsza godzina po publikacji rolki: odpowiedzi na komentarze (sygnał rozmowy dla Instagrama)
+    if (czyRolka(d)) ev.push(["BEGIN:VEVENT", `UID:komentarze-${d.id}@rolki`, `DTSTAMP:${teraz}`, `DTSTART:${plusMin(d.data, d.godzina || "18:00", 5)}`, `DTEND:${plusMin(d.data, d.godzina || "18:00", 65)}`, `SUMMARY:${tekst(`💬 Pierwsza godzina: ${d.tytul}`)}`, `DESCRIPTION:${tekst("Odpowiadaj na każdy komentarz pełnym zdaniem albo pytaniem, przypnij najlepszy, wrzuć rolkę na Story. Pierwsza godzina decyduje, czy Instagram pokaże rolkę szerzej.")}`, "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${tekst(`Odpowiedz na komentarze: ${d.tytul}`)}`, "TRIGGER:PT0M", "END:VALARM", "END:VEVENT"]);
   }
   const linie = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Rolki panel//PL", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", `X-WR-CALNAME:${tekst(`${nazwa}: publikacje`)}`, ...ev.flat(), "END:VCALENDAR"];
   return { tresc: linie.map(zawin).join("\r\n") + "\r\n", liczba: ev.length };

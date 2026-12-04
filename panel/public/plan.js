@@ -67,7 +67,8 @@ async function kartaPlanu(od) {
         ${nagrywanie.map((x) => `<button class="pl-nagraj" data-wpis="${x.id}" title="Nagraj dziś do rolki z ${dataPl(x.data)}">🎥 nagraj: ${esc(x.tytul.split(" ").slice(0, 3).join(" "))}…</button>`).join("")}
       </div>`;
     }).join("")}</div>
-    ${plan.uwagi ? `<p class="podpowiedz" style="margin:10px 0 0">💡 ${esc(plan.uwagi)}</p>` : ""}</div>`;
+    ${plan.uwagi ? `<p class="podpowiedz" style="margin:10px 0 0">💡 ${esc(plan.uwagi)}</p>` : ""}
+    ${plan.ostrzezenie_popytu ? `<div class="ramka ostrzezenie" style="margin-top:10px">🔎 ${esc(plan.ostrzezenie_popytu)}</div>` : ""}</div>`;
   podepnijPlan(box);
 }
 function kafelekRolki(d, { przeciagany = false } = {}) {
@@ -247,6 +248,7 @@ async function szczegolyRolki(id, od) {
     ${d.hook_tekst ? `<div class="pl-hook"><small>${rolka ? "Hook na ekranie" : typWpisu(d) === "karuzela" ? "Tekst okładki" : "Nagłówek"}</small><b>${akcentHtml(d.hook_tekst)}</b>${rolka && d.hook_mowa ? `<small>Pierwsze zdanie</small><span>„${esc(d.hook_mowa)}”</span>` : ""}</div>` : ""}
     ${d.dlaczego_teraz ? `<p>${esc(d.dlaczego_teraz)}</p>` : ""}
     ${d.pytanie_klientki ? `<p class="podpowiedz">Odpowiada na pytanie klientki „${esc(d.pytanie_klientki)}”</p>` : ""}
+    ${d.zrodlo_tematu || d.komu_wysle || d.slowa_lokalne ? `<p class="podpowiedz">${d.zrodlo_tematu ? `🔎 Źródło tematu: <b>${esc(d.zrodlo_tematu)}</b>` : ""}${d.komu_wysle ? ` · 📤 Wyśle: ${esc(d.komu_wysle)}` : ""}${d.slowa_lokalne ? ` · 📍 Słowa lokalne: „${esc(d.slowa_lokalne)}” (napis, opis, 1. zdanie)` : ""}</p>` : ""}
     ${rolka && uj.length ? `<h3>Co nagrać</h3><ul class="pl-ujecia">${uj.map((u, i) => `<li><label><input type="checkbox" data-uj="${i}" ${zaznaczone[i] ? "checked" : ""}><span><b>${esc(u.co)}</b><small>${esc(u.jak)}</small></span></label></li>`).join("")}</ul>` : ""}
     ${!rolka && tresc.length ? `<h3>${rodzajRozpiski}</h3><ol class="pl-rozpiska-tresci">${tresc.map((u) => `<li><b>${esc(u.co)}</b><small>${esc(u.jak)}</small></li>`).join("")}</ol>` : ""}
     ${d.cta ? `<p class="podpowiedz">CTA · „${esc(d.cta)}”</p>` : ""}

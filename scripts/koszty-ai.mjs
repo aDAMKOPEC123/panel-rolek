@@ -1,15 +1,15 @@
 // Dziennik kosztów Claude: każda rozmowa z panelu (claudeZadanie w panel/server.mjs) i każda ocena (scripts/claude-json.mjs)
-// dopisuje jedną linię do 01_PROJEKTY/_koszty-ai.jsonl (poza gitem). Koszt to total_cost_usd z Claude Code: przy logowaniu
+// dopisuje jedną linię do 01_PROJEKTY/_koszty-ai.jsonl wybranego gabinetu (firmy/<id>/, poza gitem). Koszt to total_cost_usd z Claude Code: przy logowaniu
 // kontem Claude to równowartość cen API (zużycie limitu konta), przy kluczu API prawdziwy koszt.
 // Wpis: { data, zrodlo: "rozmowa"|"ocena", rodzaj (autopilot|asystent|pomysl|recenzent|turniej-hookow…), projekt, pomysl,
 //         koszt_usd, tury, czas_s, model, tokeny: { wejscie, zapis, odczyt, wyjscie } }.
-// Bez zależności (claude-json.mjs celowo nie importuje lib.mjs). Podsumowanie: podsumowanieKosztow() (panel: ⚙ Opcje > 💰 Koszty AI).
+// Ścieżka z lib.mjs (PROJEKTY wybranej firmy, żywe powiązanie). Podsumowanie: podsumowanieKosztow() (panel: ⚙ Opcje > 💰 Koszty AI).
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { PROJEKTY, naZmianeFirmy } from "./lib.mjs";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-export const PLIK_KOSZTOW = path.join(ROOT, "01_PROJEKTY", "_koszty-ai.jsonl");
+export let PLIK_KOSZTOW;
+naZmianeFirmy(() => { PLIK_KOSZTOW = path.join(PROJEKTY, "_koszty-ai.jsonl"); });
 
 /** Wpis z wyniku Claude Code (obiekt "result" z -p --output-format json/stream-json). Błędy zapisu nie przerywają pracy. */
 export function zapiszKoszt(j, { zrodlo, rodzaj, projekt = null, pomysl = null } = {}) {

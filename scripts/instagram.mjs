@@ -10,11 +10,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ROOT, PROJEKTY, ARCHIWUM, BRAND, czytajBrief, ustawWBrief, blad, ok, info, uwaga } from "./lib.mjs";
+import { ROOT, PROJEKTY, ARCHIWUM, BRAND, czytajBrief, ustawWBrief, blad, ok, info, uwaga, naZmianeFirmy } from "./lib.mjs";
 
 const API = "v27.0";
-export const PLIK_IG = path.join(BRAND, "instagram.json");
-export const CACHE_IG = path.join(ARCHIWUM, "instagram.json");
+export let PLIK_IG, CACHE_IG;
+naZmianeFirmy(() => { PLIK_IG = path.join(BRAND, "instagram.json"); CACHE_IG = path.join(ARCHIWUM, "instagram.json"); });
 const czytajJ = (p, d) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return d; } };
 const piszJ = (p, v) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, JSON.stringify(v, null, 2) + "\n"); };
 const host = (token) => (/^IG/.test(token) ? "graph.instagram.com" : "graph.facebook.com");

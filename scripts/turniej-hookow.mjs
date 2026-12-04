@@ -9,7 +9,7 @@
 // Wynik: turniej.json obok pomysłu/scenariusza. Scenariusza NIE zmienia: wstawienie robi panel (scenarzystka).
 import fs from "node:fs";
 import path from "node:path";
-import { ROOT, blad, ok, info, uwaga, znajdzProjekt, osobaZConfigu } from "./lib.mjs";
+import { ROOT, PROJEKTY, ARCHIWUM, blad, ok, info, uwaga, znajdzProjekt, osobaZConfigu } from "./lib.mjs";
 import { claudeJson, ZASADY_TRESCI, OBIETNICE } from "./claude-json.mjs";
 import { modelClaude } from "./modele-claude.mjs";
 import { ocenScenariusz, podpisScenariusza, KRYTERIA_HOOKA, WIEDZA_INSTAGRAMA } from "./ocena-scenariusza.mjs";
@@ -20,7 +20,7 @@ const OS = new Proxy({}, { get: (_, k) => osobaZConfigu()[k] });
 const args = process.argv.slice(2);
 const cel = args.find((a) => !a.startsWith("--"));
 if (!cel) blad("Podaj id pomysłu albo projekt.", "npm run turniej -- 2026-11-16_142420");
-const pom = path.join(ROOT, "01_PROJEKTY", "_pomysly", cel, "pomysl.json");
+const pom = path.join(PROJEKTY, "_pomysly", cel, "pomysl.json");
 const plik = fs.existsSync(pom) ? pom : path.join(znajdzProjekt(cel), "scenariusz.json");
 if (!fs.existsSync(plik)) blad(`Nie ma scenariusza: ${path.relative(ROOT, plik)}`);
 const P = JSON.parse(fs.readFileSync(plik, "utf8"));
@@ -28,7 +28,7 @@ const pr = P.profil || {};
 if (!pr.pomysl && !pr.temat) blad("Profil rolki jest pusty.", "Turniej ma sens, gdy wiadomo, o czym jest rolka.");
 const czytaj = (p, d = "") => { try { return fs.readFileSync(p, "utf8"); } catch { return d; } };
 const kotwice = JSON.parse(czytaj(path.join(ROOT, "03_BIBLIOTEKA", "research", "kotwice-hookow.json"), '{"kotwice":[]}')).kotwice || [];
-const wnioski = czytaj(path.join(ROOT, "05_ARCHIWUM", "wnioski.md")).slice(0, 3000);
+const wnioski = czytaj(path.join(ARCHIWUM, "wnioski.md")).slice(0, 3000);
 const research = bankDoPromptu(8, (P.profil || {}).kategoria);
 const bank = czytaj(path.join(ROOT, ".claude", "skills", "rolki-beauty", "references", "hooki-beauty.md")).slice(0, 6000);
 const t0 = Date.now();

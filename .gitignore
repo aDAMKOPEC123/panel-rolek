@@ -92,3 +92,7 @@ cloudflare/node_modules/
 .kopia-aktualizacji-*/
 __pycache__/
 03_BIBLIOTEKA/research/zarzuty-recenzentki.md
+
+# Wiele gabinetów: dane każdej firmy (scripts/firmy.mjs) i kopia z migracji
+/firmy/
+.kopia-migracji-firm-*/

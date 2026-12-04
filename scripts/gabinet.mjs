@@ -6,11 +6,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { BRAND, KATEGORIE, wczytajConfig, zapiszConfig, info, ok, blad } from "./lib.mjs";
+import { BRAND, KATEGORIE, wczytajConfig, zapiszConfig, info, ok, blad, naZmianeFirmy } from "./lib.mjs";
 import { claudeJson, ZASADY_TRESCI } from "./claude-json.mjs";
 
-export const PROFIL = path.join(BRAND, "gabinet.json");
-export const PROFIL_MD = path.join(BRAND, "gabinet.md");
+export let PROFIL, PROFIL_MD;
+naZmianeFirmy(() => { PROFIL = path.join(BRAND, "gabinet.json"); PROFIL_MD = path.join(BRAND, "gabinet.md"); });
 const KAT_ZABIEGU = [...KATEGORIE, "manicure", "inne"];
 const t = (v, n = 600) => (typeof v === "string" ? v.trim().replace(/\s+\n/g, "\n").slice(0, n) : "");
 

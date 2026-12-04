@@ -18,7 +18,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import crypto from "node:crypto";
-import { ROOT, PROJEKTY, KATEGORIE, blad, ok, info, uwaga, osobaZConfigu } from "./lib.mjs";
+import { ROOT, PROJEKTY, KATEGORIE, blad, ok, info, uwaga, osobaZConfigu, naZmianeFirmy } from "./lib.mjs";
 import { claudeJson, ZASADY_TRESCI, OBIETNICE } from "./claude-json.mjs";
 import { iso, data, plus, NAZWY_DNI, okazje, kontekstGabinetu, oznaczPytania } from "./kontekst-rolek.mjs";
 import { generujPomysly, zapiszJakoPomysl } from "./pomysly-ai.mjs";
@@ -27,16 +27,18 @@ import { CELE_PUBLIKACJI, TYPY_PUBLIKACJI, DNI_PUBLIKACJI, rozkladPublikacji, ty
 import { KRYTERIA_PUBLIKACJI, recenzujPlanyPublikacji } from "./jakosc-publikacji.mjs";
 import { tekstZeStron } from "./gabinet.mjs";
 import { typDoPromptu, TYPY_TYGODNIA } from "./typy-tygodnia.mjs";
+import { ZRODLA_TEMATU, popytDoPromptu, uzupelnijSlowaLokalne, ostrzezeniePopytu } from "./popyt.mjs";
 
 export { okazje };
-export const PLAN_DIR = path.join(PROJEKTY, "_plan");
+export let PLAN_DIR;
+naZmianeFirmy(() => { PLAN_DIR = path.join(PROJEKTY, "_plan"); });
 export const DNI = DNI_PUBLIKACJI;
 export function poniedzialek(d = new Date()) { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
 export const plikPlanu = (od) => path.join(PLAN_DIR, `${od}.json`);
 
 const SCHEMAT_DNIA = {
   type: "object", additionalProperties: false,
-  required: ["data", "tytul", "kategoria", "format", "hook_tekst", "hook_mowa", "dlaczego_teraz", "co_nagrac", "nagraj_dnia", "kiedy_nagrac", "cta", "wyglad", "godzina", "pytanie_klientki"],
+  required: ["data", "tytul", "kategoria", "format", "hook_tekst", "hook_mowa", "dlaczego_teraz", "co_nagrac", "nagraj_dnia", "kiedy_nagrac", "cta", "wyglad", "godzina", "pytanie_klientki", "zrodlo_tematu", "komu_wysle", "slowa_lokalne"],
   properties: {
     data: { type: "string", description: "RRRR-MM-DD dnia publikacji" },
     tytul: { type: "string", description: "krótki temat publikacji, 3-8 słów" },
@@ -52,6 +54,9 @@ const SCHEMAT_DNIA = {
     wyglad: { type: "string", enum: ["reklamowy", "naturalny"], description: "naturalny = jak vlog (POV, dzień w gabinecie, Q&A); reklamowy = przed/po, cena, oferta" },
     godzina: { type: "string", description: "HH:MM publikacji, zwykle 18:00-20:00, w weekend rano możliwe" },
     pytanie_klientki: { type: "string", description: "pytanie klientki z listy, na które odpowiada rolka, albo pusty" },
+    zrodlo_tematu: { type: "string", enum: ZRODLA_TEMATU, description: "skąd temat: potwierdzony popyt (pytanie klientki, temat z popytem z researchu, seria ze zwycięzcy, wynik) albo okazja, grafik, pomysł" },
+    komu_wysle: { type: "string", description: "komu widz wyśle tę publikację, konkretna osoba jedną frazą" },
+    slowa_lokalne: { type: "string", description: "fraza wyszukiwania: zabieg + miasto, np. „laminacja brwi Kraków”" },
   },
 };
 const SCHEMAT = {
@@ -67,6 +72,7 @@ function poprawnaRozpiska(wpis, typ) {
 // typ: typ tygodnia (typy-tygodnia.mjs); krokowy: tekst z sesji planowania dzień po dniu (zaakceptowane, odrzucone, sugestia)
 function prompt({ od, cele, uwagi, zamien, dodaj = false, istniejace, sasiednie = [], strony = "", typ = null, krokowy = "" }) {
   const OS = osobaZConfigu();
+  let popyt = ""; try { popyt = popytDoPromptu(); } catch {}
   return `Nie masz narzędzi ani internetu i nie potrzebujesz ich: strony www wskazane w uwagach panel pobrał za Ciebie (sekcja TREŚĆ STRON Z UWAG), a ocenę scenariuszy (próg punktów, np. 85+) robi automatycznie osobna recenzentka po napisaniu scenariuszy. Nie pisz w "uwagi", że czegoś nie możesz pobrać ani sprawdzić. Prośbę o próg punktów spełnij tak: wybieraj tematy z mocnym, konkretnym hookiem (problem widza, liczba, zaskoczenie) i jasną nagrodą.
 Ułóż ${zamien || dodaj ? "jedną nową propozycję publikacji" : "tygodniowy plan publikacji"} dla gabinetu beauty.
 TYDZIEŃ: od ${od} (poniedziałek).
@@ -74,7 +80,7 @@ WYMAGANE PUBLIKACJE. Każda data występuje dokładnie raz. Użyj dat i formatu 
 ${cele.map((d) => `- ${d.data} (${NAZWY_DNI[(data(d.data).getDay() + 6) % 7]}): ${TYPY_PUBLIKACJI[d.typ_publikacji].nazwa}, ${CELE_PUBLIKACJI[d.cel_publikacji]}`).join("\n")}
 ${istniejace.length ? `Pozostałe publikacje tego tygodnia (unikaj powtarzania tematów):\n${istniejace.map((d) => `- ${d.data}: ${d.tytul} (${d.format || typPublikacji(d)})`).join("\n")}` : ""}
 ${uwagi ? `UWAGI ${OS.dop.toUpperCase()} NA TEN TYDZIEŃ (najważniejsze): ${uwagi}\n` : ""}${typ ? typDoPromptu(typ) + "\n" : ""}${krokowy ? krokowy + "\n" : ""}
-${strony ? `TREŚĆ STRON Z UWAG (pobrana przez panel; zabiegi i fakty bierz stąd i z profilu gabinetu, cen nie wymyślaj):\n${strony}\n` : ""}${kontekstGabinetu({ od: data(od), dni: 10 })}${sasiednie.length ? `ZAPLANOWANE W SĄSIEDNICH TYGODNIACH (nie powtarzaj tematów ani tych samych formatów pod rząd):\n${sasiednie.join("\n")}\n` : ""}
+${strony ? `TREŚĆ STRON Z UWAG (pobrana przez panel; zabiegi i fakty bierz stąd i z profilu gabinetu, cen nie wymyślaj):\n${strony}\n` : ""}${kontekstGabinetu({ od: data(od), dni: 10 })}${popyt ? popyt + "\n" : ""}${sasiednie.length ? `ZAPLANOWANE W SĄSIEDNICH TYGODNIACH (nie powtarzaj tematów ani tych samych formatów pod rząd):\n${sasiednie.join("\n")}\n` : ""}
 ZASADY:
 - Dobieraj różne tematy. Gdy cel jest dowolny, łącz edukację i wizerunek z oszczędną promocją. Jeśli pasuje pytanie klientki, wpisz je w "pytanie_klientki".
 - Rolka: "co_nagrac" to 2–6 konkretnych ujęć, "hook_mowa" to pierwsze zdanie. "nagraj_dnia" to dzień wizyty z grafiku albo dzień przed publikacją. Pierwsza sekunda ma mocny obraz. Twarz klientki tylko za zgodą.
@@ -128,6 +134,7 @@ export async function ulozPlan({ od, dni = ["pn", "sr", "pt"], publikacje, uwagi
     const { co_nagrac, ...reszta } = d;
     const godzina = /^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(d.godzina) ? d.godzina.padStart(5, "0") : "18:00";
     const poprzedni = zastepowany || stareDni.find((x) => x.termin && x.data === dzien && typPublikacji(x) === typ_publikacji);
+    if (reszta.slowa_lokalne) reszta.slowa_lokalne = uzupelnijSlowaLokalne(reszta);
     return { ...reszta, data: dzien, typ_publikacji, cel_publikacji, godzina: poprzedni?.godzina || godzina,
       ...(rolka ? { co_nagrac } : { co_nagrac: [], plan_tresci: co_nagrac, hook_mowa: "", kiedy_nagrac: "" }),
       nagraj_dnia: rolka ? (/^\d{4}-\d{2}-\d{2}$/.test(d.nagraj_dnia) && d.nagraj_dnia <= dzien ? d.nagraj_dnia : iso(plus(data(dzien), -1))) : "",
@@ -141,6 +148,8 @@ export async function ulozPlan({ od, dni = ["pn", "sr", "pt"], publikacje, uwagi
     ? { ...stary, ...(typTyg ? { typ_tygodnia: typTyg } : {}), koszt_usd: +(((stary.koszt_usd || 0) + koszt).toFixed(3)) }
     : { od, do: iso(plus(pon, 6)), wygenerowano: new Date().toISOString(), motyw: dodaj ? (typTyg ? `Tydzień: ${TYPY_TYGODNIA[typTyg].nazwa.toLowerCase()}` : "") : dane.motyw, uwagi: dodaj ? "" : dane.uwagi, ...(typTyg ? { typ_tygodnia: typTyg } : {}), ustawienia: { dni: uklad.map((d) => d.dzien), publikacje: uklad, uwagi }, okazje: okazje(pon, 24).filter((o) => o.dni_od_startu <= 13), koszt_usd: +koszt.toFixed(3) };
   plan.dni = [...zachowane, ...noweDni].sort((a, b) => a.data.localeCompare(b.data));
+  const ostrz = ostrzezeniePopytu(plan.dni);
+  if (ostrz) plan.ostrzezenie_popytu = ostrz; else delete plan.ostrzezenie_popytu;
   if (naDysku() !== przed) throw new Error("Plan zmienił się w trakcie układania. Otwórz aktualny tydzień i spróbuj ponownie.");
   fs.writeFileSync(plik, JSON.stringify(plan, null, 2) + "\n");
   oznaczPytania(noweDni.map((d) => d.pytanie_klientki).filter(Boolean), `plan ${od}`);

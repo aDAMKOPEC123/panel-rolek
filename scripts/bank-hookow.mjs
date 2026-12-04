@@ -1,13 +1,14 @@
 // Bank hooków z researchu (plan: docs/PLAN_scenariusz_hook.md, etap 8).
-// Źródło prawdy: 03_BIBLIOTEKA/research/hooki.json; tabela 03_BIBLIOTEKA/research/hooki.md generowana z niego
+// Źródło prawdy: 03_BIBLIOTEKA/research/hooki.json wybranego gabinetu (firmy/<id>/, lib.mjs RESEARCH); tabela 03_BIBLIOTEKA/research/hooki.md generowana z niego
 // (format z .claude/skills/rolki-beauty/references/research.md). Tylko tekst i linki, nigdy cudze nagrania.
 // Używają go: turniej hooków (przykłady mechanizmów), recenzentka (co działało u innych), scenarzystka (hooki.md).
 import fs from "node:fs";
 import path from "node:path";
-import { ROOT } from "./lib.mjs";
+import { RESEARCH, naZmianeFirmy } from "./lib.mjs";
 
-export const KAT = path.join(ROOT, "03_BIBLIOTEKA", "research");
-const JSONP = path.join(KAT, "hooki.json"), MD = path.join(KAT, "hooki.md");
+export let KAT;
+let JSONP, MD;
+naZmianeFirmy(() => { KAT = RESEARCH; JSONP = path.join(KAT, "hooki.json"); MD = path.join(KAT, "hooki.md"); });
 export const TYPY_RESEARCH = ["błąd", "mit", "liczba", "POV", "pytanie", "ciekawość", "reakcja", "kontrowersja"];
 
 export function czytajBank() {
@@ -44,10 +45,18 @@ export function liczba(s) {
   return Math.round(n * (m[2] === "tys" || m[2] === "k" ? 1e3 : m[2] === "mln" || m[2] === "m" ? 1e6 : 1));
 }
 
-// Najmocniejsze wpisy do promptów (po wyświetleniach, potem ocenie), krótko: typ, cytat, obraz, mechanizm.
+// Krotność: ile razy rolka przebiła zwykły wynik konta (outlier = temat z popytem, a nie tylko duże konto).
+export function krotnosc(wysw, srednia) {
+  const w = liczba(wysw), s = liczba(srednia);
+  return w > 0 && s > 0 ? Math.round((w / s) * 10) / 10 : null;
+}
+const krotnoscWpisu = (h) => h.krotnosc ?? krotnosc(h.wyswietlenia, h.srednia_konta);
+
+// Najmocniejsze wpisy do promptów: najpierw outliery (krotność od 3x), potem wyświetlenia i ocena.
 export function bankDoPromptu(n = 8, kategoria = null) {
   const B = czytajBank().hooki.slice();
   if (!B.length) return "";
-  B.sort((a, b) => (kategoria ? (b.kategoria === kategoria) - (a.kategoria === kategoria) : 0) || liczba(b.wyswietlenia) - liczba(a.wyswietlenia) || (b.ocena || 0) - (a.ocena || 0));
-  return B.slice(0, n).map((h) => `- [${h.typ}${h.wyswietlenia ? `, ${h.wyswietlenia} wyśw.` : ""}${h.kategoria ? `, ${h.kategoria}` : ""}] „${h.hook}”${h.wizual ? ` / obraz: ${h.wizual}` : ""}. Mechanizm: ${h.mechanizm}`).join("\n");
+  const outlier = (h) => (krotnoscWpisu(h) ?? 0) >= 3;
+  B.sort((a, b) => (kategoria ? (b.kategoria === kategoria) - (a.kategoria === kategoria) : 0) || outlier(b) - outlier(a) || (krotnoscWpisu(b) ?? 0) - (krotnoscWpisu(a) ?? 0) || liczba(b.wyswietlenia) - liczba(a.wyswietlenia) || (b.ocena || 0) - (a.ocena || 0));
+  return B.slice(0, n).map((h) => { const k = krotnoscWpisu(h); return `- [${h.typ}${h.wyswietlenia ? `, ${h.wyswietlenia} wyśw.` : ""}${k ? `, ${k}x średniej konta${k >= 3 ? " = TEMAT Z POPYTEM" : ""}` : ""}${h.kategoria ? `, ${h.kategoria}` : ""}] „${h.hook}”${h.wizual ? ` / obraz: ${h.wizual}` : ""}. Mechanizm: ${h.mechanizm}`; }).join("\n");
 }

@@ -9,9 +9,11 @@ import os from "node:os";
 import { spawn, spawnSync } from "node:child_process";
 import {
   ROOT, PROJEKTY, ARCHIWUM, SZABLONY_HF, KATEGORIE, wczytajConfig, czytajBrief, ustawWBrief, ffprobe,
-  ROZSZ_WIDEO, ROZSZ_AUDIO, ROZSZ_OBRAZ, IS_WIN,
+  ROZSZ_WIDEO, ROZSZ_AUDIO, ROZSZ_OBRAZ, IS_WIN, DANE, INBOX, FIRMA, FIRMY, ustawFirme, naZmianeFirmy, firmaIstnieje,
 } from "../scripts/lib.mjs";
+import { listaFirm, dodajFirme, migrujDaneGlowne, przepiszSciezkiDlaFirmy } from "../scripts/firmy.mjs";
 import { policz as policzAlgorytm, skladnikiRolki, przepisDlaClaude } from "../scripts/algorytm.mjs";
+import { kalibruj } from "../scripts/kalibracja.mjs";
 import { czytajBank, zapiszBank } from "../scripts/bank-hookow.mjs";
 import { wlaczTelefon, wylaczTelefon, stanTelefonu } from "./telefon.mjs";
 import { czytajProfil as czytajProfilGab, maProfil as maProfilGab, zapiszProfil as zapiszProfilGab, profilZeStrony } from "../scripts/gabinet.mjs";
@@ -58,7 +60,15 @@ function bezpieczna(rel) {
   if (typeof rel !== "string" || !rel) throw blad400("Brak ścieżki.");
   const p = path.resolve(ROOT, rel);
   if (p !== ROOT && !p.startsWith(ROOT + path.sep)) throw blad400("Ścieżka spoza folderu projektu.");
+  if (!dozwolonaDlaFirmy(p)) throw blad400("Ścieżka z danych innego gabinetu.");
   return p;
+}
+// Dane innego gabinetu (firmy/<inny>/...) są niewidoczne; przy pracy na firmie także stare miejsca danych w katalogu głównym.
+const DANE_GLOWNE = /^(?:01_PROJEKTY[\/](?!_SZABLON_ROLKI(?:[\/]|$))|02_BRAND[\/]|05_ARCHIWUM[\/]|00_INBOX[\/]|config.json$)/;
+function dozwolonaDlaFirmy(p) {
+  const wFirmach = p === FIRMY || p.startsWith(FIRMY + path.sep);
+  if (wFirmach) return !!FIRMA && (p === DANE || p.startsWith(DANE + path.sep));
+  return !(FIRMA && DANE_GLOWNE.test(path.relative(ROOT, p)));
 }
 function projektDir(nazwa) {
   if (!nazwa || /[\\/]|\.\./.test(nazwa)) throw blad400("Zła nazwa projektu.");
@@ -291,7 +301,7 @@ const zadania = new Map();
 const czysc = (s) => s.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "");
 function noweZadanie(opis, cmd, args, opts = {}) {
   const id = crypto.randomUUID().slice(0, 8);
-  const z = { id, opis, projekt: opts.projekt || null, start: Date.now(), linie: [], postep: null, koniec: false, kod: null, sluchacze: new Set(), wynik: "" };
+  const z = { id, opis, firma: FIRMA, projekt: opts.projekt || null, start: Date.now(), linie: [], postep: null, koniec: false, kod: null, sluchacze: new Set(), wynik: "" };
   zadania.set(id, z);
   const emit = (ev) => { for (const s of z.sluchacze) s.write(`data: ${JSON.stringify(ev)}\n\n`); };
   const linia = (raw, parser) => {
@@ -409,7 +419,7 @@ function claudeZadanie(prompt, projekt, sesja, autopilot = null, { rodzaj = "asy
   const projDir = projekt ? (() => { try { return projektDir(projekt); } catch { return null; } })() : null;
   const rolkaPrzed = projDir ? czytajJson(path.join(projDir, "kompozycja", "rolka.json"), null) : null;
   return noweZadanie("Claude", bin, args, {
-    projekt, stdin: prompt, shell: /\.cmd$/i.test(bin),
+    projekt, stdin: przepiszSciezkiDlaFirmy(prompt, FIRMA, wczytajConfig().gabinet?.nazwa), shell: /\.cmd$/i.test(bin),
     kontynuuj(z) {
       if (projDir) zapiszZmianyClaude(projDir, rolkaPrzed, { zadanie: z.id, rodzaj });
       if (!autopilot || !z.wynik) return null;
@@ -447,7 +457,8 @@ function claudeZadanie(prompt, projekt, sesja, autopilot = null, { rodzaj = "asy
 // ---------- pomysły na rolki (rozmowa z Claude -> profil, scenariusz, lista materiałów) ----------
 // Szkic: 01_PROJEKTY/_pomysly/<id>/pomysl.json (pisze Claude) + rozmowa.json (pisze panel).
 // Po "Utwórz rolkę" pomysl.json trafia do projektu jako scenariusz.json, a szkic znika.
-const POMYSLY = path.join(PROJEKTY, "_pomysly");
+let POMYSLY;
+naZmianeFirmy(() => { POMYSLY = path.join(PROJEKTY, "_pomysly"); });
 const pustyPomysl = (id, tryb) => ({
   id, tryb, utworzono: new Date().toISOString(), etap: "profil", projekt: null,
   profil: { pomysl: "", temat: "", kategoria: "", zabieg: "", cel: "", odbiorca: "", emocja: "", format: "", kto_mowi: "", twarz_klientki: "", dlugosc: "", cta: "" },
@@ -568,7 +579,40 @@ trasa("GET", /^\/api\/start$/, () => {
   const styleMontazu = STYLE_MONTAZU.map(({ id, nazwa, opis, kadr, wskazowka }) => ({ id, nazwa, opis, kadr, wskazowka }));
   const rezyseria = { typy: TYPY_ZDARZEN, statusy: STATUSY_MATERIALOW, pochodzenie: POCHODZENIE, prompt: WYTYCZNE_REZYSERII };
   const opcjeMontazu = { efekty: EFEKTY, narzedzia: NARZEDZIA_MONTAZU };
-  return { licencja, config: { kolory: cfg.kolory, fonty: cfg.fonty, gabinet: cfg.gabinet, napisy: cfg.napisy, cta: cfg.cta, rolka: cfg.rolka, ruch: cfg.ruch }, kategorie: KATEGORIE, claude: !!claudeDostepny(), kreator: stanKreatora(), styleMontazu, rezyseria, opcjeMontazu, publikacje: { formaty: TYPY_PUBLIKACJI, cele: CELE_PUBLIKACJI } };
+  return { licencja, firma: { id: FIRMA, nazwa: cfg.gabinet?.nazwa || FIRMA, liczba: listaFirm().firmy.length }, config: { kolory: cfg.kolory, fonty: cfg.fonty, gabinet: cfg.gabinet, napisy: cfg.napisy, cta: cfg.cta, rolka: cfg.rolka, ruch: cfg.ruch }, kategorie: KATEGORIE, claude: !!claudeDostepny(), kreator: stanKreatora(), styleMontazu, rezyseria, opcjeMontazu, publikacje: { formaty: TYPY_PUBLIKACJI, cele: CELE_PUBLIKACJI } };
+});
+// Wiele gabinetów (scripts/firmy.mjs, docs/PANEL.md „Wiele gabinetów”): lista, dodanie, przełączenie bez restartu.
+// Przełączenie czeka, aż skończą się zadania (skrypty, Claude, synchronizacja Instagrama), żeby nic nie zapisało się do złej firmy.
+let synchronizacjaIG = false;
+function cosPracuje() {
+  const trwa = [...zadania.values()].filter((z) => !z.koniec).map((z) => z.opis);
+  if (synchronizacjaIG) trwa.push("synchronizacja Instagrama");
+  return trwa;
+}
+function przelaczFirme(id) {
+  if (id === FIRMA) return;
+  const trwa = cosPracuje();
+  if (trwa.length) throw konflikt(`Poczekaj, aż skończy się: ${trwa.slice(0, 3).join(", ")}. Potem przełącz gabinet.`);
+  if (!firmaIstnieje(id)) throw Object.assign(new Error("Nie ma takiego gabinetu."), { status: 404 });
+  wylaczTelefon(); // telefon wgrywałby do poprzedniego gabinetu
+  ustawFirme(id, { zapamietaj: true });
+  console.log(`Gabinet: ${id}`);
+}
+trasa("GET", /^\/api\/firmy$/, () => ({ ...listaFirm(), aktywna: FIRMA, migracja: stanMigracji, pracuje: cosPracuje() }));
+trasa("POST", /^\/api\/firmy$/, async (m, req) => {
+  const b = await body(req);
+  if (typeof b.nazwa !== "string" || !b.nazwa.trim()) throw blad400("Podaj nazwę gabinetu.");
+  if (listaFirm().firmy.length >= 50) throw blad400("Za dużo gabinetów (maks. 50).");
+  const trwa = cosPracuje();
+  if (trwa.length) throw konflikt(`Poczekaj, aż skończy się: ${trwa.slice(0, 3).join(", ")}.`);
+  const id = dodajFirme(b.nazwa, { kolor: typeof b.kolor === "string" ? b.kolor : null });
+  przelaczFirme(id);
+  return { id, aktywna: FIRMA };
+});
+trasa("POST", /^\/api\/firmy\/wybierz$/, async (m, req) => {
+  const b = await body(req);
+  przelaczFirme(String(b.id || ""));
+  return { aktywna: FIRMA };
 });
 // Profil gabinetu (scripts/gabinet.mjs): wywiad w kreatorze i odczyt strony www przez Claude
 trasa("GET", /^\/api\/gabinet$/, () => ({ profil: czytajProfilGab(), jest: maProfilGab() }));
@@ -833,7 +877,8 @@ const apiTelefonu = {
   wgrajInbox: async (nazwaOrg, req) => {
     const org = bezpiecznaNazwa(nazwaOrg || "nagranie.mp4");
     if (!/\.(mp4|mov|m4v|webm|jpe?g|png|webp|heic|m4a|mp3|wav)$/i.test(org)) throw blad400("To nie jest nagranie ani zdjęcie.");
-    const dir = path.join(ROOT, "00_INBOX"), ext = path.extname(org), baza = org.slice(0, -ext.length);
+    const dir = INBOX, ext = path.extname(org), baza = org.slice(0, -ext.length);
+    fs.mkdirSync(dir, { recursive: true });
     let nazwa = org;
     for (let n = 2; fs.existsSync(path.join(dir, nazwa)); n++) nazwa = `${baza}_${n}${ext}`;
     await zapiszStrumien(req, path.join(dir, nazwa));
@@ -880,7 +925,7 @@ trasa("POST", /^\/api\/projekt\/([^/]+)\/podpowiedz\/([^/]+)\/pomin$/, (m) => {
 trasa("GET", /^\/api\/modele-claude$/, () => ({ ...ustawieniaModeli(), do_wyboru: MODELE_DO_WYBORU }));
 trasa("POST", /^\/api\/modele-claude$/, async (m, req) => {
   const b = await body(req);
-  const p = path.join(ROOT, "config.json");
+  const p = path.join(DANE, "config.json");
   const cfg = JSON.parse(fs.readFileSync(p, "utf8"));
   const nowe = { ...ustawieniaModeli() };
   for (const g of Object.keys(nowe)) if (b[g] !== undefined) { if (!MODELE_DO_WYBORU.includes(b[g])) throw blad400(`Nieznany model: ${b[g]}`); nowe[g] = b[g]; }
@@ -1084,6 +1129,8 @@ function przygotujPoWgraniu(nazwa, p, S1) {
 }
 // Samouczący się przepis (scripts/algorytm.mjs): przeliczany przy każdym zapytaniu, zapis do 05_ARCHIWUM/algorytm.json
 trasa("GET", /^\/api\/algorytm$/, () => policzAlgorytm());
+// Ocena a rzeczywistość (scripts/kalibracja.mjs): recenzja.json vs final/wyniki.json, zapis do 05_ARCHIWUM/kalibracja.json
+trasa("GET", /^\/api\/kalibracja$/, () => kalibruj());
 trasa("GET", /^\/api\/algorytm\/przepis$/, (m, req, url) => ({ tekst: przepisDlaClaude(policzAlgorytm({ zapisz: false }), url.searchParams.get("tryb") || "mieszany", url.searchParams.get("proba") === "1") }));
 // Publikacja: data i godzina, tryb algorytmu, rolka na próbę + snapshot składników (final/skladniki.json)
 trasa("POST", /^\/api\/projekt\/([^/]+)\/publikacja$/, async (m, req) => {
@@ -1123,7 +1170,7 @@ trasa("PUT", /^\/api\/projekt\/([^/]+)\/scenariusz$/, async (m, req) => {
   return { ok: true };
 });
 trasa("GET", /^\/api\/inbox$/, () => {
-  const dir = path.join(ROOT, "00_INBOX");
+  const dir = INBOX;
   return listaPlikow(dir).map((n) => ({ nazwa: n, sciezka: rel(path.join(dir, n)), ...meta(path.join(dir, n)) }));
 });
 trasa("GET", /^\/api\/szablony$/, () => szablony());
@@ -1366,7 +1413,7 @@ trasa("PUT", /^\/api\/projekt\/([^/]+)\/poprawka-sceny$/, async (m, req) => {
   z.poprawka = null;
   return { scena: P.scenariusz[scena] };
 });
-trasa("GET", /^\/api\/zadania$/, () => [...zadania.values()].slice(-30).map(zadanieJson));
+trasa("GET", /^\/api\/zadania$/, () => [...zadania.values()].filter((z) => z.firma === FIRMA).slice(-30).map(zadanieJson));
 trasa("GET", /^\/api\/zadanie\/([\w-]+)$/, (m) => { const z = zadania.get(m[1]); if (!z) throw blad400("Nie ma zadania."); return zadanieJson(z); });
 trasa("POST", /^\/api\/zadanie\/([\w-]+)\/stop$/, (m) => {
   const z = zadania.get(m[1]);
@@ -1429,6 +1476,13 @@ async function obsluz(req, res) {
     if (url.pathname === "/lib/ocena-scenariusza.mjs") return plik(req, res, path.join(ROOT, "scripts", "ocena-scenariusza.mjs"));
     if (url.pathname === "/lib/katalog-funkcji.mjs") return plik(req, res, path.join(ROOT, "scripts", "katalog-funkcji.mjs"));
     if (url.pathname === "/media") return plik(req, res, bezpieczna(url.searchParams.get("p")));
+    // logo na ekranie wyboru gabinetu: tylko pierwszy obraz z firmy/<id>/02_BRAND/logo, nic więcej z cudzych danych
+    const logoFirmy = url.pathname.match(/^\/api\/firmy\/([a-z0-9-]{1,40})\/logo$/);
+    if (logoFirmy) {
+      const f = listaFirm().firmy.find((x) => x.id === logoFirmy[1]);
+      if (!f?.logo) { res.writeHead(404); return res.end(); }
+      return plik(req, res, path.join(FIRMY, f.id, "02_BRAND", "logo", f.logo));
+    }
     if (url.pathname === "/thumb") {
       const p = bezpieczna(url.searchParams.get("p"));
       const t = Math.max(0, Number(url.searchParams.get("t") || 1));
@@ -1468,9 +1522,25 @@ async function obsluz(req, res) {
   }
 }
 
+// Pierwsze uruchomienie po aktualizacji: dane jedynego gabinetu z katalogu głównego -> firmy/<id>/ (z kopią małych plików).
+// Nowa instalacja bez danych: pusty gabinet „Mój gabinet” (kreator pierwszego uruchomienia zrobi resztę).
+let stanMigracji = null;
+try {
+  const w = migrujDaneGlowne();
+  if (w) { stanMigracji = { ...w, kopia: rel(w.kopia) }; console.log(`Dane gabinetu przeniesione do firmy/${w.id} (kopia ustawień: ${rel(w.kopia)}).`); }
+} catch (e) { stanMigracji = { blad: e.message }; console.error(e.message); }
+if (!FIRMA && !stanMigracji?.blad) {
+  const r = listaFirm();
+  const id = r.firmy.find((f) => f.id === r.ostatnia)?.id || r.firmy[0]?.id || (fs.existsSync(path.join(ROOT, "config.json")) ? null : dodajFirme("Mój gabinet"));
+  if (id) ustawFirme(id, { zapamietaj: true });
+}
 const serwer = http.createServer(obsluz);
 // Wyniki z Instagrama same: 30 s po starcie panelu i potem co 6 h (tylko gdy konto jest połączone)
-const syncIGcicho = () => { if (maLicencje() && stanIG().polaczony) synchronizujIG().then((w) => console.log(`Instagram: ${w.rolki} rolek, ${w.dopasowane} dopasowanych`)).catch((e) => console.error("Instagram:", e.message)); };
+const syncIGcicho = () => {
+  if (synchronizacjaIG || !maLicencje() || !stanIG().polaczony) return;
+  synchronizacjaIG = true;
+  synchronizujIG().then((w) => console.log(`Instagram: ${w.rolki} rolek, ${w.dopasowane} dopasowanych`)).catch((e) => console.error("Instagram:", e.message)).finally(() => { synchronizacjaIG = false; });
+};
 setTimeout(syncIGcicho, 30e3).unref();
 setInterval(syncIGcicho, 6 * 3600e3).unref();
 serwer.listen(PORT, HOST, () => {

@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ROOT, blad, ok, info, uwaga, znajdzProjekt, osobaZConfigu } from "./lib.mjs";
+import { ROOT, PROJEKTY, ARCHIWUM, blad, ok, info, uwaga, znajdzProjekt, osobaZConfigu } from "./lib.mjs";
 import { claudeJson, ZASADY_TRESCI, OBIETNICE } from "./claude-json.mjs";
 import { ocenScenariusz, wynikLaczny, PROGI, ZASADY_SCENARIUSZA, WIEDZA_INSTAGRAMA } from "./ocena-scenariusza.mjs";
 import { recenzuj } from "./recenzja-ai.mjs";
@@ -109,7 +109,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const cel = args.find((a) => !a.startsWith("--") && !/^\d+$/.test(a));
   const i = args.indexOf("--warianty"), N = i >= 0 ? Math.max(2, Math.min(5, Number(args[i + 1]) || 3)) : 3;
   if (!cel) blad("Podaj id pomysłu albo projekt.", "npm run turniej-scenariuszy -- 2026-11-16_142420 --zapisz");
-  const pom = path.join(ROOT, "01_PROJEKTY", "_pomysly", cel, "pomysl.json");
+  const pom = path.join(PROJEKTY, "_pomysly", cel, "pomysl.json");
   const plik = fs.existsSync(pom) ? pom : path.join(znajdzProjekt(cel), "scenariusz.json");
   if (!fs.existsSync(plik)) blad(`Nie ma scenariusza: ${path.relative(ROOT, plik)}`);
   const P = JSON.parse(fs.readFileSync(plik, "utf8"));

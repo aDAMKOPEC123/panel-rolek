@@ -3,11 +3,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { ROOT, IS_WIN, wczytajConfig, zapiszConfig, stanSam } from "../scripts/lib.mjs";
+import { ROOT, DANE, IS_WIN, wczytajConfig, zapiszConfig, stanSam } from "../scripts/lib.mjs";
 import { stanModeli } from "../scripts/modele.mjs";
 
-const CONFIG = path.join(ROOT, "config.json");
-const czytaj = () => JSON.parse(fs.readFileSync(CONFIG, "utf8"));
+const CONFIG = () => path.join(DANE, "config.json"); // config wybranego gabinetu
+const czytaj = () => JSON.parse(fs.readFileSync(CONFIG(), "utf8"));
 const pisz = (c) => zapiszConfig(c);
 const tekst = (v, n = 80) => (typeof v === "string" ? v.trim().slice(0, n) : "");
 

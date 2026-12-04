@@ -3,11 +3,11 @@
 //   npm run inbox -- --do <projekt> [plik ...]     -> przenosi wskazane (albo wszystkie) do raw/ projektu
 import fs from "node:fs";
 import path from "node:path";
-import { ROOT, ffprobe, ok, info, uwaga, blad, znajdzProjekt, ROZSZ_WIDEO, ROZSZ_AUDIO, ROZSZ_OBRAZ } from "./lib.mjs";
+import { ROOT, INBOX, ffprobe, ok, info, uwaga, blad, znajdzProjekt, ROZSZ_WIDEO, ROZSZ_AUDIO, ROZSZ_OBRAZ } from "./lib.mjs";
 
-const INBOX = path.join(ROOT, "00_INBOX");
 const args = process.argv.slice(2);
 const i = args.indexOf("--do");
+fs.mkdirSync(INBOX, { recursive: true });
 const pliki = fs.readdirSync(INBOX).filter((n) => n.toLowerCase() !== "readme.md" && fs.statSync(path.join(INBOX, n)).isFile());
 
 if (i >= 0) {

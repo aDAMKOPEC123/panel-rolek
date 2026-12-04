@@ -16,13 +16,14 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { blad, ok, info, uwaga } from "./lib.mjs";
+import { blad, ok, info, uwaga, naZmianeFirmy } from "./lib.mjs";
 import { iso, data, plus } from "./kontekst-rolek.mjs";
 import { PLAN_DIR, plikPlanu, poniedzialek, ulozPlan, scenariuszeDlaPlanu } from "./plan-tygodnia.mjs";
 import { DNI_PUBLIKACJI, TYPY_PUBLIKACJI, CELE_PUBLIKACJI, rozkladPublikacji } from "./publikacje.mjs";
 import { TYPY_TYGODNIA, TYP_DOMYSLNY, typTygodnia } from "./typy-tygodnia.mjs";
 
-export const PLIK_SESJI = path.join(PLAN_DIR, "_krokowy.json");
+export let PLIK_SESJI;
+naZmianeFirmy(() => { PLIK_SESJI = path.join(PLAN_DIR, "_krokowy.json"); });
 const czytajJ = (p, d = null) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return d; } };
 const pisz = (p, o) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, JSON.stringify(o, null, 2) + "\n"); };
 export const czytajSesje = () => czytajJ(PLIK_SESJI);
