@@ -1077,8 +1077,8 @@ async function wgrajRaw(projekt, nazwaOrg, req) {
   return { ok: true, plik: `raw/${nazwa}` };
 }
 // Lektor vloga (audio/lektor.<rozszerzenie>), wspólne z serwerem telefonu (panel/telefon.mjs). Tylko audio (rozpoznane po
-// początku pliku), limit 200 MB. Poprzedni lektor zostaje jako audio/lektor.poprzedni.<rozszerzenie>; inne lektor.* (np. .wav
-// po wcześniejszym wgraniu) też dostają „.poprzedni”, żeby scripts/lektor.mjs (bierze najnowszy audio/lektor.*) trafił na nowy plik.
+// początku pliku), limit 200 MB. Poprzedni lektor zostaje jako audio/lektor.poprzedni-RRRRMMDD-HHMMSS.<rozszerzenie> (5 najnowszych); inne lektor.* (np. .wav
+// po wcześniejszym wgraniu) też, żeby scripts/lektor.mjs (bierze najnowszy audio/lektor.*) trafił na nowy plik.
 const LEKTOR_MAKS = 200 * 1024 * 1024;
 function rozszerzenieAudio(b) {
   if (b.length < 12) return null;
@@ -1094,7 +1094,8 @@ async function zapiszLektor(projekt, req) {
   const dl = Number(req.headers?.["content-length"] || 0);
   if (dl > LEKTOR_MAKS) throw Object.assign(new Error("Nagranie lektora jest za duże (limit 200 MB)."), { status: 413 });
   const audio = path.join(p, "audio");
-  const tmp = path.join(audio, "lektor.nowy.tmp");
+  // nazwa tymczasowa na żądanie: telefon i panel mogą zapisywać jednocześnie
+  const tmp = path.join(audio, `lektor.nowy-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.tmp`);
   await zapiszStrumien(req, tmp, LEKTOR_MAKS);
   let ext = null;
   try {
@@ -1103,13 +1104,19 @@ async function zapiszLektor(projekt, req) {
     ext = rozszerzenieAudio(b);
   } catch {}
   if (!ext) { fs.rmSync(tmp, { force: true }); throw blad400("To nie jest nagranie audio (webm, ogg, wav, m4a, mp3)."); }
+  // kopie: audio/lektor.poprzedni-RRRRMMDD-HHMMSS.<rozszerzenie>, zostaje 5 najnowszych (nazwa z datą nie pasuje do lektor.<rozszerzenie>)
+  const d = new Date(), z2 = (n) => String(n).padStart(2, "0");
+  const stempel = `${d.getFullYear()}${z2(d.getMonth() + 1)}${z2(d.getDate())}-${z2(d.getHours())}${z2(d.getMinutes())}${z2(d.getSeconds())}`;
   for (const n of fs.readdirSync(audio)) {
     const m = n.match(/^lektor\.([a-z0-9]+)$/i);
     if (!m) continue;
-    const cel = path.join(audio, `lektor.poprzedni.${m[1].toLowerCase()}`);
-    fs.rmSync(cel, { force: true });
+    let cel = path.join(audio, `lektor.poprzedni-${stempel}.${m[1].toLowerCase()}`);
+    for (let i = 2; fs.existsSync(cel); i++) cel = path.join(audio, `lektor.poprzedni-${stempel}-${i}.${m[1].toLowerCase()}`);
     fs.renameSync(path.join(audio, n), cel);
   }
+  const kopie = fs.readdirSync(audio).filter((n) => /^lektor\.poprzedni-\d{8}-\d{6}(-\d+)?\.[a-z0-9]+$/i.test(n))
+    .map((n) => ({ n, t: fs.statSync(path.join(audio, n)).mtimeMs })).sort((x, y) => y.t - x.t || (y.n > x.n ? 1 : -1));
+  for (const k of kopie.slice(5)) fs.rmSync(path.join(audio, k.n), { force: true });
   fs.renameSync(tmp, path.join(audio, `lektor.${ext}`));
   return { ok: true, plik: `audio/lektor.${ext}` };
 }

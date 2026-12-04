@@ -40,3 +40,12 @@ test("przeliczSlowa: segment zaczynający się od 4,35 daje pierwsze słowo na 0
   const w = przeliczSlowa([S("a", 4.5, 5), S("b", 6, 6.5)], [[4.35, 7]]);
   assert.deepEqual([w[0].start, w[1].start], [0.15, 1.65]);
 });
+
+test("znajdzLektora: kopie lektor.poprzedni-* nie są brane za lektora", () => {
+  const d = tmp();
+  dotknij(path.join(d, "audio", "lektor.poprzedni-20261204-120000.webm"));
+  dotknij(path.join(d, "audio", "lektor.poprzedni.webm"));
+  assert.equal(znajdzLektora(d), null);
+  dotknij(path.join(d, "audio", "lektor.webm"));
+  assert.equal(znajdzLektora(d), "audio/lektor.webm");
+});

@@ -2864,7 +2864,9 @@ function nagrajLektora() {
     <p class="podpowiedz" id="lkInfo" style="margin-top:10px"></p>`);
   let rec = null, strumien = null, blob = null, t0 = 0, zegar = null, url = null;
   const info = (t) => ($("#lkInfo", m).textContent = t);
-  const zwolnij = () => { clearInterval(zegar); try { if (rec && rec.state !== "inactive") rec.stop(); } catch {} strumien?.getTracks().forEach((t) => t.stop()); strumien = null; };
+  // Teleprompter (z-index 1000) zasłania okno, więc „Stop” jest też pływającym przyciskiem nad nim
+  const plywajacyStop = (pokazuj) => { document.getElementById("lkStopPlywa")?.remove(); if (!pokazuj) return; const b = document.createElement("button"); b.id = "lkStopPlywa"; b.className = "btn"; b.textContent = "■ Stop nagrywania"; b.style.cssText = "position:fixed;right:20px;bottom:20px;z-index:1100;box-shadow:0 4px 18px rgba(0,0,0,.35)"; b.onclick = () => { try { rec.stop(); } catch {} }; document.body.appendChild(b); };
+  const zwolnij = () => { clearInterval(zegar); plywajacyStop(false); try { if (rec && rec.state !== "inactive") rec.stop(); } catch {} strumien?.getTracks().forEach((t) => t.stop()); strumien = null; };
   const straz = setInterval(() => { if ($("#modal").classList.contains("ukryte") || !$("#lkInfo")) { zwolnij(); clearInterval(straz); } }, 1000);
   const pokaz = (stan) => { // "gotowy" | "nagrywa" | "odsluch"
     $("#lkStart", m).hidden = stan !== "gotowy"; $("#lkStop", m).hidden = stan !== "nagrywa";
@@ -2875,19 +2877,24 @@ function nagrajLektora() {
   $("#lkStart", m).onclick = async () => {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") return info("Ta przeglądarka nie nagrywa dźwięku. Użyj Chrome albo Edge na localhost.");
     try { strumien = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
-    catch (e) { return info("Brak dostępu do mikrofonu. Zezwól na mikrofon dla tej strony (ikona kłódki przy adresie) i spróbuj jeszcze raz."); }
+    catch (e) {
+      if (e?.name === "NotFoundError" || e?.name === "OverconstrainedError") return info("Nie znaleziono mikrofonu. Podłącz mikrofon (albo włącz go w ustawieniach dźwięku) i spróbuj jeszcze raz.");
+      if (e?.name === "NotReadableError") return info("Mikrofon jest zajęty przez inną aplikację. Zamknij ją i spróbuj jeszcze raz.");
+      return info("Brak zgody na mikrofon. Zezwól na mikrofon dla tej strony (ikona kłódki przy adresie) i spróbuj jeszcze raz.");
+    }
     const typ = ["audio/webm;codecs=opus", "audio/webm"].find((t) => MediaRecorder.isTypeSupported(t));
     const kawalki = [];
-    rec = new MediaRecorder(strumien, typ ? { mimeType: typ } : undefined);
+    try { rec = new MediaRecorder(strumien, typ ? { mimeType: typ } : undefined); }
+    catch (e) { strumien.getTracks().forEach((t) => t.stop()); strumien = null; return info("Ta przeglądarka nie potrafi nagrać tego dźwięku (" + (e?.message || e) + "). Użyj Chrome albo Edge."); }
     rec.ondataavailable = (e) => e.data.size && kawalki.push(e.data);
-    rec.onstop = () => {
+    rec.onstop = () => { plywajacyStop(false);
       blob = new Blob(kawalki, { type: rec.mimeType || "audio/webm" });
       if (url) URL.revokeObjectURL(url);
       url = URL.createObjectURL(blob); $("#lkOdsluch", m).src = url;
       strumien?.getTracks().forEach((t) => t.stop()); clearInterval(zegar);
       info(`Nagrano ${Math.round((Date.now() - t0) / 1000)} s. Odsłuchaj i zapisz albo nagraj jeszcze raz.`); pokaz("odsluch");
     };
-    rec.start(); t0 = Date.now(); pokaz("nagrywa"); info("");
+    rec.start(); t0 = Date.now(); plywajacyStop(true); pokaz("nagrywa"); info("");
     zegar = setInterval(() => { $("#lkCzas", m).textContent = "● " + Math.round((Date.now() - t0) / 1000) + " s"; }, 500);
   };
   $("#lkStop", m).onclick = () => { try { rec.stop(); } catch {} };
@@ -2902,7 +2909,7 @@ function nagrajLektora() {
       if (!res.ok) throw new Error(j.blad || `Błąd ${res.status}`);
       zwolnij(); clearInterval(straz); zamknijModal();
       toast("✓ Lektor zapisany (" + j.plik + ")");
-      uruchom("lektor", [P.nazwa], { opis: "Lektor: czyszczenie i cięcie", po: () => { odswiezProjekt(); toast("Lektor gotowy. Ułóż vlog w rodzaju „lektor wieczorem”.", 4500); } });
+      uruchom("lektor", [P.nazwa], { opis: "Lektor: czyszczenie i cięcie", po: ({ kod }) => { odswiezProjekt(); toast(kod ? "✗ Lektor się nie udał. Szczegóły w oknie zadania, nagranie zostało w audio/." : "Lektor gotowy. Ułóż vlog w rodzaju „lektor wieczorem”.", kod ? 7000 : 4500); } });
     } catch (e) { $("#lkZapisz", m).disabled = false; info("✗ " + (e.message || e)); }
   };
   pokaz("gotowy");
@@ -2945,6 +2952,16 @@ function podepnijVlog(root) {
 }
 function asystentVloga() {
   const P = S.projekt;
+  if (rolka().vlog?.naturalny) return otworzAsystenta({
+    tytul: "Vlog naturalny: sprawdzenie, twarze, lektor",
+    powitanie: "Przejrzę ułożony vlog naturalny, sprawdzę twarze klientek i pomogę z tekstem lektora. Montaż poprawiam tylko przez ponowne uruchomienie vlog-naturalny, bez ręcznego grzebania w scenach.",
+    prompt: `Użyj skilla rolki-beauty i zasad z CLAUDE.md.
+Projekt: ${P.nazwa} (folder ${P.sciezka}). To vlog NATURALNY (mowa i dźwięk z miejsca, przebitki dobrane do treści zdań) ułożony przez npm run vlog-naturalny. Raport: ${P.sciezka}/kompozycja/vlog-naturalny.json (rodzaj, powod_rodzaju, decyzje, usuniete_powtorzenia, poprawki, ostrzezenia), montaż: ${P.sciezka}/kompozycja/rolka.json (vlog.naturalny true, vlog.rodzaj). To NIE jest vlog w rytmie muzyki: nie ma tu sceny vlog-godzina, vlog.json ani ujęć z polem vlog.godzina, więc ich nie szukaj i nie dopisuj.
+1. Przeczytaj raport i podsumuj po ludzku: jaki rodzaj, co wypadło (powtórzenia), co ostrzega. Ostrzeżenia wyjaśnij i powiedz, co ${OS().mian} może dograć.
+2. TWARZE: z ujęć bez mowy wyciągnij po 1 klatce (ffmpeg -ss <od+0.5> -frames:v 1, mała rozdzielczość) i obejrzyj (Read). Jeśli widać twarz innej osoby niż ${OS().mian} (klientka), a w brief.md nie ma „zgoda na wizerunek: tak”, wypisz te ujęcia i zapytaj, czy ułożyć vlog od nowa bez nich (npm run vlog-naturalny -- ${P.nazwa} --force).
+3. Lektor: zapytaj, czy ${OS().mian} chce lektora (OPCJE: Tak, napisz tekst | Nie, wystarczy mowa z nagrań). Jeśli tak: napisz tekst na ok. 45 s (ok. 2,2 słowa na sekundę, mówiony, jedno zdanie na linię) i wpisz go do brief.md w sekcji „## Lektor (teleprompter)”. Powiedz, że ${OS().mian} nagrywa go w panelu przyciskiem „🎙️ Nagraj lektora” (karta vloga na ekranie Nagrania, tekst pokaże się w teleprompterze), a potem układa vlog w rodzaju „lektor wieczorem”. Nie ustawiaj voiceover ręcznie.
+4. Nie edytuj ręcznie rolka.json ani index.html. Zmiana montażu = ponowne uruchomienie npm run vlog-naturalny -- ${P.nazwa} --rodzaj <auto|dzien|lektor|opowiesc> --force, potem npm run zloz -- ${P.nazwa}. Jedno pytanie naraz, ostatnia linia OPCJE: … Na końcu: GOTOWE`,
+  });
   return otworzAsystenta({
     tytul: "Vlog: rozdziały, twarze, lektor",
     powitanie: "Obejrzę wybrane klipy, nazwę rozdziały dnia, sprawdzę twarze klientek i zapytam, czy chcesz lektora.",
@@ -2954,7 +2971,7 @@ Projekt: ${P.nazwa} (folder ${P.sciezka}). To vlog / daily ułożony automatyczn
 2. Nazwij rozdziały: w scenach vlog-godzina wpisz krótki, mówiony opis (2-4 słowa, np. „kawa i plan dnia”, „pierwsza klientka”, „sprzątam po pracy”) zamiast „rano” czy „wieczór”. Nie zmieniaj godzin.
 3. TWARZE: jeśli na klatce widać twarz innej osoby niż ${OS().mian} (klientka), wypisz te ujęcia. Jeśli w brief.md nie ma „zgoda na wizerunek: tak”, zaproponuj usunięcie ujęcia albo inny kawałek klipu bez twarzy (zmień od/do) i zapytaj.
 4. Hook: zaproponuj mocniejszy hook dnia, jeśli obecny jest ogólny („Mój dzień w gabinecie”): konkret z klatek, np. „9 klientek przed sylwestrem”. Zapytaj z OPCJE.
-5. Lektor: zapytaj, czy ${OS().mian} chce lektora (OPCJE: Tak, napisz tekst | Nie, wystarczą godziny i dźwięki). Jeśli tak: napisz tekst na długość montażu (ok. 2,2 słowa na sekundę, po zdaniu na rozdział, mówiony), dopisz go do brief.md w sekcji „## Lektor (teleprompter)” (zwykły tekst, jedno zdanie na rozdział; z tej sekcji panel bierze tekst do teleprompteru). Powiedz, że lektora nagrywa się w panelu przyciskiem „🎙️ Nagraj lektora” (karta vloga na ekranie Nagrania, tekst weźmie z brief.md): panel zapisze audio/lektor.webm i oczyści go skryptem lektor, a potem ${OS().mian} układa vlog w rodzaju „lektor wieczorem”. Nie ustawiaj voiceover ręcznie i nie czekaj na plik L1.
+5. Lektor: zapytaj, czy ${OS().mian} chce lektora (OPCJE: Tak, napisz tekst | Nie, wystarczą godziny i dźwięki). Jeśli tak: napisz tekst na długość montażu (ok. 2,2 słowa na sekundę, po zdaniu na rozdział, mówiony), dopisz do brief.md sekcję „## Lektor (teleprompter)” i do ${P.sciezka}/scenariusz.json materiał {"id":"L1","nazwa_pliku":"L1_lektor","typ":"mowa","opis":"lektor do vloga, nagraj w ciszy, telefon blisko ust","obowiazkowy":true,"teleprompter":[{kiedy, tekst} po rozdziałach]} (utwórz scenariusz.json z "materialy", jeśli go nie ma). Powiedz, że po wgraniu nagrania L1 ustawisz je jako voiceover (rolka.json -> voiceover {src: proxy/L1_lektor.mp4}, vlog.lektor true) i zrobisz napisy.
 6. Zapisz rolka.json, uruchom npm run zloz -- ${P.nazwa}. Jedno pytanie naraz, ostatnia linia OPCJE: … Na końcu: GOTOWE`,
   });
 }
