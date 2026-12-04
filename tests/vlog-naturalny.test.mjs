@@ -45,6 +45,13 @@ test("planBezAI dzien: mieszane zrodlo_godziny, bez wyjątku", () => {
   assert.deepEqual(bloki(p, "chwila").map((b) => b.przebitka), ["P2", "P1"]);
 });
 
+test("planBezAI dzien: chronologicznie po min zdań", () => {
+  const zdania = [{ ...zdanie("Z1", 5, "a.mp4"), min: 600 }, { ...zdanie("Z2", 5, "b.mp4"), min: 720 }];
+  const okna = [okno("P1", { min: 800 }), okno("P2", { min: 540 }), okno("P3", { min: 650 })];
+  const p = planBezAI({ rodzaj: "dzien", zdania, okna });
+  assert.deepEqual(p.bloki.map((b) => b.przebitka || b.zdania[0]), ["P2", "Z1", "P3", "Z2", "P1"]);
+});
+
 test("planBezAI lektor: jeden blok brak, przebitki po kolei", () => {
   const zdania = [zdanie("Z1", 8), zdanie("Z2", 8), zdanie("Z3", 8)];
   const okna = [okno("P1", { min: 700 }), okno("P2", { min: 500 }), okno("P3", { min: 600 })];

@@ -2,7 +2,8 @@
 // Złożenie rolka.json (zlozRolke) dochodzi w kolejnym zadaniu.
 
 /**
- * @typedef {{id:string, plik:string, tekst:string, od:number, do:number, segmenty:number[][], dl:number, slowa:any[]}} Zdanie
+ * @typedef {{id:string, plik:string, tekst:string, od:number, do:number, segmenty:number[][], dl:number, slowa:any[], min?:number}} Zdanie
+ *   `min` (opcjonalne) = minuta doby nagrania, z którego pochodzi zdanie (godzina pliku mowy).
  * @typedef {{id:string, src:string, od:number, do:number, opis:string, godzina:string, min:number,
  *   zrodlo_godziny:"telefon"|"plik", twarz:boolean, tempo_propozycja:1|2|3|4, ocena:number, zrodlo:"rolka"}} Okno
  *   Okno ma w źródle długość `do - od`; na ekranie `(do - od) / tempo_propozycja`.
@@ -139,6 +140,15 @@ export function planBezAI({ rodzaj, zdania, okna, cel = 45 }) {
         if (lacznie >= cel) break;
         const b = chwilaZOkna(o); bloki.push(b); lacznie += b.czas;
       }
+    } else if (grupy.every((g) => Number.isFinite(g.zdania[0].min))) {
+      // chronologicznie: blok mowy ma min pierwszego zdania; okna trafiają do przedziału między blokami
+      grupy.sort((a, b) => a.zdania[0].min - b.zdania[0].min);
+      const przedzialy = Array.from({ length: grupy.length + 1 }, () => []);
+      for (const o of wolne) przedzialy[grupy.filter((g) => g.zdania[0].min <= o.min).length].push(o);
+      przedzialy.forEach((p, i) => {
+        if (p.length) bloki.push(chwilaZOkna(p.reduce((a, b) => (b.ocena > a.ocena ? b : a))));
+        if (i < grupy.length) bloki.push({ typ: "mowa", zdania: grupy[i].zdania.map((z) => z.id), twarz: "cala", przebitki: [] });
+      });
     } else {
       const luk = grupy.length - 1;
       const kubelki = Array.from({ length: luk }, () => []);
