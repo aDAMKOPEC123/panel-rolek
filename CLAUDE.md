@@ -1,6 +1,6 @@
 # Rolki beauty: system montażu (HyperFrames)
 
-System do montażu rolek IG/TikTok dla gabinetu beauty: kosmetologia (brwi, rzęsy, twarz) i podologia (pedicure, stopy, paznokcie). Montaż = HyperFrames (HTML/CSS/GSAP -> MP4). Mówi osoba z ustawień (`config.json -> gabinet.osoba`, w dokumentach: prowadząca): imię z ustawień, w poleceniach dla Claude odmienione (`scripts/osoba.mjs` `odmienImie` -> mian/dop/cel/bier/narz/wol; w skryptach `osobaZConfigu()` z lib.mjs jako `OS.dop`, czytane przy każdym użyciu; w panelu `OS().dop` z `/lib/osoba.mjs`). Puste imię = „autorka rolki”. W nowym kodzie nie wpisuj imienia na sztywno. Wszystko po polsku.
+System do montażu rolek IG/TikTok dla gabinetu beauty: kosmetologia (brwi, rzęsy, twarz) i podologia (pedicure, stopy, paznokcie). Montaż = HyperFrames (HTML/CSS/GSAP -> MP4). Mówi osoba z ustawień (`config.json -> gabinet.osoba`, w dokumentach: prowadząca): imię z ustawień, w poleceniach dla Claude odmienione (`scripts/osoba.mjs` `odmienImie` -> mian/dop/cel/bier/narz/wol (wołacz do powitań: Wiktorio, Aniu, Marku); w skryptach `osobaZConfigu()` z lib.mjs jako `OS.dop`, czytane przy każdym użyciu; w panelu `OS().dop` z `/lib/osoba.mjs`). Puste imię = „autorka rolki”. W nowym kodzie nie wpisuj imienia na sztywno. Wszystko po polsku.
 
 **Do montażu rolki używaj skilla `rolki-beauty`** (`.claude/skills/rolki-beauty/SKILL.md`). Do HyperFrames: skille `hyperframes`, `hyperframes-cli`, `hyperframes-registry`, `media-use`.
 
@@ -16,7 +16,7 @@ Kilka gabinetów: dane każdego (`config.json`, `00_INBOX`, `01_PROJEKTY`, `02_B
 - `scripts/` skrypty Node (`lib.mjs` wspólne), `docs/` workflow i specyfikacje, `config.json` ustawienia (TODO do uzupełnienia)
 
 ## Panel graficzny
-`npm run panel` otwiera http://localhost:4321 (tryb prosty domyślnie, zaawansowany: 8 kroków). Kod: `panel/server.mjs` (bez zależności) + `panel/public/`. Panel wywołuje skrypty z `scripts/` i edytuje `brief.md`, `rolka.json`, `napisy/transcript.json` (tylko pole text). Rozmowy z Claude: `claude -p` (`claudeZadanie`, koszt w `01_PROJEKTY/_koszty-ai.jsonl`); oceny bez narzędzi: `scripts/claude-json.mjs`.
+`npm run panel` otwiera http://localhost:4321 (tryb prosty domyślnie, zaawansowany: 8 kroków). Kod: `panel/server.mjs` (bez zależności) + `panel/public/`. Panel tylko wywołuje skrypty z `scripts/` i edytuje `brief.md`, `rolka.json`, `napisy/transcript.json` (tylko pole text). Rozmowy z Claude: `claude -p` (`claudeZadanie`, koszt w `01_PROJEKTY/_koszty-ai.jsonl`); oceny bez narzędzi i bez tego pliku: `scripts/claude-json.mjs`.
 
 **Opis każdej części (co robi, pliki, API, testy): `docs/PANEL.md`.** Czytaj tylko sekcję, której dotyczy zadanie. Spis:
 - Start
@@ -52,21 +52,21 @@ npm run inbox                                        # lista plików w 00_INBOX
 npm run nowa-rolka -- <kategoria> "temat" [--z-inbox] [--data RRRR-MM-DD]
 npm run normalizuj -- <projekt> [--cisza]            # raw -> proxy (1080x1920, 30 fps, -14 LUFS)
 npm run transkrybuj -- <projekt> proxy/<klip>.mp4    # napisy/transcript.json + .srt (pl)
-npm run dopasuj-kwestie -- <projekt>                 # kwestie z teleprompera -> najlepsze podejście w nagraniach (napisy/kwestie.json)
+npm run dopasuj-kwestie -- <projekt>                 # kwestie z teleprompera -> najlepsze podejście (napisy/kwestie.json)
 npm run montuj -- <projekt> [--bez-ai] [--force]     # rolka ze scenariuszem: normalizuj, rozpoznaj, kwestie, ujęcia, karta, zgodność (kompozycja/przebieg.json)
 npm run karta -- <projekt>                           # kompozycja/karta-rezyserska.md: plan scena po scenie dla agenta
 npm run zgodnosc -- <projekt> [--json]               # czy rolka.json realizuje scenariusz.json -> kompozycja/zgodnosc.json
 npm run wytnij-tlo -- <projekt> proxy/<klip>.mp4     # wyciete/<klip>.webm
 npm run vlog -- <projekt> [--tempo 100] [--dlugosc 40] [--force]  # automatyczny montaż vloga/daily z klipów dnia (w rytmie muzyki)
-npm run vlog-naturalny -- <projekt> [--rodzaj auto|dzien|lektor|opowiesc] [--dlugosc 45] [--bez-ai] [--force]  # vlog naturalny: mowa z miejsca, przebitki do treści
-npm run lektor -- <projekt> [plik]                   # lektor: czysty głos, cięcie pauz -> audio/lektor_ciety.wav + napisy/lektor_ciety.json
+npm run vlog-naturalny -- <projekt> [--rodzaj auto|dzien|lektor|opowiesc] [--dlugosc 45] [--bez-ai] [--force]  # vlog naturalny (mowa z miejsca)
+npm run lektor -- <projekt> [plik]                   # lektor: czysty głos, cięcie pauz -> audio/lektor_ciety.wav
 npm run stabilizuj -- <projekt> proxy/<klip>.mp4 [--sila 10] [--podmien]   # vidstab -> proxy/<klip>_stab.mp4
 npm run sledz -- <projekt> proxy/<klip>.mp4 --x 540 --y 900 --od 1.2 [--do 4] [--id s1]  # kompozycja/sledzenie/<id>.json
 npm run twarz -- <projekt> proxy/<klip>.mp4 | --wszystkie [--force]   # mapa twarzy -> kompozycja/twarz/*.json
 npm run obiekt -- <projekt> proxy/<klip>.mp4 --x 540 --y 900 --t 1.2 [--od 0] [--do 5] [--id o1]  # SAM 2: wyciete/<klip>__<id>.webm + obiekty/<id>.json
 npm run rozpoznaj -- <projekt> [--przypisz [--mapa '{"raw/a.mov":"M2"}'] [--tylko raw/a.mov]] [--cofnij]  # co jest w raw/ -> kompozycja/rozpoznanie.json
 npm run akcja -- <projekt> [--zapisz] [--cofnij]           # cięcia na akcji + przyspieszenie ruchów (kompozycja/akcja.json)
-npm run kontrola-obrazu -- <projekt> [--znaczniki]        # bot ogląda render: twarz, strefy IG, kontrast, jasność -> kompozycja/kontrola-obrazu.json
+npm run kontrola-obrazu -- <projekt> [--znaczniki]        # bot ogląda render: twarz, strefy IG, kontrast, jasność
 npm run ulepsz -- <projekt> proxy/<klip>.mp4 [--szybki] [--sila 50] [--wygladz 50] [--podmien]  # upscaling AI -> proxy/<klip>_hd.mp4 (zdjęcie -> _hd.png)
 npm run ulepsz -- <projekt> --final [--szybki]       # final/<nazwa>_4K.mp4 (2160x3840)
 npm run ulepsz -- <projekt> wyciete/<plik>.webm --krawedzie [--wygladz 50]  # gładka obwódka wycięcia (oryginał: _surowe)

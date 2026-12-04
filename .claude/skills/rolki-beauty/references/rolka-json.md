@@ -39,7 +39,7 @@ Wideo: `{src: "proxy/M3_x.mp4", od, do}`. Zdjęcie: `{src: "raw/po.jpg", czas}`.
 | `skala` | stałe powiększenie (1,08 maskuje skok; w montażu naturalnym kawałki `segmenty` dostają skalę 1, bez przybliżeń) |
 | `segmenty` | `[[od, do], …]` mikrocięcia jednej kwestii |
 | `kwestia` | "M1.1" kwestia z `napisy/kwestie.json` |
-| `przebitki` | `[{src, od, start, czas, tempo}]` obraz nad głosem, `start` od początku ujęcia, `czas` = na ekranie, `tempo` (opcjonalne, 2-3) = przyspieszenie, z pliku idzie `czas × tempo` s |
+| `przebitki` | `[{src, od, start, czas, tempo}]` obraz nad głosem, `start` od początku ujęcia, `czas` = na ekranie, `tempo` (opcjonalne, 0,25-8, zwykle 2-3) = przyspieszenie, z pliku idzie `czas × tempo` s |
 | `kadr` | `{x, y, skala}` stały kadr; albo `{twarz: "oczy"}` / `{przedmiot: "stopa"}` (skala sama) |
 | `zoom_na` | `{x, y, skala, start, czas}` najazd; albo `{twarz: "brwi", start}` / `{przedmiot: "wkładka", start}` |
 | `operator_na` | "dłoń" = operator kamery prowadzi przedmiot (z `efekty.operator`) |
