@@ -44,6 +44,25 @@ export function znajdzLektora(proj) {
   return l1 ? `proxy/${l1}` : null;
 }
 
+/**
+ * Argumenty ffmpeg do sklejenia kawałków lektora (każdy z wyciszeniem `fade` s na brzegach).
+ * Graf idzie wprost jako `-filter_complex <graf>` (działa w każdym ffmpeg; `-/filter_complex` wymaga 7+).
+ * Wiersz poleceń Windows ma limit 32 767 znaków: graf dłuższy niż GRAF_MAX rzuca błąd z opisem.
+ */
+export const GRAF_MAX = 30000;
+export function argumentyCiecia(we, segmenty, wy, { fade = 0.025 } = {}) {
+  if (!segmenty?.length) throw new Error("Brak kawałków mowy do sklejenia.");
+  const filtry = segmenty.map(([a, b], i) => {
+    const d = b - a, f = r3(Math.min(fade, d / 2));
+    return `[0:a]atrim=start=${a}:end=${b},asetpts=PTS-STARTPTS,afade=t=in:d=${f},afade=t=out:st=${r3(d - f)}:d=${f}[s${i}]`;
+  });
+  const graf = `${filtry.join(";")};${segmenty.map((_, i) => `[s${i}]`).join("")}concat=n=${segmenty.length}:v=0:a=1[o]`;
+  if (graf.length > GRAF_MAX) {
+    throw new Error(`Lektor ma za dużo kawałków mowy (${segmenty.length}) na jedno polecenie ffmpeg. Nagraj krótszego lektora albo podziel go na części (do ok. ${Math.floor(GRAF_MAX / 115)} kawałków).`);
+  }
+  return ["-i", we, "-filter_complex", graf, "-map", "[o]", "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", wy];
+}
+
 /** Zakres cięcia lektora: od 0,15 s przed pierwszym słowem do 0,3 s po ostatnim (bez ciszy na początku i końcu). */
 export function zakresLektora(slowa, dl) {
   if (!slowa?.length) return { od: 0, do: r3(dl) };

@@ -3,8 +3,26 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { przeliczSlowa, znajdzLektora, zakresLektora } from "../scripts/lektor-czasy.mjs";
+import { przeliczSlowa, znajdzLektora, zakresLektora, argumentyCiecia, GRAF_MAX } from "../scripts/lektor-czasy.mjs";
 const S = (text, start, end) => ({ text, start, end });
+
+test("argumentyCiecia: graf wprost po -filter_complex, nigdy składnia -/ (ffmpeg < 7)", () => {
+  const a = argumentyCiecia("we.wav", [[0.1, 1.2], [1.5, 2.0]], "wy.wav");
+  const i = a.indexOf("-filter_complex");
+  assert.ok(i > 0);
+  assert.ok(!a.some((x) => String(x).startsWith("-/")));
+  assert.ok(a[i + 1].includes("atrim=start=0.1:end=1.2") && a[i + 1].endsWith("concat=n=2:v=0:a=1[o]"));
+  assert.ok(a[i + 1].includes("afade=t=out:st=1.075:d=0.025"));
+  assert.deepEqual(a.slice(0, 2), ["-i", "we.wav"]);
+  assert.equal(a[a.length - 1], "wy.wav");
+});
+
+test("argumentyCiecia: za długi graf (limit wiersza poleceń Windows) = czytelny błąd", () => {
+  const seg = Array.from({ length: 400 }, (_, i) => [i * 2 + 0.123, i * 2 + 1.456]);
+  assert.throws(() => argumentyCiecia("we.wav", seg, "wy.wav"), /za dużo kawałków/);
+  const ok = Array.from({ length: 200 }, (_, i) => [i * 2 + 0.123, i * 2 + 1.456]);
+  assert.ok(argumentyCiecia("we.wav", ok, "wy.wav")[3].length <= GRAF_MAX);
+});
 
 test("przeliczSlowa: wycięte słowa wypadają, czasy przesunięte o wycięte odcinki", () => {
   const w = przeliczSlowa([S("a", 0.2, 0.5), S("b", 1.2, 1.5), S("c", 2.2, 2.6)], [[0, 1], [2, 3]]);

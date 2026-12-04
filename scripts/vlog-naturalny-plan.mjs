@@ -27,6 +27,21 @@ const r2 = (x) => Math.round(x * 100) / 100;
 const klamra = (x, a, b) => Math.max(a, Math.min(b, x));
 const dlOkna = (o) => (o.do - o.od) / (o.tempo_propozycja > 1 ? o.tempo_propozycja : 1);
 
+export const TEKST_MAX_SLOW = 6;
+export const TEKST_MAX_ZNAKOW = 40;
+/** Tekst na ekranie: bez długich myślników (zamiast nich przecinek), maks. TEKST_MAX_SLOW słów i TEKST_MAX_ZNAKOW znaków (cięcie na słowie). */
+export function przytnijTekst(tekst) {
+  const slowa = String(tekst ?? "").replace(/\s*—\s*/g, ", ").replace(/^[,\s]+|[,\s]+$/g, "").split(/\s+/).filter(Boolean).slice(0, TEKST_MAX_SLOW);
+  while (slowa.length > 1 && slowa.join(" ").length > TEKST_MAX_ZNAKOW) slowa.pop();
+  return slowa.join(" ").slice(0, TEKST_MAX_ZNAKOW).replace(/[,;:\s]+$/, "");
+}
+
+/** Tempo okna obniżone tak, żeby na ekranie trwało co najmniej PRZEBITKA_MIN s (krótkie okno nie przyspiesza za mocno). */
+export function tempoZMinimum(o, tempo) {
+  const t = tempo > 1 ? Math.round(tempo) : 1;
+  return Math.max(1, Math.min(t, Math.floor((o.do - o.od) / PRZEBITKA_MIN + 1e-9)));
+}
+
 /** Rodzaj vloga: lektor -> lektor; jedno długie gadane nagranie -> opowiesc; inaczej dzien. */
 export function wykryjRodzaj({ lektor, nagraniaMowy }) {
   if (lektor) return { rodzaj: "lektor", powod: "jest nagranie lektora" };
@@ -107,7 +122,7 @@ function przebitkiRowno(okna, zdania, { od = 0, L, maxN }) {
 
 /** Plan bez AI (--bez-ai albo błąd Claude). Okna z twarzą są pomijane (brak informacji o zgodzie). */
 export function planBezAI({ rodzaj, zdania, okna, cel = 45 }) {
-  const wolne = [...okna].filter((o) => !o.twarz).sort(poMin);
+  const wolne = [...okna].filter((o) => !o.twarz && dlOkna(o) >= PRZEBITKA_MIN - 1e-6).sort(poMin);
   const bloki = [];
   let uzasadnienie = "";
 
@@ -195,6 +210,7 @@ export function walidujPlan(planWej, { rodzaj, zdania, okna, cel = 45, zgoda = "
     if (!o) { poprawki.push(`Usunięto przebitkę ${id} (${gdzie}): nie ma takiego okna.`); return null; }
     if (uzyte.has(id)) { poprawki.push(`Usunięto powtórzone użycie okna ${id} (${gdzie}).`); return null; }
     if (o.twarz && zgoda !== "tak") { poprawki.push(`Usunięto okno ${id} (${gdzie}): twarz bez zgody na wizerunek.`); return null; }
+    if (dlOkna(o) < PRZEBITKA_MIN - 1e-6) { poprawki.push(`Usunięto okno ${id} (${gdzie}): na ekranie trwałoby krócej niż ${PRZEBITKA_MIN} s.`); return null; }
     uzyte.add(id);
     return o;
   };
@@ -298,6 +314,10 @@ export function walidujPlan(planWej, { rodzaj, zdania, okna, cel = 45, zgoda = "
   if (teksty.length > MAX_TEKSTOW) poprawki.push(`Za dużo tekstów na ekranie: zostały pierwsze ${MAX_TEKSTOW}.`);
   const ostatni = plan.bloki.length - 1;
   for (const t of teksty.slice(0, MAX_TEKSTOW)) {
+    const przed = String(t.tekst ?? "");
+    t.tekst = przytnijTekst(przed);
+    if (t.tekst !== przed.trim().replace(/\s+/g, " ")) poprawki.push(`Tekst na ekranie skrócony: „${t.tekst}”.`);
+    if (!t.tekst) continue;
     const idx = plan.bloki.indexOf(cele.get(t));
     t.przy_bloku = idx >= 0 ? idx : Math.max(0, Math.min(ostatni, Number.isInteger(t.przy_bloku) ? t.przy_bloku : 0));
     if (ostatni >= 0) plan.bloki.push(t);
@@ -320,6 +340,46 @@ const wpisPrzebitki = (o, start, czas) => ({
   src: o.src, od: o.od, start: r2(start), czas: r2(czas), ...(o.tempo_propozycja > 1 ? { tempo: o.tempo_propozycja } : {}),
 });
 
+// Oddech mowy (spec: pauza wycinana dopiero > 0,5 s, zostaje ok. 0,25 s).
+export const PAUZA_ZOSTAJE = 0.5;
+export const ODDECH_POL = 0.125; // dłuższa pauza między zdaniami: tyle po końcu i tyle przed początkiem
+export const MARGINES_OD = 0.06, MARGINES_DO = 0.08; // brzegi ujęcia, jak w dopasuj-kwestie (segmentyMowy)
+const r3 = (x) => Math.round(x * 1000) / 1000;
+
+// Czas na osi sklejonych segmentów dla chwili `t` w pliku.
+const osSegmentow = (segmenty, t) => segmenty.reduce((a, [od, doo]) => a + Math.max(0, Math.min(t, doo) - od), 0);
+
+/**
+ * Segmenty jednego ujęcia z ciągu zdań tego samego pliku.
+ * Zdania sąsiednie w nagraniu (między nimi nie ma żadnego słowa: `poprzednie.po === zdanie.od`):
+ * pauza <= PAUZA_ZOSTAJE zostaje cała, dłuższa skraca się do 2 x ODDECH_POL.
+ * Brzegi ujęcia i cięcia między zdaniami niesąsiednimi dostają MARGINES_OD / MARGINES_DO,
+ * ale nie dalej niż sąsiednie słowo (`przed`, `po` - 0,01) i nie poza klip (0, `po` = długość klipu).
+ * Zdania bez `przed`/`po` (stary format) nie dostają marginesów.
+ */
+export function segmentySerii(zdania) {
+  // a = początek pierwszego kawałka zdania, b = koniec ostatniego (bez marginesów)
+  const pocz = (z, a) => r3(Math.min(a, Math.max(a - MARGINES_OD, z.przed ?? a, 0)));
+  const kon = (z, b) => r3(Math.max(b, Math.min(b + MARGINES_DO, z.po == null ? (z.przed == null ? b : Infinity) : z.po - 0.01)));
+  const segs = [];
+  let p = null, pKoniec = 0;
+  for (const z of zdania) {
+    const zs = (z.segmenty || []).map((x) => [...x]);
+    if (!zs.length) continue;
+    const zKoniec = zs[zs.length - 1][1];
+    if (!p) zs[0][0] = pocz(z, zs[0][0]);
+    else if (p.po != null && Math.abs(p.po - zs[0][0]) < 1e-6) {
+      if (zs[0][0] - pKoniec <= PAUZA_ZOSTAJE + 1e-6) { segs[segs.length - 1][1] = zs[0][1]; zs.shift(); }
+      else { segs[segs.length - 1][1] = r3(pKoniec + ODDECH_POL); zs[0][0] = r3(zs[0][0] - ODDECH_POL); }
+    } else { segs[segs.length - 1][1] = kon(p, pKoniec); zs[0][0] = pocz(z, zs[0][0]); }
+    segs.push(...zs);
+    p = z; pKoniec = zKoniec;
+  }
+  if (p) segs[segs.length - 1][1] = kon(p, pKoniec);
+  // nachodzące kawałki (np. to samo zdanie dwa razy) łączymy
+  return segs.reduce((acc, s) => { const q = acc[acc.length - 1]; if (q && s[0] <= q[1] + 1e-6) q[1] = Math.max(q[1], s[1]); else acc.push(s); return acc; }, []);
+}
+
 // Blok mowy (nie lektor): kolejne ujęcia, po jednym na ciąg zdań z tego samego pliku.
 function ujeciaMowy(b, zd, ok) {
   const zdania = b.zdania.map((id) => zd.get(id)).filter(Boolean);
@@ -329,20 +389,21 @@ function ujeciaMowy(b, zd, ok) {
     if (s && s.plik === z.plik) s.zdania.push(z); else serie.push({ plik: z.plik, zdania: [z] });
   }
   const ujecia = serie.map((s) => {
-    const segmenty = s.zdania.flatMap((z) => z.segmenty.map((x) => [...x]));
+    const segmenty = segmentySerii(s.zdania);
     return {
-      src: s.plik, od: s.zdania[0].od, do: s.zdania[s.zdania.length - 1].do, segmenty,
+      src: s.plik, od: segmenty[0]?.[0] ?? s.zdania[0].od, do: segmenty[segmenty.length - 1]?.[1] ?? s.zdania[s.zdania.length - 1].do, segmenty,
       dzwiek: true, glosnosc: 1, przebitki: [], _dl: dlSeg(segmenty), _s: s,
     };
   });
+  // miejsce zdania na osi ujęcia = gdzie w sklejonych segmentach wypada jego pierwsze słowo
   const gdzie = (idZdania) => {
     for (const u of ujecia) {
-      let off = 0;
-      for (const z of u._s.zdania) { if (z.id === idZdania) return { u, off }; off += dlSeg(z.segmenty); }
+      const z = u._s.zdania.find((x) => x.id === idZdania);
+      if (z) return { u, off: osSegmentow(u.segmenty, z.od) };
     }
     return null;
   };
-  const pierwszeKoniec = ujecia.length ? dlSeg(ujecia[0]._s.zdania[0].segmenty) : 0;
+  const pierwszeKoniec = ujecia.length ? osSegmentow(ujecia[0].segmenty, ujecia[0]._s.zdania[0].do) : 0;
   const kandydaci = [];
   (b.przebitki || []).forEach((p, i) => {
     const o = ok.get(p.id);
@@ -408,7 +469,7 @@ function ujeciaLektora(plan, zd, ok, { okna = [], zgoda = "nie dotyczy" } = {}) 
     x.hold = span - x.d;
   });
   // luki: nieużyte okna, których materiał nie nachodzi na fragment klipu już pokazany
-  const pula = okna.filter((o) => !pozycje.some((x) => x.o === o) && (!o.twarz || zgoda === "tak"));
+  const pula = okna.filter((o) => !pozycje.some((x) => x.o === o) && (!o.twarz || zgoda === "tak") && dlOkna(o) >= PRZEBITKA_MIN - 1e-6);
   const zajete = (o) => pozycje.some((x) => x.o.src === o.src && Math.min(o.do, x.o.od + x.d * tempoOkna(x.o)) - Math.max(o.od, x.o.od) > 0.01);
   for (let i = 0; i < pozycje.length; i++) {
     const x = pozycje[i];

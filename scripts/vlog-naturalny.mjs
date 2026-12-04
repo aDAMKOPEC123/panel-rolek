@@ -19,7 +19,7 @@ import { pathToFileURL } from "node:url";
 import { ROOT, blad, ok, info, uwaga, szary, znajdzProjekt, ffprobe, uruchom, wczytajRolke, zgodaNaWizerunek, osobaZConfigu, ROZSZ_WIDEO, ROZSZ_OBRAZ } from "./lib.mjs";
 import { godzinaNagrania, probkiKlipu, medianyDnia, czyMowa, najlepszeOkna, zakresyRytmu, tempoOkna, twarzOkna, mowaPotwierdzona } from "./jakosc-klipow.mjs";
 import { podzielNaZdania, usunPowtorzenia } from "./ciecie-mowy.mjs";
-import { wykryjRodzaj, SCHEMAT_PLANU, planBezAI, walidujPlan, dlugoscPlanu, zlozRolke, doStabilizacji, celeKoloru, PRZEBITKA_MIN, PRZEBITKA_MAX, NADMIAR, MAX_TEKSTOW } from "./vlog-naturalny-plan.mjs";
+import { wykryjRodzaj, SCHEMAT_PLANU, planBezAI, walidujPlan, dlugoscPlanu, zlozRolke, doStabilizacji, celeKoloru, tempoZMinimum, PRZEBITKA_MIN, PRZEBITKA_MAX, NADMIAR, MAX_TEKSTOW } from "./vlog-naturalny-plan.mjs";
 import { znajdzLektora } from "./lektor-czasy.mjs";
 import { mapaTwarzy } from "./twarz-dane.mjs";
 import { claudeJson } from "./claude-json.mjs";
@@ -227,7 +227,7 @@ async function main() {
     zdania = podzielNaZdania(slowa, { plik: CIETY }).map((z) => ({ ...z, segmenty: [[z.od, z.do]], dl: r3(z.do - z.od) }));
   } else {
     for (const k of klipy.filter((x) => x.mowa)) {
-      const zd = podzielNaZdania(k.slowa, { plik: k.src, start: zdania.length + 1 }).map((z) => ({ ...z, min: r2(k.min + z.od / 60) }));
+      const zd = podzielNaZdania(k.slowa, { plik: k.src, start: zdania.length + 1, bezWypelniaczy: true, dl: k.dl }).map((z) => ({ ...z, min: r2(k.min + z.od / 60) }));
       decyzje.push({ plik: k.n, decyzja: "mowa", powod: `${zd.length} zdań, ${k.mowaPowod}` });
       zdania.push(...zd);
     }
@@ -282,7 +282,7 @@ async function main() {
     if (!A) ostrzezenia.push("Analiza ruchu się nie udała: bez propozycji przyspieszeń.");
     else for (const z of zad) {
       const zakresy = zakresyRytmu(A[z.id]?.rytm, { od: 0, do: z.do });
-      for (const o of okna.filter((x) => x._k === z._k)) o.tempo_propozycja = tempoOkna(o, zakresy);
+      for (const o of okna.filter((x) => x._k === z._k)) o.tempo_propozycja = tempoZMinimum(o, tempoOkna(o, zakresy));
     }
   }
   okna.sort((a, b) => a.min - b.min || a.od - b.od).forEach((o, i) => { o.id = `P${i + 1}`; });

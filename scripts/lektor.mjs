@@ -11,7 +11,7 @@ import os from "node:os";
 import { ROOT, blad, ok, info, uwaga, szary, wczytajConfig, znajdzProjekt, ffprobe, uruchom, wymagaj, IS_WIN } from "./lib.mjs";
 import { segmentyMowy } from "./ciecie-mowy.mjs";
 import { GLOS, GLOS_AI, pythonOdszumiania, odszumAI } from "./czysty-glos.mjs";
-import { przeliczSlowa, znajdzLektora, zakresLektora } from "./lektor-czasy.mjs";
+import { przeliczSlowa, znajdzLektora, zakresLektora, argumentyCiecia } from "./lektor-czasy.mjs";
 
 const cfg = wczytajConfig();
 const args = process.argv.slice(2);
@@ -23,7 +23,6 @@ const LUFS = Number(cfg.audio?.lufs_cel ?? -14);
 const FADE = 0.025;
 const rolkaEf = (() => { try { return JSON.parse(fs.readFileSync(path.join(proj, "kompozycja", "rolka.json"), "utf8")).efekty || {}; } catch { return {}; } })();
 const czystyGlos = !args.includes("--surowy-dzwiek") && rolkaEf.czysty_glos !== false;
-const r3 = (x) => Math.round(x * 1000) / 1000;
 
 wymagaj("ffmpeg", IS_WIN ? "winget install Gyan.FFmpeg" : "brew install ffmpeg");
 
@@ -89,16 +88,10 @@ if (!slowa.length) blad("Transkrypcja lektora jest pusta.", "Czy w nagraniu sły
 const dl = ffprobe(czysty).duration;
 const zakres = zakresLektora(slowa, dl);
 const segmenty = segmentyMowy(slowa, { od: zakres.od, do: zakres.do, pauza: PAUZA });
-const filtry = segmenty.map(([a, b], i) => {
-  const d = b - a, f = Math.min(FADE, d / 2);
-  return `[0:a]atrim=start=${a}:end=${b},asetpts=PTS-STARTPTS,afade=t=in:d=${f},afade=t=out:st=${r3(d - f)}:d=${f}[s${i}]`;
-});
-const graf = `${filtry.join(";")};${segmenty.map((_, i) => `[s${i}]`).join("")}concat=n=${segmenty.length}:v=0:a=1[o]`;
-const skrypt = path.join(os.tmpdir(), `lektor_graf_${Date.now()}.txt`);
-tmp.push(skrypt);
-fs.writeFileSync(skrypt, graf, "utf8");
 const ciety = path.join(proj, "audio", "lektor_ciety.wav");
-ff(["-i", czysty, "-/filter_complex", skrypt, "-map", "[o]", "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", ciety], "cięcie lektora");
+let argCiecia;
+try { argCiecia = argumentyCiecia(czysty, segmenty, ciety, { fade: FADE }); } catch (e) { blad(e.message, "Podziel nagranie lektora na krótsze części."); }
+ff(argCiecia, "cięcie lektora");
 
 // --- 4. napisy z czasami po cięciu ---
 const noweSlowa = przeliczSlowa(slowa, segmenty);

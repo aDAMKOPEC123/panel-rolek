@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { wykryjRodzaj, planBezAI, walidujPlan, dlugoscPlanu, SCHEMAT_PLANU, zlozRolke } from "../scripts/vlog-naturalny-plan.mjs";
+import { wykryjRodzaj, planBezAI, walidujPlan, dlugoscPlanu, SCHEMAT_PLANU, zlozRolke, przytnijTekst, tempoZMinimum } from "../scripts/vlog-naturalny-plan.mjs";
 
 const zdanie = (id, dl, plik = "a.mp4") => ({ id, plik, tekst: id, od: 0, do: dl, segmenty: [[0, dl]], dl, slowa: [] });
 const okno = (id, { min = 600, twarz = false, tempo = 1, dl = 5, ocena = 0.5, zrodlo_godziny = "telefon" } = {}) => ({
@@ -377,4 +377,83 @@ test("walidujPlan: zdania pominięte przez Claude nie dają poprawki o długośc
   assert.ok(!w.poprawki.some((p) => /dłuższy/.test(p)), w.poprawki.join(" | "));
   const wl = walidujPlan({ bloki: [mowa(["Z1"], [], "brak")], pominiete_zdania: ["Z2"], uzasadnienie: "" }, kontekst({ rodzaj: "lektor" }));
   assert.deepEqual(wl.plan.pominiete_zdania, []);
+});
+
+// --- oddech mowy (I1) i wypełniacze na brzegach (I2) ---
+const zdN = (id, od, doo, przed, po, segmenty = [[od, doo]]) => ({ ...zd2(id, "proxy/M1.mp4", od, doo, segmenty, 600), przed, po });
+const mowaZ = (zdania) => zlozRolke({ rolka: {}, rodzaj: "dzien", cel: 45, okna: [], zdania,
+  plan: { bloki: [{ typ: "mowa", zdania: zdania.map((z) => z.id), twarz: "cala", przebitki: [] }], pominiete_zdania: [], uzasadnienie: "" } }).ujecia;
+
+test("oddech: pauza 0,3 s między sąsiednimi zdaniami zostaje cała, brzegi ujęcia z marginesem", () => {
+  const [u] = mowaZ([zdN("Z1", 1.0, 1.7, 0, 2.0), zdN("Z2", 2.0, 2.7, 1.7, 10)]);
+  assert.deepEqual(u.segmenty, [[0.94, 2.78]]);
+  assert.deepEqual([u.od, u.do], [0.94, 2.78]);
+});
+
+test("oddech: pauza 0,9 s skrócona do ok. 0,25 s", () => {
+  const [u] = mowaZ([zdN("Z1", 1.0, 1.7, 0, 2.6), zdN("Z2", 2.6, 3.3, 1.7, 10)]);
+  assert.deepEqual(u.segmenty, [[0.94, 1.825], [2.475, 3.38]]);
+  const zostalo = 0.125 + 0.125;
+  assert.ok(Math.abs(u.segmenty[0][1] - 1.7 + (2.6 - u.segmenty[1][0]) - zostalo) < 1e-9);
+});
+
+test("oddech: margines nie wchodzi na sąsiednie słowo i nie wychodzi poza klip", () => {
+  const [u] = mowaZ([zdN("Z1", 1.0, 1.7, 0.98, 1.75)]);
+  assert.deepEqual(u.segmenty, [[0.98, 1.74]]);
+  const [v] = mowaZ([zdN("Z1", 0.02, 4.95, 0, 5)]);
+  assert.deepEqual(v.segmenty, [[0, 4.99]]);
+});
+
+test("oddech: zdania niesąsiednie (wycięte słowo między nimi) = dwa kawałki z marginesami", () => {
+  // między Z1 a Z3 było „yyy” albo wycięte zdanie: Z1.po (2.2) != Z3.od
+  const [u] = mowaZ([zdN("Z1", 1.0, 1.7, 0, 2.2), zdN("Z3", 3.0, 3.6, 2.8, 10)]);
+  assert.deepEqual(u.segmenty, [[0.94, 1.78], [2.94, 3.68]]);
+});
+
+test("jeden segment: od/do ujęcia = segment (nie zakres zdania z wypełniaczem)", () => {
+  const [u] = mowaZ([zd2("Z1", "proxy/M1.mp4", 0.2, 2.8, [[0.2, 0.9]], 600)]);
+  assert.deepEqual([u.od, u.do], [0.2, 0.9]);
+  assert.deepEqual(u.segmenty, [[0.2, 0.9]]);
+});
+
+test("oddech: przebitka startuje od pierwszego słowa zdania na osi z marginesami", () => {
+  const zdania = [zdN("Z1", 1.0, 1.7, 0, 2.6), zdN("Z2", 2.6, 4.6, 1.7, 10)];
+  const r = zlozRolke({ rolka: {}, rodzaj: "dzien", cel: 45, okna: [okno("P1", { dl: 6 })], zdania,
+    plan: { bloki: [{ typ: "mowa", zdania: ["Z1", "Z2"], twarz: "cala", przebitki: [{ id: "P1", start_zdanie: "Z2", czas: 1.5 }] }], pominiete_zdania: [], uzasadnienie: "" } });
+  // Z1: 0.94..1.825 (0.885 s), potem Z2 od 2.475; jego pierwsze słowo (2.6) jest 0.125 s dalej
+  assert.equal(r.ujecia[0].przebitki[0].start, 1.01);
+});
+
+// --- teksty na ekranie (M4) i minimum przebitki przy przyspieszeniu (M7) ---
+test("walidujPlan: tekst na ekranie bez długich myślników i przycięty do 6 słów / 40 znaków", () => {
+  const plan = { bloki: [mowa(["Z1"]), { typ: "tekst", tekst: "Rano kawa — potem pierwsza klientka i dużo pracy dziś", przy_bloku: 0 }], pominiete_zdania: [], uzasadnienie: "" };
+  const w = walidujPlan(plan, kontekst());
+  const t = bloki(w.plan, "tekst")[0].tekst;
+  assert.ok(!t.includes("—"));
+  assert.ok(t.split(" ").length <= 6 && t.length <= 40, t);
+  assert.equal(t, "Rano kawa, potem pierwsza klientka i");
+  assert.ok(w.poprawki.some((p) => p.startsWith("Tekst na ekranie skrócony")));
+});
+
+test("przytnijTekst: krótki tekst bez zmian", () => {
+  assert.equal(przytnijTekst("Rano"), "Rano");
+  assert.equal(przytnijTekst("  Dzień   w gabinecie "), "Dzień w gabinecie");
+});
+
+test("tempoZMinimum: krótkie okno nie przyspiesza poniżej 1,2 s na ekranie", () => {
+  assert.equal(tempoZMinimum({ od: 0, do: 2.5 }, 3), 2);
+  assert.equal(tempoZMinimum({ od: 0, do: 9 }, 3), 3);
+  assert.equal(tempoZMinimum({ od: 0, do: 1.5 }, 2), 1);
+  assert.equal(tempoZMinimum({ od: 0, do: 5 }, 1), 1);
+});
+
+test("walidujPlan: okno krótsze na ekranie niż 1,2 s odpada (chwila i przebitka)", () => {
+  const okna = [okno("P1", { tempo: 3, dl: 2.5 }), okno("P2", { tempo: 3, dl: 2.5 })];
+  const plan = { bloki: [mowa(["Z1"], [{ id: "P2", start_zdanie: "Z1", czas: 2 }]), { typ: "chwila", przebitka: "P1", czas: 2, dzwiek: false }], pominiete_zdania: [], uzasadnienie: "" };
+  const w = walidujPlan(plan, kontekst({ okna }));
+  assert.equal(bloki(w.plan, "chwila").length, 0);
+  assert.equal(w.plan.bloki[0].przebitki.length, 0);
+  assert.ok(w.poprawki.some((p) => /krócej niż 1.2 s/.test(p)), w.poprawki.join(" | "));
+  const b = planBezAI({ rodzaj: "dzien", zdania: [], okna, cel: 30 });
+  assert.equal(b.bloki.length, 0);
 });

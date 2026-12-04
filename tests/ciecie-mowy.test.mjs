@@ -24,6 +24,24 @@ test("podzielNaZdania tnie na kropce i długiej przerwie", () => {
   assert.deepEqual(z.map((x) => x.tekst), ["Cześć.", "Dziś sprzątam", "rano"]);
   assert.deepEqual(z.map((x) => x.id), ["Z1", "Z2", "Z3"]);
 });
+test("podzielNaZdania bezWypelniaczy: yyy na początku i końcu poza od/do, granice sąsiednich słów", () => {
+  const w = [S("Cześć.", 0.1, 0.4), S("yyy", 0.5, 1.2), S("dzisiaj", 1.3, 1.7), S("mam", 1.75, 2.0), S("brwi", 2.05, 2.35), S("eee", 2.4, 3.0)];
+  const z = podzielNaZdania(w, { plik: "proxy/a.mp4", bezWypelniaczy: true, dl: 3.5 });
+  assert.equal(z.length, 2);
+  assert.deepEqual([z[1].od, z[1].do, z[1].przed, z[1].po], [1.3, 2.35, 1.2, 2.4]);
+  assert.deepEqual(z[1].segmenty, [[1.3, 2.35]]);
+  assert.deepEqual([z[0].przed, z[0].po], [0, 0.5]);
+});
+test("podzielNaZdania bezWypelniaczy: zdanie z samych wypełniaczy wypada, numeracja ciągła, po = dl na końcu nagrania", () => {
+  const w = [S("Dzień", 0.2, 0.5), S("dobry.", 0.55, 0.9), S("yyy", 2.2, 2.8), S("Dziś", 4.0, 4.3), S("brwi.", 4.35, 4.8)];
+  const z = podzielNaZdania(w, { plik: "proxy/a.mp4", bezWypelniaczy: true, dl: 5 });
+  assert.deepEqual(z.map((x) => [x.id, x.od, x.do, x.po]), [["Z1", 0.2, 0.9, 2.2], ["Z2", 4, 4.8, 5]]);
+});
+test("podzielNaZdania bez opcji: jak dawniej (wypełniacze w od/do, brak przed/po)", () => {
+  const w = [S("yyy", 0.5, 1.2), S("dzisiaj", 1.3, 1.7), S("eee", 1.8, 3.0)];
+  const [z] = podzielNaZdania(w, { plik: "proxy/a.mp4" });
+  assert.deepEqual([z.od, z.do, z.przed, z.po], [0.5, 3, undefined, undefined]);
+});
 test("powtórzone podejście: zostaje późniejsze", () => {
   const z = [{ id: "Z1", tekst: "dziś mam dziewięć klientek", slowa: [] }, { id: "Z2", tekst: "dziś mam dziewięć klientek przed świętami", slowa: [] }];
   const r = usunPowtorzenia(z);

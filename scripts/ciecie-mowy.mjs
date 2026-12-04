@@ -14,8 +14,11 @@ export const WYPELNIACZE = new Set(["yyy", "yy", "y", "eee", "ee", "e", "eem", "
 
 // Mikro-cięcia: z fragmentu wypadają „yyy”, powtórzone słowa (zająknięcie) i pauzy > `pauza` s.
 // Zwraca [[od, do], ...]; pierwszy początek = od, ostatni koniec = do.
+// Które słowa zostają: bez wypełniaczy i bez pierwszego z powtórzonej pary (zająknięcie).
+const zostawSlowa = (slowa) => slowa.map((w, k) => !WYPELNIACZE.has(norm(w.text)) && !(k + 1 < slowa.length && norm(w.text) && norm(w.text) === norm(slowa[k + 1].text)));
+
 export function segmentyMowy(slowa, { od, do: doo, pauza = 0.35 }) {
-  const zostaw = slowa.map((w, k) => !WYPELNIACZE.has(norm(w.text)) && !(k + 1 < slowa.length && norm(w.text) && norm(w.text) === norm(slowa[k + 1].text)));
+  const zostaw = zostawSlowa(slowa);
   const segmenty = [];
   let cur = null;
   slowa.forEach((w, k) => {
@@ -29,7 +32,12 @@ export function segmentyMowy(slowa, { od, do: doo, pauza = 0.35 }) {
 }
 
 // Dzieli słowa jednego nagrania na zdania: koniec na .?! albo przerwa > `pauza` s.
-export function podzielNaZdania(slowa, { plik, prefiks = "Z", start = 1, pauza = 0.6 }) {
+// `bezWypelniaczy` (montaż naturalny vloga): od/do = pierwsze i ostatnie zostające słowo
+// (bez „yyy” i zająknięć na brzegach), zdania z samych wypełniaczy wypadają, a zdanie dostaje
+// `przed` (koniec słowa przed pierwszym zostającym, 0 na starcie) i `po` (początek słowa po ostatnim
+// zostającym; za ostatnim słowem nagrania `dl` albo null): granice na oddech przy brzegach ujęcia.
+// Bez tej opcji wynik jest jak dawniej.
+export function podzielNaZdania(slowa, { plik, prefiks = "Z", start = 1, pauza = 0.6, bezWypelniaczy = false, dl = null }) {
   const grupy = [];
   let cur = [];
   slowa.forEach((w, k) => {
@@ -37,6 +45,24 @@ export function podzielNaZdania(slowa, { plik, prefiks = "Z", start = 1, pauza =
     const nast = slowa[k + 1];
     if (/[.?!]["”')]*$/.test(String(w.text).trim()) || !nast || nast.start - w.end > pauza) { grupy.push(cur); cur = []; }
   });
+  if (bezWypelniaczy) {
+    const zdania = [];
+    for (const g of grupy) {
+      const zostaw = zostawSlowa(g);
+      const i0 = zostaw.indexOf(true), i1 = zostaw.lastIndexOf(true);
+      if (i0 < 0) continue;
+      const a = g[i0], b = g[i1];
+      const od = a.start, doo = b.end;
+      const segmenty = segmentyMowy(g, { od, do: doo, pauza: 0.5 });
+      const ia = slowa.indexOf(a), ib = slowa.indexOf(b);
+      zdania.push({
+        id: `${prefiks}${start + zdania.length}`, plik, tekst: g.map((w) => w.text).join(" "), od: r3(od), do: r3(doo),
+        segmenty, dl: r3(segmenty.reduce((s, x) => s + x[1] - x[0], 0)), slowa: g,
+        przed: r3(ia > 0 ? slowa[ia - 1].end : 0), po: ib + 1 < slowa.length ? r3(slowa[ib + 1].start) : (Number.isFinite(dl) ? r3(dl) : null),
+      });
+    }
+    return zdania;
+  }
   return grupy.map((g, k) => {
     const od = g[0].start, doo = g[g.length - 1].end;
     const segmenty = segmentyMowy(g, { od, do: doo, pauza: 0.5 });

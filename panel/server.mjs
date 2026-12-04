@@ -332,9 +332,12 @@ function noweZadanie(opis, cmd, args, opts = {}) {
     emit({ koniec: true, kod, wynik: z.wynik, sesja: z.sesja, audyt: z.audyt });
     for (const s of z.sluchacze) s.end();
   };
+  // `grupa` (Mac/Linux): zadanie we własnej grupie procesów, żeby stop zabił też ffmpeg i Pythona, które uruchamia
+  const grupa = !IS_WIN && !!opts.grupa;
   const etap = (exe, parametry, { parser, stdin, shell }, po) => {
-    const ch = spawn(exe, parametry, { cwd: ROOT, env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1" }, windowsHide: true, shell: !!shell });
+    const ch = spawn(exe, parametry, { cwd: ROOT, env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1" }, windowsHide: true, shell: !!shell, detached: grupa });
     z.proc = ch;
+    z.grupa = grupa;
     if (stdin != null) {
       ch.stdin.on("error", () => {});
       ch.stdin.end(stdin);
@@ -371,14 +374,20 @@ function zatrzymajLektor(projekt) {
   for (const z of zadania.values()) {
     if (!czyZadanieLektora(z, projekt, FIRMA)) continue;
     z.przerwano = true;
-    try { if (IS_WIN) spawnSync("taskkill", ["/pid", String(z.proc.pid), "/T", "/F"]); else z.proc.kill(); } catch {}
+    try { zabijZadanie(z); } catch {}
   }
+}
+// Windows: taskkill /T zabija całe drzewo. Mac/Linux: zadanie z grupą procesów -> sygnał do całej grupy (-pid).
+function zabijZadanie(z) {
+  if (IS_WIN) { spawnSync("taskkill", ["/pid", String(z.proc.pid), "/T", "/F"]); return; }
+  if (z.grupa) { try { process.kill(-z.proc.pid, "SIGTERM"); return; } catch {} }
+  z.proc.kill();
 }
 function uruchomSkrypt(skrypt, args, projekt) {
   if (skrypt === "lektor" && (projekt || args[0])) zatrzymajLektor(projekt || args[0]);
   if (!SKRYPTY.has(skrypt)) throw blad400("Nieznany skrypt.");
   if (!Array.isArray(args) || args.some((a) => typeof a !== "string")) throw blad400("Złe argumenty.");
-  return noweZadanie(`${skrypt} ${args.join(" ")}`, process.execPath, [path.join(ROOT, "scripts", `${skrypt}.mjs`), ...args], { projekt });
+  return noweZadanie(`${skrypt} ${args.join(" ")}`, process.execPath, [path.join(ROOT, "scripts", `${skrypt}.mjs`), ...args], { projekt, grupa: skrypt === "lektor" });
 }
 const zadanieJson = (z) => ({ id: z.id, opis: z.opis, projekt: z.projekt, start: z.start, koniec: z.koniec, kod: z.kod, postep: z.postep, linie: z.linie.slice(-400) });
 
@@ -1502,8 +1511,7 @@ trasa("POST", /^\/api\/zadanie\/([\w-]+)\/stop$/, (m) => {
   const z = zadania.get(m[1]);
   if (z && !z.koniec) {
     z.przerwano = true;
-    if (IS_WIN) spawnSync("taskkill", ["/pid", String(z.proc.pid), "/T", "/F"]);
-    else z.proc.kill();
+    zabijZadanie(z);
   }
   return { ok: true };
 });
