@@ -18,6 +18,7 @@ import { stylMontazu, zastosujStylMontazu } from "./style-montazu.mjs";
 import { mapaTwarzy, punktyKotwicy, pozycjaKotwicy, klatkiTwarzy, wielkoscTwarzy } from "./twarz-dane.mjs";
 import { klipZKrzywa } from "./krzywa-tempa.mjs";
 import { przedmiotZeSlowa } from "./katalog-funkcji.mjs";
+import { rozlozSegmenty } from "./segmenty.mjs";
 import { wczytajMape, zbudujMape, pojecieZNazwy, zapewnijMape, punktPrzedmiotu, torPrzedmiotu, skalaNaPrzedmiot, nazwaPojecia } from "./mapa-przedmiotow.mjs";
 
 const args = process.argv.slice(2);
@@ -158,14 +159,8 @@ function wyciecieDla(src) {
   }
   return null;
 }
-// Mikro-cięcia: ujęcie z "segmenty": [[od, do], ...] (np. kwestia bez "yyy" i pauz z dopasuj-kwestie) rozkłada się
-// na kilka ujęć z tego samego pliku. Skok maskuje zmiana kadru (100% / 108%), jak montaż z dwóch kamer.
-const ujecia = [];
-(rolka.ujecia || []).forEach((u, g) => {
-  const seg = Array.isArray(u.segmenty) ? u.segmenty.filter((x) => Array.isArray(x) && Number(x[1]) > Number(x[0])) : [];
-  if (seg.length < 2 || !u.src) { ujecia.push({ ...u, grupa: g }); return; }
-  seg.forEach(([a, b], k) => ujecia.push({ ...u, od: Number(a), do: Number(b), segmenty: undefined, przejscie_po: k === seg.length - 1 ? u.przejscie_po : "ciecie", skala: u.skala ?? (k % 2 ? 1.08 : 1), przebitki: k === 0 ? u.przebitki : undefined, sledzenie: k === 0 ? u.sledzenie : undefined, obiekty: k === 0 ? u.obiekty : undefined, napisy_na: k === 0 ? u.napisy_na : undefined, zoom_na: k === 0 ? u.zoom_na : undefined, stopklatka: k === seg.length - 1 ? u.stopklatka : undefined, grupa: g }));
-});
+// Mikro-cięcia z "segmenty": scripts/segmenty.mjs (reklamowy: zmiana kadru 100% / 108%, naturalny: bez przybliżeń).
+const ujecia = rozlozSegmenty(rolka.ujecia, { naturalny: !!NAT });
 // Stopklatka: "stopklatka": { "czas": 0.8 } -> po ujęciu wideo jego ostatnia klatka stoi (z lekkim najazdem),
 // np. tuż przed odsłonięciem efektu. Klatkę wyciągamy do kompozycja/stopklatki/.
 for (let i = ujecia.length - 1; i >= 0; i--) {
