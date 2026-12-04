@@ -96,3 +96,62 @@ export function najlepszeOkna(probki, med, { ile = 3, min = 1.2, max = 4, krok =
   }
   return wynik;
 }
+
+// --- Reguły decyzji dla vloga naturalnego (i akcja.mjs): czyste funkcje, bez ffmpeg ---
+
+/**
+ * Zakresy powtarzalnego ruchu z `rytm` analiza_akcji.py ([[t, wynik]], okna 2 s):
+ * próbki w [od, do] z wynikiem ≥ `prog`, scalone, gdy przerwa ≤ 1 s; zakres = ±1 s wokół, przycięty do [od, do];
+ * zakresy bliżej niż 0,6 s scalone (tempo nie skacze tam i z powrotem). Wspólne z akcja.mjs.
+ */
+export function zakresyRytmu(rytm, { od, do: doo, prog = 0.55 }) {
+  const runy = [];
+  for (const [t, s] of rytm || []) {
+    if (t < od || t > doo || s < prog) continue;
+    const l = runy.at(-1);
+    if (l && t - l[1] <= 1.0) l[1] = t; else runy.push([t, t]);
+  }
+  const zakresy = [];
+  for (const [t1, t2] of runy) {
+    const a = Math.max(od, t1 - 1), b = Math.min(doo, t2 + 1), l = zakresy.at(-1);
+    if (l && a - l[1] < 0.6) l[1] = Math.max(l[1], b); else zakresy.push([a, b]);
+  }
+  return zakresy;
+}
+
+/** Propozycja przyspieszenia okna: zakres rytmu ≥ `min` s, który pokrywa okno na ≥ min(`min`, długość okna); 2 przy zakresie do 4 s, dłuższy 3. */
+export function tempoOkna({ od, do: doo }, zakresy, { min = 2.5 } = {}) {
+  const z = (zakresy || []).find(([a, b]) => b - a >= min - 1e-9 && Math.min(b, doo) - Math.max(a, od) >= Math.min(min, doo - od) - 1e-6);
+  return !z ? 1 : z[1] - z[0] > 4 ? 3 : 2;
+}
+
+/** Twarz w oknie z mapy twarzy (twarz.py: klatki {t, ok, box [x1,y1,x2,y2] px}, w, h): ≥ `kadr` kadru w ≥ `klatki` klatek okna. */
+export function twarzWOknie(mapa, od, doo, { kadr = 0.04, klatki = 0.3 } = {}) {
+  const W = mapa?.w || 1080, H = mapa?.h || 1920;
+  const kl = (mapa?.klatki || []).filter((f) => f.t >= od - 0.05 && f.t <= doo + 0.05);
+  if (!kl.length) return false;
+  const duze = kl.filter((f) => f.ok && f.box && ((f.box[2] - f.box[0]) * (f.box[3] - f.box[1])) / (W * H) >= kadr).length;
+  return duze / kl.length >= klatki;
+}
+
+/**
+ * Czy okno może pokazywać twarz osoby innej niż prowadząca. `mapa` = mapa twarzy albo null (nie zadziałała),
+ * `werdykt` = twarz_innej_osoby od Claude (true/false) albo undefined (brak opisu).
+ * Bez mapy i bez werdyktu: twarz nieznana; bez zgody traktowana jak twarz (fail closed).
+ */
+export function twarzOkna({ mapa, werdykt, od, do: doo, zgoda }) {
+  const zMapy = mapa ? twarzWOknie(mapa, od, doo) : false;
+  const nieznana = !mapa && typeof werdykt !== "boolean";
+  return { twarz: zMapy || werdykt === true || (nieznana && zgoda !== "tak"), nieznana };
+}
+
+/** Mowa potwierdzona transkrypcją: ≥ 3 słowa i ≥ `prog` słowa/s; mianownik = dłuższy z rozpiętości słów i czasu mowy (`mowaS`). */
+export function mowaPotwierdzona(slowa, { mowaS = 0, prog = 1.2 } = {}) {
+  const n = slowa?.length || 0;
+  if (!n) return { mowa: false, naS: 0, powod: "pusta transkrypcja" };
+  const span = slowa[n - 1].end - slowa[0].start;
+  const naS = n / Math.max(span, mowaS, 0.1);
+  const r = Math.round(naS * 10) / 10;
+  if (n < 3 || naS < prog) return { mowa: false, naS, powod: `za mało słów (${String(r).replace(".", ",")} słowa/s)` };
+  return { mowa: true, naS, powod: `${String(r).replace(".", ",")} słowa/s` };
+}

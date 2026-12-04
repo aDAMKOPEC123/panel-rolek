@@ -13,6 +13,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { ROOT, blad, ok, info, uwaga, znajdzProjekt, uruchom, ffprobe, wczytajRolke } from "./lib.mjs";
+import { zakresyRytmu } from "./jakosc-klipow.mjs";
 
 const args = process.argv.slice(2);
 const proj = znajdzProjekt(args.find((a) => !a.startsWith("--")));
@@ -99,20 +100,8 @@ ujecia.forEach((u, i) => {
   if (!spokojne(u) || !bezDodatkow(u)) return;
   const od = Number(u.od || 0), doo = Number(u.do ?? dlugosc(u.src));
   if (doo - od < 3.5) return;
-  const rytm = (A[String(i)]?.rytm || []).filter(([t]) => t >= od + 0.5 && t <= doo - 1.5);
-  const runy = [];
-  for (const [t, s] of rytm) {
-    if (s < 0.55) continue;
-    const l = runy.at(-1);
-    if (l && t - l[1] <= 1.0) l[1] = t; else runy.push([t, t]);
-  }
-  // okna mają 2 s (środek +-1 s); fragmenty bliżej niż 0,6 s scalone, żeby tempo nie skakało tam i z powrotem
-  const zakresy = [];
-  for (const [t1, t2] of runy) {
-    const a = Math.max(od + 0.5, t1 - 1), b = Math.min(doo - 1.5, t2 + 1), l = zakresy.at(-1);
-    if (l && a - l[1] < 0.6) l[1] = Math.max(l[1], b); else zakresy.push([a, b]);
-  }
-  for (const [a, b] of zakresy) {
+  // okna mają 2 s (środek +-1 s); fragmenty bliżej niż 0,6 s scalone (wspólne z vlogiem naturalnym: jakosc-klipow.mjs)
+  for (const [a, b] of zakresyRytmu(A[String(i)]?.rytm, { od: od + 0.5, do: doo - 1.5 })) {
     if (b - a < 2.5) continue;
     const s = b - a >= 5 ? 3 : 2.5;
     const oszcz = (b - a - 0.8) * (1 - 1 / s) + 0.8 * (1 - 1 / 1.6);

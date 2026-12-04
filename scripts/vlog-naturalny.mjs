@@ -17,18 +17,17 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { ROOT, blad, ok, info, uwaga, szary, znajdzProjekt, ffprobe, uruchom, wczytajRolke, zgodaNaWizerunek, osobaZConfigu, ROZSZ_WIDEO, ROZSZ_OBRAZ } from "./lib.mjs";
-import { godzinaNagrania, probkiKlipu, medianyDnia, czyMowa, najlepszeOkna } from "./jakosc-klipow.mjs";
+import { godzinaNagrania, probkiKlipu, medianyDnia, czyMowa, najlepszeOkna, zakresyRytmu, tempoOkna, twarzOkna, mowaPotwierdzona } from "./jakosc-klipow.mjs";
 import { podzielNaZdania, usunPowtorzenia } from "./ciecie-mowy.mjs";
-import { wykryjRodzaj, SCHEMAT_PLANU, planBezAI, walidujPlan, dlugoscPlanu, zlozRolke, PRZEBITKA_MIN, PRZEBITKA_MAX, NADMIAR, MAX_TEKSTOW } from "./vlog-naturalny-plan.mjs";
+import { wykryjRodzaj, SCHEMAT_PLANU, planBezAI, walidujPlan, dlugoscPlanu, zlozRolke, doStabilizacji, celeKoloru, PRZEBITKA_MIN, PRZEBITKA_MAX, NADMIAR, MAX_TEKSTOW } from "./vlog-naturalny-plan.mjs";
 import { znajdzLektora } from "./lektor-czasy.mjs";
 import { mapaTwarzy } from "./twarz-dane.mjs";
 import { claudeJson } from "./claude-json.mjs";
 
 const KROK = 0.25;
-const SLOWA_NA_S = 1.2; // mowa potwierdzona transkrypcją
-const TWARZ_KADR = 0.04, TWARZ_KLATKI = 0.3; // okno z twarzą: ≥ 4% kadru w ≥ 30% klatek
-const RYTM_PROG = 0.55, RYTM_MIN_S = 2.5; // powtarzalny ruch (jak akcja.mjs)
-const STAB_RUCH = 6, STAB_MAX = 3; // poruszone okno: ruch > 6 × mediana dnia; maks. 3 stabilizacje
+// Progi decyzji (mowa 1,2 słowa/s, twarz 4%/30%, rytm 0,55/2,5 s, stabilizacja 6 × mediana, maks. 3) są w czystych
+// funkcjach: jakosc-klipow.mjs (mowaPotwierdzona, twarzOkna, zakresyRytmu, tempoOkna) i vlog-naturalny-plan.mjs
+// (doStabilizacji, celeKoloru), z testami w tests/vlog-naturalny-decyzje.test.mjs.
 const MAX_KLATEK = 60; // okien do opisania w jednym wywołaniu Claude
 const JASNOSC_MIN = 45; // średnia jasność (0-255) poniżej: nagranie za ciemne (jak „za ciemny” w vlog.mjs)
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -126,22 +125,6 @@ FORMAT
 - pominiete_zdania: id zdań, których nie użyłaś; uzasadnienie: 1-2 zdania po polsku.`;
 }
 
-// Okna rytmu (akcja.mjs): próbki ≥ 0,55 scalone, gdy przerwa ≤ 1 s; zakres ±1 s; zakresy bliżej niż 0,6 s scalone.
-function zakresyRytmu(rytm, dl) {
-  const runy = [];
-  for (const [t, s] of rytm || []) {
-    if (s < RYTM_PROG) continue;
-    const l = runy.at(-1);
-    if (l && t - l[1] <= 1.0) l[1] = t; else runy.push([t, t]);
-  }
-  const zakresy = [];
-  for (const [t1, t2] of runy) {
-    const a = Math.max(0, t1 - 1), b = Math.min(dl, t2 + 1), l = zakresy.at(-1);
-    if (l && a - l[1] < 0.6) l[1] = Math.max(l[1], b); else zakresy.push([a, b]);
-  }
-  return zakresy;
-}
-
 async function main() {
   const args = process.argv.slice(2);
   const flaga = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args.splice(i, 2)[1] : d; };
@@ -154,6 +137,7 @@ async function main() {
   const KOMP = path.join(proj, "kompozycja");
   const RJ = path.join(KOMP, "rolka.json");
   const decyzje = [], ostrzezenia = [];
+  const zgoda = zgodaNaWizerunek(proj);
   let koszt = 0; // z odpowiedzi claudeJson (total_cost_usd); ten sam koszt zapisuje się w _koszty-ai.jsonl
 
   // --- 1. ochrona ---
@@ -229,13 +213,9 @@ async function main() {
     } else info(szary(`= ${json} (już jest)`));
     let slowa = czytajJ(dst, []);
     if (!Array.isArray(slowa)) slowa = slowa?.words || [];
-    const span = slowa.length ? slowa[slowa.length - 1].end - slowa[0].start : 0;
-    const naS = span > 0 ? slowa.length / span : 0;
-    if (slowa.length < 3 || naS < SLOWA_NA_S) {
-      decyzje.push({ plik: k.n, decyzja: "bez mowy", powod: slowa.length ? `za mało słów (${pl(naS)} słowa/s)` : "pusta transkrypcja" });
-      continue;
-    }
-    k.mowa = true; k.slowa = slowa;
+    const pm = mowaPotwierdzona(slowa, { mowaS });
+    if (!pm.mowa) { decyzje.push({ plik: k.n, decyzja: "bez mowy", powod: pm.powod }); continue; }
+    k.mowa = true; k.slowa = slowa; k.mowaPowod = pm.powod;
     nagraniaMowy.push({ plik: k.src, dl: k.dl, mowaS });
   }
   // zdania: ciągła numeracja Z1… po plikach w kolejności godzin
@@ -248,7 +228,7 @@ async function main() {
   } else {
     for (const k of klipy.filter((x) => x.mowa)) {
       const zd = podzielNaZdania(k.slowa, { plik: k.src, start: zdania.length + 1 }).map((z) => ({ ...z, min: r2(k.min + z.od / 60) }));
-      decyzje.push({ plik: k.n, decyzja: "mowa", powod: `${zd.length} zdań, ${pl(k.slowa.length / Math.max(0.1, k.slowa[k.slowa.length - 1].end - k.slowa[0].start))} słowa/s` });
+      decyzje.push({ plik: k.n, decyzja: "mowa", powod: `${zd.length} zdań, ${k.mowaPowod}` });
       zdania.push(...zd);
     }
     ({ zdania, usuniete } = usunPowtorzenia(zdania));
@@ -266,14 +246,15 @@ async function main() {
   const broll = klipy.filter((k) => !k.odrzucony && !k.mowa);
   let okna = [];
   for (const k of broll) {
-    const w = najlepszeOkna(k.probki, med, { krok: KROK });
+    // pod lektorem obraz musi pokryć cały głos: z długich klipów więcej okien (do 8, co ok. 5 s klipu)
+    const w = najlepszeOkna(k.probki, med, { krok: KROK, ile: rodzaj === "lektor" ? Math.min(8, Math.max(3, Math.floor(k.dl / 5))) : 3 });
     if (!w.length) { decyzje.push({ plik: k.n, decyzja: "odrzucony", powod: "za krótki na przebitkę (< 1,2 s)" }); k.odrzucony = true; continue; }
     for (const x of w) {
       const pr = k.probki.filter((p) => p.t >= x.od - 1e-6 && p.t < x.do - 1e-6);
       okna.push({
         src: k.src, od: x.od, do: x.do, ocena: x.ocena, min: r2(k.min + x.od / 60), godzina: hhmm(k.min + x.od / 60),
         zrodlo_godziny: k.zrodlo, twarz: false, tempo_propozycja: 1, opis: `${k.base}, ${hhmm(k.min + x.od / 60)}`,
-        ruch: r2(sr(pr.map((p) => p.ruch))), _k: k,
+        ruch: r2(sr(pr.map((p) => p.ruch))), dl_klipu: r3(k.dl), _k: k,
       });
     }
   }
@@ -283,15 +264,10 @@ async function main() {
     const bledyTwarzy = [];
     for (const k of broll.filter((x) => !x.odrzucony)) {
       const d = mapaTwarzy(proj, k.src);
-      if (d.blad) { bledyTwarzy.push(k.n); continue; }
-      const W = d.w || 1080, H = d.h || 1920;
-      for (const o of okna.filter((x) => x._k === k)) {
-        const kl = (d.klatki || []).filter((f) => f.t >= o.od - 0.05 && f.t <= o.do + 0.05);
-        const duze = kl.filter((f) => f.ok && f.box && ((f.box[2] - f.box[0]) * (f.box[3] - f.box[1])) / (W * H) >= TWARZ_KADR).length;
-        if (kl.length && duze / kl.length >= TWARZ_KLATKI) o.twarz = true;
-      }
+      k.mapaTwarzy = d.blad ? null : d; // decyzja o twarzy po opisach Claude (twarzOkna)
+      if (d.blad) bledyTwarzy.push(k.n);
     }
-    if (bledyTwarzy.length) ostrzezenia.push(`Mapa twarzy nie zadziałała dla: ${bledyTwarzy.join(", ")}. Sprawdź ręcznie, czy w przebitkach nie widać twarzy klientek.`);
+    if (bledyTwarzy.length) ostrzezenia.push(`Mapa twarzy nie zadziałała dla: ${bledyTwarzy.join(", ")}.${zgoda === "tak" ? " Sprawdź ręcznie, czy w przebitkach nie widać twarzy klientek." : " Bez zgody na wizerunek ich okna bez opisu Claude idą jak okna z twarzą (pominięte)."}`);
   }
   // rytm (analiza_akcji.py jak w akcja.mjs) -> propozycja przyspieszenia
   if (okna.length) {
@@ -305,12 +281,8 @@ async function main() {
     try { if (r.code === 0) A = JSON.parse(r.stdout.trim().split("\n").pop()); } catch {}
     if (!A) ostrzezenia.push("Analiza ruchu się nie udała: bez propozycji przyspieszeń.");
     else for (const z of zad) {
-      const zakresy = zakresyRytmu(A[z.id]?.rytm, z.do);
-      for (const o of okna.filter((x) => x._k === z._k)) {
-        const dlOkna = o.do - o.od;
-        const trafiony = zakresy.find(([a, b]) => Math.min(b, o.do) - Math.max(a, o.od) >= Math.min(RYTM_MIN_S, dlOkna) - 1e-6 && b - a >= RYTM_MIN_S);
-        if (trafiony) o.tempo_propozycja = trafiony[1] - trafiony[0] > 4 ? 3 : 2;
-      }
+      const zakresy = zakresyRytmu(A[z.id]?.rytm, { od: 0, do: z.do });
+      for (const o of okna.filter((x) => x._k === z._k)) o.tempo_propozycja = tempoOkna(o, zakresy);
     }
   }
   okna.sort((a, b) => a.min - b.min || a.od - b.od).forEach((o, i) => { o.id = `P${i + 1}`; });
@@ -358,14 +330,24 @@ async function main() {
       if (!c) continue;
       if (c.opis) o.opis = c.opis;
       o.czynnosc = c.czynnosc;
-      if (c.twarz_innej_osoby) { o.twarz = true; o.twarz_innej_osoby = true; }
+      o._werdykt = c.twarz_innej_osoby;
     }
   }
+  // twarz: mapa twarzy + opinia Claude; bez obu i bez zgody okno traktowane jak okno z twarzą (fail closed)
+  for (const o of okna) {
+    const t = twarzOkna({ mapa: o._k.mapaTwarzy ?? null, werdykt: o._werdykt, od: o.od, do: o.do, zgoda });
+    o.twarz = t.twarz;
+    if (o._werdykt === true) o.twarz_innej_osoby = true;
+    if (t.nieznana) o.twarz_nieznana = true;
+  }
+  for (const k of broll.filter((x) => !x.odrzucony)) {
+    const nz = okna.filter((o) => o._k === k && o.twarz_nieznana);
+    if (nz.length && zgoda !== "tak") decyzje.push({ plik: k.n, decyzja: "twarz nieznana", powod: `brak mapy twarzy i opisu Claude, brak zgody: okna ${nz.map((o) => o.id).join(", ")} pominięte` });
+  }
   okna = zrodlaPrzebitek(proj, { okna });
-  const zgoda = zgodaNaWizerunek(proj);
   const zTwarza = okna.filter((o) => o.twarz);
   if (zTwarza.length && zgoda !== "tak") ostrzezenia.push(`${zTwarza.length} okien z twarzą (${zTwarza.map((o) => o.id).join(", ")}) pominiętych: brak zgody na wizerunek.`);
-  const oknaPlan = okna.map(({ _k, ...o }) => o);
+  const oknaPlan = okna.map(({ _k, _werdykt, ...o }) => o);
   if (!zdania.length && !oknaPlan.length) blad("Nie ma z czego zmontować vloga.", "Wrzuć nagrania dnia do raw/ (albo nagraj lektora).");
 
   // --- 8. plan ---
@@ -397,18 +379,22 @@ async function main() {
 
   // --- 9. rolka.json ---
   const nowa = zlozRolke({
-    rolka, rodzaj, plan, zdania, okna: oknaPlan, cel: CEL,
+    rolka, rodzaj, plan, zdania, okna: oknaPlan, cel: CEL, zgoda,
     lektor: rodzaj === "lektor" ? { src: CIETY, napisy: NAPISY_LEKTORA } : null,
   });
-  if (!nowa.ujecia.length) blad("Plan nie dał żadnych ujęć.", "Sprawdź raport w kompozycja/vlog-naturalny.json.");
+  if (!nowa.ujecia.length) {
+    if (oknaPlan.some((o) => o.twarz_nieznana) && zgoda !== "tak") blad("Plan nie dał żadnych ujęć: nie wiadomo, czy w przebitkach nie ma twarzy klientek.", "Mapa twarzy nie zadziałała (pip install --no-deps mediapipe absl-py). Uruchom bez --bez-ai (Claude oceni twarze) albo wpisz zgodę na wizerunek w brief.md.");
+    blad("Plan nie dał żadnych ujęć.", ostrzezenia.join(" ") || "Za mało nagrań do montażu.");
+  }
   const kopia = path.join(KOMP, "rolka.przed-vlog.json");
   if (!(rolka.vlog?.naturalny && fs.existsSync(kopia))) fs.writeFileSync(kopia, JSON.stringify(rolka, null, 2) + "\n", "utf8");
   fs.writeFileSync(RJ, JSON.stringify(nowa, null, 2) + "\n", "utf8");
   ok(`kompozycja/rolka.json: ${nowa.ujecia.length} ujęć, ${nowa.sceny.length} tekstów (plan: ${planZ})`);
 
   // decyzje o przebitkach
-  const uzyteOkna = new Set();
-  for (const b of plan.bloki) { if (b.typ === "chwila") uzyteOkna.add(b.przebitka); for (const p of b.przebitki || []) uzyteOkna.add(p.id); }
+  // użyte okna = te, które są w rolka.json (w lektorze zlozRolke dokłada nieużyte okna w luki)
+  const wRolce = nowa.ujecia.flatMap((u) => [u, ...(u.przebitki || [])]);
+  const uzyteOkna = new Set(oknaPlan.filter((o) => wRolce.some((u) => u.src === o.src && Math.abs(Number(u.od) - o.od) < 0.01)).map((o) => o.id));
   for (const k of broll.filter((x) => !x.odrzucony)) {
     const moje = oknaPlan.filter((o) => o.src === k.src);
     const uzyte = moje.filter((o) => uzyteOkna.has(o.id));
@@ -418,26 +404,23 @@ async function main() {
 
   const stop = nowa.ujecia.reduce((a, u) => a + (u.stopklatka?.czas || 0), 0);
   if (stop > 1.5) ostrzezenia.push(`Za mało ujęć pod głos: ${pl(stop)} s stopklatek. Dograj kilka ujęć dnia albo nagraj krótszy lektor.`);
-  const ciemnaMowa =klipy.filter((k) => k.mowa && sr(k.probki.map((p) => p.y)) < JASNOSC_MIN && nowa.ujecia.some((u) => u.src === k.src));
+  const ciemnaMowa = klipy.filter((k) => k.mowa && sr(k.probki.map((p) => p.y)) < JASNOSC_MIN && nowa.ujecia.some((u) => u.src === k.src));
   if (ciemnaMowa.length) ostrzezenia.push(`Nagrania z mową prawie bez obrazu (za ciemne): ${ciemnaMowa.map((k) => k.n).join(", ")}. Twarz w tych miejscach będzie czarna: zasłoń je przebitkami albo nagraj jeszcze raz.`);
 
   // --- 10. stabilizacja i kolor (tylko ujęcia bez mowy, po zapisie rolka.json) ---
-  const poruszone = oknaPlan.filter((o) => uzyteOkna.has(o.id) && o.ruch > STAB_RUCH * med.ruch).sort((a, b) => b.ruch - a.ruch);
-  const doStab = [...new Set(poruszone.map((o) => o.src))];
-  for (const src of doStab.slice(0, STAB_MAX)) {
+  const { stabilizuj: doStab, pominiete: stabPominiete } = doStabilizacji(oknaPlan, uzyteOkna, med.ruch);
+  for (const src of doStab) {
     info(`Stabilizuję poruszone ujęcie ${src}...`);
     const r = uruchom(process.execPath, [path.join(ROOT, "scripts", "stabilizuj.mjs"), proj, src, "--podmien"], { pokaz: true, timeout: 30 * 60 * 1000 });
     if (r.code === 0) decyzje.push({ plik: path.basename(src), decyzja: "stabilizacja", powod: "poruszone ujęcie w montażu" });
     else ostrzezenia.push(`Stabilizacja ${src} się nie udała.`);
   }
-  if (doStab.length > STAB_MAX) ostrzezenia.push(`Poruszone, bez stabilizacji (limit ${STAB_MAX}): ${doStab.slice(STAB_MAX).join(", ")}.`);
-  const mowaSrc = new Set(klipy.filter((k) => k.mowa).map((k) => k.src));
+  if (stabPominiete.length) ostrzezenia.push(`Poruszone, bez stabilizacji (limit ${doStab.length}): ${stabPominiete.join(", ")}.`);
   if (bezKoloru) info(szary("Kolor dnia pominięty (--bez-koloru)."));
   else {
     const teraz = czytajJ(RJ, nowa);
-    // wzór: pierwsze nagranie z mową w montażu, które da się zmierzyć (prawie czarne kolor.mjs odrzuca błędem)
-    const wzor = klipy.filter((k) => k.mowa && sr(k.probki.map((p) => p.y)) >= JASNOSC_MIN).map((k) => k.src).find((s) => (teraz.ujecia || []).some((u) => u.src === s));
-    const tylko = [...new Set((teraz.ujecia || []).flatMap((u) => [...(mowaSrc.has(u.src) ? [] : [u.src]), ...(u.przebitki || []).map((p) => p.src)]).filter(Boolean))];
+    // wzór: pierwsze jasne nagranie z mową w montażu (prawie czarne kolor.mjs odrzuca błędem); nagrania z mową nigdy w --tylko
+    const { wzor, tylko } = celeKoloru(teraz, klipy.filter((k) => k.mowa).map((k) => ({ src: k.src, jasnosc: sr(k.probki.map((p) => p.y)) })), { jasnoscMin: JASNOSC_MIN });
     if (!wzor) info(szary("Kolor dnia pominięty: w montażu nie ma nagrania z mową (wzoru)."));
     else if (!tylko.length) info(szary("Kolor dnia pominięty: brak ujęć bez mowy."));
     else {
@@ -454,7 +437,7 @@ async function main() {
     zdan: zdania.length, okien: oknaPlan.length, decyzje, usuniete_powtorzenia: usuniete, poprawki, ostrzezenia,
     plan_z: planZ, koszt_usd: bezAI ? 0 : r3(koszt), lektor_zrodlo: rodzaj === "lektor" ? lektorZrodlo : null,
     pominiete_zdania: plan.pominiete_zdania, uzasadnienie: plan.uzasadnienie,
-    okna: oknaPlan.map((o) => ({ id: o.id, src: o.src, od: o.od, do: o.do, godzina: o.godzina, opis: o.opis, twarz: o.twarz, tempo_propozycja: o.tempo_propozycja, uzyte: uzyteOkna.has(o.id) })),
+    okna: oknaPlan.map((o) => ({ id: o.id, src: o.src, od: o.od, do: o.do, godzina: o.godzina, opis: o.opis, twarz: o.twarz, ...(o.twarz_nieznana ? { twarz_nieznana: true } : {}), tempo_propozycja: o.tempo_propozycja, uzyte: uzyteOkna.has(o.id) })),
   };
   fs.writeFileSync(PLIK_RAPORTU, JSON.stringify(raport, null, 1) + "\n", "utf8");
 

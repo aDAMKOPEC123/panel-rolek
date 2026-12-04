@@ -339,3 +339,42 @@ test("zlozRolke lektor: za długie przebitki skrócone do zdania.od, obraz = dł
   assert.deepEqual(r.ujecia.map((u) => u.do - u.od), [2, 2]);
   assert.equal(r.ujecia.reduce((a, u) => a + (u.do - u.od) + (u.stopklatka?.czas || 0), 0), 4);
 });
+
+// I1: lektor z małą liczbą przebitek: okna rosną w głąb klipu (do 6 s), nieużyte okna wchodzą w luki
+const lektor20 = (przebitki, okna, extra = {}) => ({
+  rolka: {}, rodzaj: "lektor", cel: 45, lektor: { src: "audio/lektor_ciety.wav", napisy: "napisy/lektor.json" }, okna,
+  zdania: [zd2("Z1", "audio/lektor_ciety.wav", 0, 10, [[0, 10]]), zd2("Z2", "audio/lektor_ciety.wav", 10, 20, [[10, 20]])],
+  plan: { bloki: [{ typ: "mowa", zdania: ["Z1", "Z2"], twarz: "brak", przebitki }], pominiete_zdania: [], uzasadnienie: "" }, ...extra,
+});
+const oknoK = (id, min, { src = `proxy/${id}.mp4`, od = 0, dl = 4, klip = 30, twarz = false } = {}) => ({ ...okno(id, { min, twarz }), src, od, do: od + dl, dl_klipu: klip });
+const stopklatki = (r) => r.ujecia.reduce((a, u) => a + (u.stopklatka?.czas || 0), 0);
+const sumaEkranu = (r) => r.ujecia.reduce((a, u) => a + (u.do - u.od) / (u.tempo || 1) + (u.stopklatka?.czas || 0), 0);
+
+test("zlozRolke lektor I1: nieużyte okna w lukach, okna dłuższe w głąb klipu, bez długich stopklatek", () => {
+  const okna = [oknoK("P1", 600), oknoK("P2", 700), oknoK("P3", 610, { klip: 4 }), oknoK("P4", 710, { klip: 4 }), oknoK("P5", 620, { twarz: true })];
+  const r = zlozRolke(lektor20([{ id: "P1", start_zdanie: "Z1", czas: 4 }, { id: "P2", start_zdanie: "Z2", czas: 4 }], okna));
+  const srcs = r.ujecia.map((u) => u.src);
+  assert.ok(srcs.includes("proxy/P3.mp4") && srcs.includes("proxy/P4.mp4"), "nieużyte okna weszły w luki");
+  assert.ok(!srcs.includes("proxy/P5.mp4"), "okno z twarzą bez zgody nie wchodzi");
+  assert.equal(r.ujecia[0].do - r.ujecia[0].od, 6, "P1 rośnie w głąb klipu do 6 s");
+  assert.ok(stopklatki(r) <= 1.5, `stopklatki ${stopklatki(r)}`);
+  assert.ok(Math.abs(sumaEkranu(r) - 20) < 0.02);
+});
+
+test("zlozRolke lektor I1: okno z twarzą w luce tylko za zgodą; rozciąganie nie wchodzi na inne użyte okno klipu", () => {
+  const okna = [oknoK("P1", 600, { src: "proxy/a.mp4", od: 0 }), oknoK("P2", 700, { src: "proxy/a.mp4", od: 5 }), oknoK("P5", 620, { twarz: true, klip: 4 })];
+  const r = zlozRolke(lektor20([{ id: "P1", start_zdanie: "Z1", czas: 4 }, { id: "P2", start_zdanie: "Z2", czas: 4 }], okna, { zgoda: "tak" }));
+  assert.equal(r.ujecia[0].src, "proxy/a.mp4");
+  assert.equal(r.ujecia[0].do, 5, "P1 kończy się tam, gdzie zaczyna się P2 w tym samym klipie");
+  assert.ok(r.ujecia.some((u) => u.src === "proxy/P5.mp4"), "za zgodą okno z twarzą może wypełnić lukę");
+  assert.ok(Math.abs(sumaEkranu(r) - 20) < 0.02);
+});
+
+test("walidujPlan: zdania pominięte przez Claude nie dają poprawki o długości; w lektorze lista pusta", () => {
+  const plan = { bloki: [mowa(["Z1"])], pominiete_zdania: ["Z2"], uzasadnienie: "" };
+  const w = walidujPlan(plan, kontekst());
+  assert.deepEqual(w.plan.pominiete_zdania, ["Z2"]);
+  assert.ok(!w.poprawki.some((p) => /dłuższy/.test(p)), w.poprawki.join(" | "));
+  const wl = walidujPlan({ bloki: [mowa(["Z1"], [], "brak")], pominiete_zdania: ["Z2"], uzasadnienie: "" }, kontekst({ rodzaj: "lektor" }));
+  assert.deepEqual(wl.plan.pominiete_zdania, []);
+});

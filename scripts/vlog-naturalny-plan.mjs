@@ -7,6 +7,7 @@
  * @typedef {{id:string, src:string, od:number, do:number, opis:string, godzina:string, min:number,
  *   zrodlo_godziny:"telefon"|"plik", twarz:boolean, tempo_propozycja:1|2|3|4, ocena:number, zrodlo:"rolka"}} Okno
  *   Okno ma w źródle długość `do - od`; na ekranie `(do - od) / tempo_propozycja`.
+ *   Opcjonalnie `dl_klipu` (długość całego klipu, s): w lektorze przebitka może rosnąć w głąb klipu.
  * @typedef {{id:string, start_zdanie:string, czas:number}} Przebitka
  * @typedef {{typ:"mowa", zdania:string[], twarz:"cala"|"poczatek"|"brak", przebitki:Przebitka[]}
  *   | {typ:"chwila", przebitka:string, czas:number, dzwiek:boolean}
@@ -261,6 +262,9 @@ export function walidujPlan(planWej, { rodzaj, zdania, okna, cel = 45, zgoda = "
     // głos lektora gra w całości: nie ucinamy zdań, tylko ostrzegamy
     poprawki.push(`Lektor dłuższy niż cel (${dlugoscPlanu(plan, { zdania })} s).`);
   }
+  // w lektorze głos gra w całości (R11): nic nie jest pominięte, choćby Claude tak napisał
+  if (rodzaj === "lektor") plan.pominiete_zdania = [];
+  const odcieteTu = [];
   while (rodzaj !== "lektor" && dlugoscPlanu(plan, { zdania }) > limit + 1e-6) {
     let idx = -1;
     for (let i = plan.bloki.length - 1; i >= 0; i--) if (plan.bloki[i].typ === "mowa") { idx = i; break; }
@@ -268,15 +272,14 @@ export function walidujPlan(planWej, { rodzaj, zdania, okna, cel = 45, zgoda = "
     const b = plan.bloki[idx];
     const odciete = b.zdania.pop();
     plan.pominiete_zdania.push(odciete);
+    odcieteTu.push(odciete);
     b.przebitki = b.przebitki.filter((p) => b.zdania.includes(p.start_zdanie));
     if (!b.zdania.length) {
       plan.bloki.splice(idx, 1);
     }
   }
-  if (plan.pominiete_zdania.length) {
-    plan.pominiete_zdania = [...new Set(plan.pominiete_zdania)];
-    poprawki.push(`Plan dłuższy niż ${r2(limit)} s: pominięto zdania ${plan.pominiete_zdania.join(", ")}.`);
-  }
+  plan.pominiete_zdania = [...new Set(plan.pominiete_zdania)];
+  if (odcieteTu.length) poprawki.push(`Plan dłuższy niż ${r2(limit)} s: pominięto zdania ${odcieteTu.join(", ")}.`);
 
   // 5. Blok "brak" musi mieć przebitki na >= 60% długości, inaczej wraca twarz.
   plan.bloki.forEach((b, i) => {
@@ -366,7 +369,12 @@ function ujeciaMowy(b, zd, ok) {
 }
 
 // Lektor: obraz = przebitki po kolei na osi uciętego lektora, całość pokrywa długość lektora (R9).
-function ujeciaLektora(plan, zd, ok) {
+// Gdy okno zna długość klipu (`dl_klipu`), przebitka może rosnąć w głąb klipu do LEKTOR_PRZEBITKA_MAX s
+// (nie wchodząc na inne użyte okno tego klipu). Luki >= PRZEBITKA_MIN wypełniają nieużyte okna
+// (bez twarzy, chyba że jest zgoda), najbliższe godziną. Dopiero reszta to stopklatka.
+export const LEKTOR_PRZEBITKA_MAX = 6;
+const tempoOkna = (o) => (o.tempo_propozycja > 1 ? o.tempo_propozycja : 1);
+function ujeciaLektora(plan, zd, ok, { okna = [], zgoda = "nie dotyczy" } = {}) {
   // głos gra cały ucięty lektor: oś = czasy lektora (zdanie.od), pokrycie = do końca ostatniego zdania
   const L = Math.max(0, ...[...zd.values()].map((z) => z.do));
   const pozycje = [];
@@ -375,8 +383,7 @@ function ujeciaLektora(plan, zd, ok) {
     for (const p of b.przebitki || []) {
       const o = ok.get(p.id);
       if (!o) continue;
-      const maxEkran = dlOkna(o);
-      pozycje.push({ o, s: zd.get(p.start_zdanie)?.od ?? 0, max: maxEkran, d: Math.min(p.czas, maxEkran) });
+      pozycje.push({ o, s: zd.get(p.start_zdanie)?.od ?? 0, d: Math.min(p.czas, dlOkna(o)) });
     }
   }
   pozycje.sort((a, c) => a.s - c.s);
@@ -387,15 +394,37 @@ function ujeciaLektora(plan, zd, ok) {
     else x.b = x.s > prev.s + 0.01 && x.s > prev.b + 0.01 ? x.s : prev.b + prev.d;
   });
   for (let i = pozycje.length - 1; i >= 0; i--) if (pozycje[i].b >= L - 0.01 && i > 0) pozycje.splice(i, 1);
-  // każda przebitka wypełnia przedział do następnej (ostatnia do końca lektora): skrócona, rozciągnięta do okna, reszta = stopklatka
+  // maks. czas na ekranie: okno albo dalej w głąb klipu, do najbliższego innego użytego okna tego klipu
+  const maks = (o) => {
+    if (!Number.isFinite(o.dl_klipu)) return dlOkna(o);
+    const granica = Math.min(o.dl_klipu, ...pozycje.filter((x) => x.o !== o && x.o.src === o.src && x.o.od > o.od).map((x) => x.o.od));
+    return Math.max(dlOkna(o), Math.min(LEKTOR_PRZEBITKA_MAX, (granica - o.od) / tempoOkna(o)));
+  };
+  // każda przebitka wypełnia przedział do następnej (ostatnia do końca lektora): skrócona, rozciągnięta, reszta = luka
   pozycje.forEach((x, i) => {
     const span = (i + 1 < pozycje.length ? pozycje[i + 1].b : L) - x.b;
     x.d = Math.min(x.d, span);
-    x.d += Math.min(span - x.d, x.max - x.d);
+    x.d += Math.max(0, Math.min(span - x.d, maks(x.o) - x.d));
     x.hold = span - x.d;
   });
+  // luki: nieużyte okna, których materiał nie nachodzi na fragment klipu już pokazany
+  const pula = okna.filter((o) => !pozycje.some((x) => x.o === o) && (!o.twarz || zgoda === "tak"));
+  const zajete = (o) => pozycje.some((x) => x.o.src === o.src && Math.min(o.do, x.o.od + x.d * tempoOkna(x.o)) - Math.max(o.od, x.o.od) > 0.01);
+  for (let i = 0; i < pozycje.length; i++) {
+    const x = pozycje[i];
+    if (x.hold < PRZEBITKA_MIN - 1e-6) continue;
+    const kand = pula.filter((o) => !zajete(o));
+    if (!kand.length) continue;
+    const y = kand.reduce((a, c) => (Math.abs(c.min - x.o.min) < Math.abs(a.min - x.o.min) ? c : a));
+    pula.splice(pula.indexOf(y), 1);
+    const nowa = { o: y, b: x.b + x.d, d: 0 };
+    pozycje.splice(i + 1, 0, nowa);
+    nowa.d = Math.min(x.hold, maks(y));
+    nowa.hold = x.hold - nowa.d;
+    x.hold = 0; // dalsza luka należy do nowej pozycji (następny obrót pętli)
+  }
   const ujecia = pozycje.map((x) => {
-    const tempo = x.o.tempo_propozycja > 1 ? x.o.tempo_propozycja : 1;
+    const tempo = tempoOkna(x.o);
     return {
       src: x.o.src, od: x.o.od, do: r2(x.o.od + x.d * tempo),
       ...(tempo > 1 ? { tempo, dzwiek: false } : { dzwiek: true, glosnosc: 0.15 }),
@@ -408,8 +437,9 @@ function ujeciaLektora(plan, zd, ok) {
 /**
  * Plan -> nowy rolka.json (bez I/O, nie zmienia wejścia).
  * `lektor` = {src, napisy} albo null; zdania lektora leżą na osi uciętego lektora (ich `dl` składa się na oś).
+ * `zgoda` (wynik zgodaNaWizerunek): w lektorze luki wypełniają tylko okna bez twarzy, chyba że "tak".
  */
-export function zlozRolke({ rolka = {}, rodzaj, plan, zdania, okna, lektor = null, cel, utworzono }) {
+export function zlozRolke({ rolka = {}, rodzaj, plan, zdania, okna, lektor = null, cel, utworzono, zgoda = "nie dotyczy" }) {
   const zd = new Map(zdania.map((z) => [z.id, z]));
   const ok = new Map(okna.map((o) => [o.id, o]));
   const wyjscie = structuredClone(rolka || {});
@@ -421,7 +451,7 @@ export function zlozRolke({ rolka = {}, rodzaj, plan, zdania, okna, lektor = nul
   const zrodla = {};
 
   if (rodzaj === "lektor" && lektor) {
-    ujecia = ujeciaLektora(plan, zd, ok);
+    ujecia = ujeciaLektora(plan, zd, ok, { okna, zgoda });
     let t = 0;
     for (const b of plan.bloki) {
       if (b.typ !== "mowa") continue;
@@ -492,4 +522,30 @@ export function zlozRolke({ rolka = {}, rodzaj, plan, zdania, okna, lektor = nul
   wyjscie.efekty = { ...(wyjscie.efekty || {}), zapetlenie: true, wytnij_cisze: false, tlo_z_nagran: true };
   if (wyjscie.efekty.zajawka) wyjscie.efekty.zajawka = false;
   return wyjscie;
+}
+
+// ---------------------------------------------------------------------------
+// Po zapisie rolka.json: które klipy stabilizować i co wyrównać kolorem
+// ---------------------------------------------------------------------------
+
+/**
+ * Poruszone okna użyte w montażu: `ruch` > `prog` × mediana dnia i > `minRuch` (jak „poruszony” w vlog.mjs).
+ * Zwraca klipy (src) od najmocniej poruszonego: `stabilizuj` (maks. `max`) i `pominiete` (ponad limit).
+ */
+export function doStabilizacji(okna, uzyte, medRuch, { prog = 6, max = 3, minRuch = 12 } = {}) {
+  const srcs = [...new Set(okna.filter((o) => uzyte.has(o.id) && o.ruch > prog * medRuch && o.ruch > minRuch).sort((a, b) => b.ruch - a.ruch).map((o) => o.src))];
+  return { stabilizuj: srcs.slice(0, max), pominiete: srcs.slice(max) };
+}
+
+/**
+ * Kolor dnia: wzór = pierwsze nagranie z mową (lista `mowy` w kolejności godzin, {src, jasnosc}) z jasnością ≥ `jasnoscMin`,
+ * które jest ujęciem w rolce; `tylko` = ujęcia i przebitki, które NIE są nagraniami z mową (te zostają bez zmian nazwy,
+ * bo trzymają je napisy i cache). Brak wzoru = null (kolor pominięty).
+ */
+export function celeKoloru(rolka, mowy, { jasnoscMin = 45 } = {}) {
+  const ujecia = rolka?.ujecia || [];
+  const mowa = new Set(mowy.map((m) => m.src));
+  const wzor = mowy.find((m) => m.jasnosc >= jasnoscMin && ujecia.some((u) => u.src === m.src))?.src || null;
+  const tylko = [...new Set(ujecia.flatMap((u) => [u.src, ...(u.przebitki || []).map((p) => p.src)]).filter((s) => s && !mowa.has(s)))];
+  return { wzor, tylko };
 }
