@@ -48,7 +48,7 @@ export function wylaczTelefon() {
 }
 
 /**
- * Włącza serwer telefonu. api = funkcje panelu: rolki(), materialy(projekt), kontrola(projekt) (wynik kontroli nagrań), wgrajMaterial(p, mid, nazwa, req), wgrajRaw(p, nazwa, req), wgrajInbox(nazwa, req), marka().
+ * Włącza serwer telefonu. api = funkcje panelu: rolki(), materialy(projekt), kontrola(projekt) (wynik kontroli nagrań), wgrajMaterial(p, mid, nazwa, req), wgrajRaw(p, nazwa, req), wgrajLektor(p, req) (zapis lektora + skrypt lektor), lektorTekst(p) ({tekst}), wgrajInbox(nazwa, req), marka().
  */
 export function wlaczTelefon(api) {
   if (T.serwer) { T.ostatni = Date.now(); return Promise.resolve(stanTelefonu()); }
@@ -78,6 +78,8 @@ export function wlaczTelefon(api) {
       if (req.method === "GET" && r) return json(res, api.materialy(decodeURIComponent(r[1])));
       r = p.match(/^\/api\/rolka\/([^/]+)\/kontrola$/);
       if (req.method === "GET" && r) return json(res, api.kontrola(decodeURIComponent(r[1])));
+      r = p.match(/^\/api\/rolka\/([^/]+)\/lektor-tekst$/);
+      if (req.method === "GET" && r) return json(res, api.lektorTekst(decodeURIComponent(r[1])));
       const nazwa = url.searchParams.get("nazwa");
       const zapisz = async (fn, gdzie) => {
         const w = await fn();
@@ -89,6 +91,8 @@ export function wlaczTelefon(api) {
       if (req.method === "POST" && r) return await zapisz(() => api.wgrajMaterial(decodeURIComponent(r[1]), r[2], nazwa, req), decodeURIComponent(r[1]));
       r = p.match(/^\/api\/rolka\/([^/]+)\/raw$/);
       if (req.method === "POST" && r) return await zapisz(() => api.wgrajRaw(decodeURIComponent(r[1]), nazwa, req), decodeURIComponent(r[1]));
+      r = p.match(/^\/api\/rolka\/([^/]+)\/lektor$/);
+      if (req.method === "POST" && r) return await zapisz(() => api.wgrajLektor(decodeURIComponent(r[1]), req), decodeURIComponent(r[1]));
       if (req.method === "POST" && p === "/api/inbox") return await zapisz(() => api.wgrajInbox(nazwa, req), "00_INBOX");
       return json(res, { blad: "Nie ma takiej ścieżki." }, 404);
     } catch (e) {

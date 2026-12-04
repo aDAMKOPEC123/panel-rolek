@@ -184,6 +184,17 @@ function sekcje(txt) {
   }
   return out;
 }
+// Tekst lektora: sekcja „Lektor…” z brief.md (punkty bez znaczników), a gdy jej nie ma, kwestie materiału L1 ze scenariusza.
+function tekstLektoraProjektu(projekt) {
+  const p = projektDir(projekt);
+  let sek = "";
+  try { sek = Object.entries(sekcje(czytajBrief(p).txt)).find(([k]) => /^Lektor/i.test(k))?.[1] || ""; } catch {}
+  const zSekcji = sek.split(/\n/).map((l) => l.replace(/^\s*(?:[-*]|\d+[.)])\s+/, "").replace(/\*\*/g, "").trim()).filter(Boolean).join("\n");
+  if (zSekcji) return zSekcji;
+  const l1 = (czytajJson(path.join(p, "scenariusz.json"), null)?.materialy || []).find((m) => m.id === "L1");
+  const tp = Array.isArray(l1?.teleprompter) ? l1.teleprompter : l1?.teleprompter ? [l1.teleprompter] : [];
+  return tp.map((k) => (typeof k === "string" ? k : k?.tekst || "")).filter((t) => t.trim()).join("\n");
+}
 function ustawSekcje(proj, tytul, tresc) {
   const p = path.join(proj, "brief.md");
   let txt = fs.readFileSync(p, "utf8");
@@ -865,8 +876,12 @@ const apiTelefonu = {
     const p = projektDir(projekt);
     const sc = czytajJson(path.join(p, "scenariusz.json"), null);
     const pola = (() => { try { return czytajBrief(p).pola; } catch { return {}; } })();
+    let rj = null;
+    try { rj = JSON.parse(fs.readFileSync(path.join(p, "kompozycja", "rolka.json"), "utf8")); } catch {}
     return {
       nazwa: projekt, tytul: pola["tytuł roboczy"] || projekt,
+      // przycisk „Lektor” na telefonie tylko przy vlogu naturalnym (rolka.json: vlog.naturalny) albo formacie 12
+      lektor: !!(rj?.vlog?.naturalny || Number(rj?.format) === 12),
       nagrania: listaPlikow(path.join(p, "raw")).length,
       materialy: (sc?.materialy || []).map((m) => ({
         id: m.id, nazwa_pliku: m.nazwa_pliku, typ: m.typ, opis: m.opis, jak: m.jak, czas: m.czas, obowiazkowy: m.obowiazkowy !== false,
@@ -879,6 +894,13 @@ const apiTelefonu = {
     };
   },
   wgrajMaterial, wgrajRaw, zapiszLektor,
+  lektorTekst: (projekt) => ({ tekst: tekstLektoraProjektu(projekt) }),
+  // zapis jedną funkcją zapiszLektor (jak w panelu), potem skrypt lektor uruchamiany po stronie serwera (telefon nie ma /api/uruchom)
+  wgrajLektor: async (projekt, req) => {
+    const w = await zapiszLektor(projekt, req);
+    const z = uruchomSkrypt("lektor", [projekt], projekt);
+    return { ...w, przetwarzam: true, zadanie: z.id };
+  },
   kontrola: (projekt) => czytajJson(PLIK_KONTROLI(projektDir(projekt)), {}),
   wgrajInbox: async (nazwaOrg, req) => {
     const org = bezpiecznaNazwa(nazwaOrg || "nagranie.mp4");

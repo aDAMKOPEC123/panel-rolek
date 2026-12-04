@@ -103,7 +103,8 @@ async function rolka(nazwa) {
   const R = ST.rolka;
   $("#tytul").firstChild.textContent = R.tytul;
   const cel = (mid) => `mat:${R.nazwa}:${mid}`;
-  $("#ekran").innerHTML = (R.materialy.length ? `<h2>Co nagrać</h2>` + R.materialy.map((m) => `
+  $("#ekran").innerHTML = (R.lektor ? `<h2>Lektor</h2><div class="karta"><b>🎙️ Głos do vloga</b><div class="meta">Czytasz tekst, nagrywasz sam głos, odsłuchujesz i wysyłasz. Komputer oczyści dźwięk.</div><div class="przyciski"><button class="btn" id="lektorOtworz">🎙️ Lektor</button></div></div>` : "")
+    + (R.materialy.length ? `<h2>Co nagrać</h2>` + R.materialy.map((m) => `
     <div class="karta"><div class="mat-naglowek"><b>${esc(m.id)} · ${esc(m.opis ? m.opis.split(/[.,]/)[0] : m.nazwa_pliku)}</b>${m.wgrane ? `<span class="chip ok">✓ ${m.wgrane}</span>` : m.obowiazkowy ? `<span class="chip">potrzebne</span>` : `<span class="chip">opcjonalne</span>`}</div>
       ${m.opis ? `<div class="meta">${esc(m.opis)}</div>` : ""}
       ${m.jak || m.czas ? `<div class="jak">📐 ${esc([m.jak, m.czas].filter(Boolean).join(" · "))}</div>` : ""}
@@ -114,6 +115,7 @@ async function rolka(nazwa) {
       <div class="przyciski">${przyciskPliku(`raw:${R.nazwa}`, "🎥 Nagraj", "environment", false)}${przyciskPliku(`raw:${R.nazwa}`, "🖼️ Z galerii", null, true)}</div></div>
     <p class="info">Wysyłka idzie przez Wi-Fi w pełnej jakości. Nie blokuj telefonu, dopóki pasek na dole nie skończy.</p>`;
   document.querySelectorAll("[data-tele]").forEach((b) => (b.onclick = () => teleprompter(R.materialy.find((m) => m.id === b.dataset.tele))));
+  const lo = $("#lektorOtworz"); if (lo) lo.onclick = () => lektor(R.nazwa);
   podepnijPliki();
 }
 // <label> z ukrytym input: „Nagraj” otwiera aparat (capture), „Z galerii” wybór wielu plików
@@ -170,6 +172,84 @@ function nastepny() {
   xhr.onload = () => { let j = {}; try { j = JSON.parse(xhr.responseText); } catch {} if (xhr.status === 200) { x.uwagi = j.kontrola?.uwagi || []; x.przygotowanie = !!j.przygotowanie; if (j.przedmioty?.sprawdzam?.length) { x.sprawdzam = j.przedmioty.sprawdzam; czekajPrzedmioty(x, j.plik); } koniec(true); } else koniec(false, j.blad || "błąd " + xhr.status); };
   xhr.onerror = () => koniec(false, "brak połączenia z komputerem");
   xhr.send(x.f);
+}
+// Lektor: tekst z brief.md w teleprompterze, nagranie samego głosu (MediaRecorder), odsłuch, wysyłka. Serwer zapisuje audio/lektor.<rozszerzenie>
+// i sam uruchamia czyszczenie. Safari na iPhonie nagrywa mp4/aac (m4a), Chrome webm/opus: format wybiera isTypeSupported.
+// Uwaga: przeglądarki dają mikrofon tylko na https albo localhost. Na http://192.168... mediaDevices nie ma, wtedy nagranie z aplikacji dyktafonu telefonu (przycisk zapasowy).
+let lektorStan = null;
+async function lektor(rolkaNazwa) {
+  let tekst = "";
+  try { tekst = (await get(`rolka/${encodeURIComponent(rolkaNazwa)}/lektor-tekst`)).tekst || ""; } catch {}
+  document.getElementById("lektorOkno")?.remove();
+  const o = document.createElement("div");
+  o.id = "lektorOkno";
+  o.style.cssText = "position:fixed;inset:0;z-index:15;background:var(--tlo);overflow:auto;padding:16px";
+  const moze = !!(navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined");
+  o.innerHTML = `<div class="karta"><b>🎙️ Nagraj lektora</b>
+    <div class="meta">Nagrywaj w ciszy, telefon blisko ust. ${tekst ? "Tekst otworzysz w teleprompterze." : "W brief.md nie ma sekcji „Lektor (teleprompter)”. Poproś Claude o tekst w panelu albo czytaj z głowy."}</div>
+    <div class="przyciski">${tekst ? `<button class="btn jasny" id="lkTp">📜 Tekst</button>` : ""}${moze ? `<button class="btn" id="lkStart">● Nagraj</button><button class="btn" id="lkStop" hidden>■ Stop</button>` : `<label class="btn">🎙️ Nagraj dyktafonem<input type="file" id="lkPlik" accept="audio/*" capture></label>`}</div>
+    <div class="info" id="lkCzas"></div>
+    <audio id="lkOdsluch" controls hidden style="width:100%"></audio>
+    <div class="przyciski"><button class="btn" id="lkWyslij" hidden>Wyślij do komputera</button><button class="btn jasny" id="lkJeszcze" hidden>Nagraj jeszcze raz</button><button class="btn jasny" id="lkZamknij">Zamknij</button></div>
+    <div class="info" id="lkInfo">${moze ? "" : "Ta przeglądarka nie daje mikrofonu na zwykłym adresie Wi-Fi. Nagraj w dyktafonie telefonu, przycisk otworzy go i wyśle nagranie."}</div></div>`;
+  document.body.appendChild(o);
+  const w = (s) => o.querySelector(s);
+  const info = (t) => (w("#lkInfo").textContent = t);
+  const L = lektorStan = { rec: null, strumien: null, blob: null, nazwa: "lektor.webm", url: null, zegar: null, t0: 0 };
+  const stopPlywa = (poka) => { document.getElementById("lkStopPlywa")?.remove(); if (!poka) return; const b = document.createElement("button"); b.id = "lkStopPlywa"; b.className = "btn"; b.textContent = "■ Stop nagrywania"; b.style.cssText = "position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:30;min-width:0;flex:none;box-shadow:0 4px 18px rgba(0,0,0,.35)"; b.onclick = () => { try { L.rec.stop(); } catch {} }; document.body.appendChild(b); };
+  const zwolnij = () => { clearInterval(L.zegar); stopPlywa(false); try { if (L.rec && L.rec.state !== "inactive") L.rec.stop(); } catch {} L.strumien?.getTracks().forEach((t) => t.stop()); L.strumien = null; };
+  const pokaz = (stan) => { // gotowy | nagrywa | odsluch
+    const s = w("#lkStart"), p = w("#lkStop"); if (s) s.hidden = stan !== "gotowy"; if (p) p.hidden = stan !== "nagrywa";
+    w("#lkOdsluch").hidden = stan !== "odsluch"; w("#lkWyslij").hidden = stan !== "odsluch"; w("#lkJeszcze").hidden = stan !== "odsluch";
+    const pl = w("#lkPlik"); if (pl) pl.closest("label").hidden = stan === "odsluch";
+  };
+  const mamy = (blob, nazwa) => {
+    L.blob = blob; L.nazwa = nazwa;
+    if (L.url) URL.revokeObjectURL(L.url);
+    L.url = URL.createObjectURL(blob); w("#lkOdsluch").src = L.url;
+    pokaz("odsluch");
+  };
+  if (w("#lkTp")) w("#lkTp").onclick = () => teleprompter({ teleprompter: [{ kiedy: "lektor", tekst }] });
+  if (w("#lkPlik")) w("#lkPlik").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) { info(`Nagrano ${MB(f.size)}. Odsłuchaj i wyślij albo nagraj jeszcze raz.`); mamy(f, f.name || "lektor.m4a"); } };
+  if (w("#lkStart")) w("#lkStart").onclick = async () => {
+    try { L.strumien = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
+    catch (e) { return info(e?.name === "NotFoundError" ? "Nie znaleziono mikrofonu." : e?.name === "NotReadableError" ? "Mikrofon jest zajęty przez inną aplikację." : "Brak zgody na mikrofon. Zezwól na mikrofon dla tej strony i spróbuj jeszcze raz."); }
+    const typ = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4;codecs=mp4a.40.2", "audio/mp4", "audio/ogg;codecs=opus"].find((t) => MediaRecorder.isTypeSupported(t));
+    const kawalki = [];
+    try { L.rec = new MediaRecorder(L.strumien, typ ? { mimeType: typ } : undefined); }
+    catch (e) { L.strumien.getTracks().forEach((t) => t.stop()); L.strumien = null; return info("Ta przeglądarka nie nagra dźwięku (" + (e?.message || e) + ")."); }
+    L.rec.ondataavailable = (e) => e.data.size && kawalki.push(e.data);
+    L.rec.onstop = () => {
+      stopPlywa(false); clearInterval(L.zegar);
+      const mt = (L.rec.mimeType || typ || "audio/webm").split(";")[0];
+      const ext = /mp4|aac|m4a/.test(mt) ? "m4a" : /ogg/.test(mt) ? "ogg" : "webm";
+      L.strumien?.getTracks().forEach((t) => t.stop());
+      info(`Nagrano ${Math.round((Date.now() - L.t0) / 1000)} s. Odsłuchaj i wyślij albo nagraj jeszcze raz.`);
+      mamy(new Blob(kawalki, { type: mt }), "lektor." + ext);
+    };
+    L.rec.start(); L.t0 = Date.now(); stopPlywa(true); pokaz("nagrywa"); info("");
+    L.zegar = setInterval(() => { w("#lkCzas").textContent = "● " + Math.round((Date.now() - L.t0) / 1000) + " s"; }, 500);
+  };
+  if (w("#lkStop")) w("#lkStop").onclick = () => { try { L.rec.stop(); } catch {} };
+  w("#lkJeszcze").onclick = () => { L.blob = null; w("#lkCzas").textContent = ""; info(""); pokaz("gotowy"); };
+  w("#lkZamknij").onclick = () => { zwolnij(); o.remove(); lektorStan = null; };
+  w("#lkWyslij").onclick = () => {
+    if (!L.blob) return;
+    const b = w("#lkWyslij"); b.disabled = true; info("Wysyłam…");
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API}rolka/${encodeURIComponent(rolkaNazwa)}/lektor`);
+    xhr.setRequestHeader("Content-Type", "application/octet-stream");
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) info("Wysyłam… " + Math.round(100 * e.loaded / e.total) + "%"); };
+    xhr.onerror = () => { b.disabled = false; info("✗ Brak połączenia z komputerem. Spróbuj jeszcze raz."); };
+    xhr.onload = () => {
+      let j = {}; try { j = JSON.parse(xhr.responseText); } catch {}
+      if (xhr.status !== 200) { b.disabled = false; return info("✗ " + (j.blad || "Błąd " + xhr.status)); }
+      zwolnij(); w("#lkWyslij").hidden = true; w("#lkJeszcze").hidden = true;
+      info("✓ Zapisane (" + j.plik + "), komputer przetwarza. Możesz zamknąć to okno.");
+    };
+    xhr.send(L.blob);
+  };
+  pokaz("gotowy");
 }
 // teleprompter: duży tekst na czarnym tle, przewijanie w stałym tempie (czytasz przed nagraniem albo z drugiego telefonu)
 let teleRaf = null, teleOst = 0, teleY = 0;
