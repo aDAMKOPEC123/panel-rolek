@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { wykryjRodzaj, planBezAI, walidujPlan, dlugoscPlanu, SCHEMAT_PLANU } from "../scripts/vlog-naturalny-plan.mjs";
+import { wykryjRodzaj, planBezAI, walidujPlan, dlugoscPlanu, SCHEMAT_PLANU, zlozRolke } from "../scripts/vlog-naturalny-plan.mjs";
 
 const zdanie = (id, dl, plik = "a.mp4") => ({ id, plik, tekst: id, od: 0, do: dl, segmenty: [[0, dl]], dl, slowa: [] });
 const okno = (id, { min = 600, twarz = false, tempo = 1, dl = 5, ocena = 0.5, zrodlo_godziny = "telefon" } = {}) => ({
@@ -183,4 +183,103 @@ test("walidujPlan: chwile wypadają przed mową, najniższa ocena pierwsza", () 
   assert.deepEqual(w.plan.pominiete_zdania, []);
   const zostaly = bloki(w.plan, "chwila").map((b) => b.przebitka);
   assert.ok(!zostaly.includes("P1") && zostaly.includes("P15"));
+});
+
+// --- zlozRolke ---
+const zd2 = (id, plik, od, doo, segmenty, min) => ({ id, plik, tekst: id, od, do: doo, segmenty, dl: segmenty.reduce((a, [x, y]) => a + y - x, 0), slowa: [], min });
+const zlozMowa = (extra = {}) => {
+  const zdania = [zd2("Z1", "proxy/M1.mp4", 0, 2, [[0, 2]], 600), zd2("Z2", "proxy/M1.mp4", 3, 5, [[3, 5]], 600)];
+  const okna = [okno("P1", { min: 600, dl: 6 })];
+  const plan = { bloki: [{ typ: "mowa", zdania: ["Z1", "Z2"], twarz: "cala", przebitki: [{ id: "P1", start_zdanie: "Z2", czas: 1.5 }] }], pominiete_zdania: [], uzasadnienie: "" };
+  return { rolka: { tytul: "T", znaczniki: [{ id: "x" }] }, rodzaj: "dzien", plan, zdania, okna, lektor: null, cel: 45, utworzono: "2026-12-04T00:00:00.000Z", ...extra };
+};
+
+test("zlozRolke: mowa z segmentami, przebitka start od zdania, pola zachowane", () => {
+  const wej = zlozMowa({ rolka: { tytul: "T", znaczniki: [{ id: "x" }], efekty: { punch_in: true } } });
+  const kopia = JSON.stringify(wej);
+  const r = zlozRolke(wej);
+  assert.equal(JSON.stringify(wej), kopia, "wejście bez zmian");
+  assert.equal(r.montaz, "naturalny"); assert.equal(r.format, 12);
+  assert.deepEqual(r.vlog, { rodzaj: "dzien", dlugosc_cel: 45, utworzono: "2026-12-04T00:00:00.000Z", naturalny: true });
+  assert.equal(r.tytul, "T"); assert.deepEqual(r.znaczniki, [{ id: "x" }]);
+  assert.equal(r.ujecia.length, 1);
+  const u = r.ujecia[0];
+  assert.deepEqual([u.src, u.od, u.do, u.dzwiek, u.glosnosc], ["proxy/M1.mp4", 0, 5, true, 1]);
+  assert.deepEqual(u.segmenty, [[0, 2], [3, 5]]);
+  assert.equal(u.przebitki[0].start, 2);
+  assert.equal(u.przebitki[0].src, "proxy/P1.mp4");
+  assert.deepEqual(r.napisy, { wlacz: true, zrodla: { "proxy/M1.mp4": "napisy/slowa/M1.json" } });
+  assert.deepEqual(r.efekty, { punch_in: true, zapetlenie: true, wytnij_cisze: false, tlo_z_nagran: true });
+});
+
+test("zlozRolke: twarz brak = przebitka od 0, poczatek = od końca pierwszego zdania", () => {
+  const a = zlozMowa(); a.plan.bloki[0].twarz = "brak";
+  assert.equal(zlozRolke(a).ujecia[0].przebitki[0].start, 0);
+  const b = zlozMowa(); b.plan.bloki[0].twarz = "poczatek"; b.plan.bloki[0].przebitki[0].start_zdanie = "Z1";
+  assert.equal(zlozRolke(b).ujecia[0].przebitki[0].start, 2);
+});
+
+test("zlozRolke: blok z dwóch plików = dwa ujęcia", () => {
+  const w = zlozMowa();
+  w.zdania[1] = zd2("Z2", "proxy/M2.mp4", 1, 4, [[1, 4]], 610);
+  const r = zlozRolke(w);
+  assert.equal(r.ujecia.length, 2);
+  assert.equal(r.ujecia[1].src, "proxy/M2.mp4");
+  assert.equal(r.ujecia[1].przebitki[0].start, 0);
+  assert.equal(Object.keys(r.napisy.zrodla).length, 2);
+});
+
+test("zlozRolke: chwila z tempem, dzwiek_wczesniej na mowie po chwili, tekst, przenikanie", () => {
+  const zdania = [zd2("Z1", "proxy/M1.mp4", 0, 3, [[0, 3]], 840)];
+  const okna = [okno("P1", { min: 600, tempo: 3, dl: 9 })];
+  const plan = { bloki: [
+    { typ: "chwila", przebitka: "P1", czas: 2, dzwiek: true },
+    { typ: "mowa", zdania: ["Z1"], twarz: "cala", przebitki: [] },
+    { typ: "tekst", tekst: "Rano", przy_bloku: 1 },
+  ], pominiete_zdania: [], uzasadnienie: "" };
+  const r = zlozRolke({ rolka: {}, rodzaj: "dzien", plan, zdania, okna, cel: 30 });
+  const [c, m] = r.ujecia;
+  assert.equal(c.tempo, 3); assert.equal(c.dzwiek, false); assert.equal(c.glosnosc, 0.8);
+  assert.equal(c.do - c.od, 2 * 3);
+  assert.equal(m.dzwiek_wczesniej, 0.3);
+  assert.equal(c.dzwiek_wczesniej, undefined);
+  assert.equal(c.przejscie_po, "przenikanie");
+  assert.deepEqual(r.sceny, [{ szablon: "tekst-natywny", start: 2.3, czas: 1.8, dane: { tekst: "Rano" } }]);
+});
+
+test("zlozRolke: przerwa 60 min = cięcie", () => {
+  const zdania = [zd2("Z1", "proxy/M1.mp4", 0, 3, [[0, 3]], 660)];
+  const plan = { bloki: [{ typ: "chwila", przebitka: "P1", czas: 2, dzwiek: true }, { typ: "mowa", zdania: ["Z1"], twarz: "cala", przebitki: [] }], pominiete_zdania: [], uzasadnienie: "" };
+  assert.equal(zlozRolke({ rolka: {}, rodzaj: "dzien", plan, zdania, okna: [okno("P1", { min: 600 })], cel: 30 }).ujecia[0].przejscie_po, "ciecie");
+});
+
+const lektorWej = (przebitki, okna) => ({
+  rolka: {}, rodzaj: "lektor", cel: 45, lektor: { src: "audio/lektor_ciety.wav", napisy: "napisy/lektor.json" }, okna,
+  zdania: [zd2("Z1", "audio/lektor_ciety.wav", 0, 4, [[0, 4]]), zd2("Z2", "audio/lektor_ciety.wav", 4, 8, [[4, 8]])],
+  plan: { bloki: [{ typ: "mowa", zdania: ["Z1", "Z2"], twarz: "brak", przebitki }], pominiete_zdania: [], uzasadnienie: "" },
+});
+
+test("zlozRolke lektor: voiceover, napisy, ujęcia cicho pod głosem", () => {
+  const r = zlozRolke(lektorWej([{ id: "P1", start_zdanie: "Z1", czas: 4 }, { id: "P2", start_zdanie: "Z2", czas: 4 }], [okno("P1"), okno("P2")]));
+  assert.deepEqual(r.voiceover, { src: "audio/lektor_ciety.wav", start: 0 });
+  assert.deepEqual(r.napisy, { wlacz: true, plik: "napisy/lektor.json", zrodlo: "audio/lektor_ciety.wav" });
+  assert.equal(r.ujecia.length, 2);
+  for (const u of r.ujecia) { assert.equal(u.dzwiek, true); assert.equal(u.glosnosc, 0.15); assert.equal(u.stopklatka, undefined); }
+});
+
+test("zlozRolke lektor R9: przebitki rozciągnięte do okna, reszta luki = stopklatka", () => {
+  // lektor 8 s, przebitki 2 + 2 s; okno P1 ma 3 s, P2 ma 2 s: P1 -> 3 s, P2 zostaje 2 s, stopklatka 3 s
+  const r = zlozRolke(lektorWej([{ id: "P1", start_zdanie: "Z1", czas: 2 }, { id: "P2", start_zdanie: "Z2", czas: 2 }], [okno("P1", { dl: 3 }), okno("P2", { dl: 2 })]));
+  const dur = (u) => u.do - u.od;
+  assert.equal(dur(r.ujecia[0]), 3);
+  assert.equal(dur(r.ujecia[1]), 2);
+  assert.deepEqual(r.ujecia[1].stopklatka, { czas: 3 });
+  const suma = r.ujecia.reduce((a, u) => a + dur(u) + (u.stopklatka?.czas || 0), 0);
+  assert.equal(suma, 8);
+});
+
+test("zlozRolke lektor R9: gdy okna pokrywają całość, bez stopklatki", () => {
+  const r = zlozRolke(lektorWej([{ id: "P1", start_zdanie: "Z1", czas: 2 }], [okno("P1", { dl: 10 })]));
+  assert.equal(r.ujecia[0].do - r.ujecia[0].od, 8);
+  assert.equal(r.ujecia[0].stopklatka, undefined);
 });

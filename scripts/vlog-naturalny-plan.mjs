@@ -1,5 +1,5 @@
 // Vlog naturalny: czysty moduł (bez I/O). Rodzaj vloga, plan bez AI, walidacja planu od Claude.
-// Złożenie rolka.json (zlozRolke) dochodzi w kolejnym zadaniu.
+// Złożenie rolka.json (zlozRolke).
 
 /**
  * @typedef {{id:string, plik:string, tekst:string, od:number, do:number, segmenty:number[][], dl:number, slowa:any[], min?:number}} Zdanie
@@ -298,4 +298,188 @@ export function walidujPlan(planWej, { rodzaj, zdania, okna, cel = 45, zgoda = "
 
   if (!plan.bloki.length && !bledy.length) bledy.push("Po poprawkach plan nie ma żadnych bloków.");
   return { plan, poprawki, bledy };
+}
+
+// ---------------------------------------------------------------------------
+// Składanie rolka.json z planu
+// ---------------------------------------------------------------------------
+
+export const PRZERWA_PRZENIKANIE_MIN = 90;
+const dlSeg = (segmenty) => segmenty.reduce((a, [od, doo]) => a + (doo - od), 0);
+const nazwaBazowa = (p) => String(p).split(/[\\/]/).pop().replace(/\.[^.]+$/, "");
+
+// Przebitka jako wpis `przebitki` ujęcia (czas rolki, `czas` = na ekranie).
+const wpisPrzebitki = (o, start, czas) => ({
+  src: o.src, od: o.od, start: r2(start), czas: r2(czas), ...(o.tempo_propozycja > 1 ? { tempo: o.tempo_propozycja } : {}),
+});
+
+// Blok mowy (nie lektor): kolejne ujęcia, po jednym na ciąg zdań z tego samego pliku.
+function ujeciaMowy(b, zd, ok) {
+  const zdania = b.zdania.map((id) => zd.get(id)).filter(Boolean);
+  const serie = [];
+  for (const z of zdania) {
+    const s = serie[serie.length - 1];
+    if (s && s.plik === z.plik) s.zdania.push(z); else serie.push({ plik: z.plik, zdania: [z] });
+  }
+  const ujecia = serie.map((s) => {
+    const segmenty = s.zdania.flatMap((z) => z.segmenty.map((x) => [...x]));
+    return {
+      src: s.plik, od: s.zdania[0].od, do: s.zdania[s.zdania.length - 1].do, segmenty,
+      dzwiek: true, glosnosc: 1, przebitki: [], _dl: dlSeg(segmenty), _s: s,
+    };
+  });
+  const gdzie = (idZdania) => {
+    for (const u of ujecia) {
+      let off = 0;
+      for (const z of u._s.zdania) { if (z.id === idZdania) return { u, off }; off += dlSeg(z.segmenty); }
+    }
+    return null;
+  };
+  const pierwszeKoniec = ujecia.length ? dlSeg(ujecia[0]._s.zdania[0].segmenty) : 0;
+  (b.przebitki || []).forEach((p, i) => {
+    const o = ok.get(p.id);
+    const g = gdzie(p.start_zdanie) || (ujecia[0] ? { u: ujecia[0], off: 0 } : null);
+    if (!o || !g) return;
+    let { u, off } = g;
+    if (b.twarz === "brak" && i === 0) { u = ujecia[0]; off = 0; }
+    else if (b.twarz === "poczatek" && u === ujecia[0]) off = Math.max(off, pierwszeKoniec);
+    const czas = Math.min(p.czas, u._dl - off);
+    if (czas > 0.05) u.przebitki.push(wpisPrzebitki(o, off, czas));
+  });
+  for (const u of ujecia) { u.przebitki.sort((a, c) => a.start - c.start); delete u._dl; delete u._s; }
+  return ujecia;
+}
+
+// Lektor: obraz = przebitki po kolei na osi uciętego lektora, całość pokrywa długość lektora (R9).
+function ujeciaLektora(plan, zd, ok) {
+  const poczatki = new Map(); let t = 0;
+  for (const b of plan.bloki) {
+    if (b.typ !== "mowa") continue;
+    for (const id of b.zdania) { const z = zd.get(id); if (!z) continue; poczatki.set(id, t); t += z.dl; }
+  }
+  const L = t;
+  const pozycje = [];
+  for (const b of plan.bloki) {
+    if (b.typ !== "mowa") continue;
+    for (const p of b.przebitki || []) {
+      const o = ok.get(p.id);
+      if (!o) continue;
+      const maxEkran = dlOkna(o);
+      pozycje.push({ o, s: poczatki.get(p.start_zdanie) ?? 0, max: maxEkran, d: Math.min(p.czas, maxEkran) });
+    }
+  }
+  pozycje.sort((a, c) => a.s - c.s);
+  // 1. wyrównanie do początków zdań: luka przed następną przebitką zamyka rozciągnięcie poprzedniej
+  let kursor = 0;
+  pozycje.forEach((x, i) => {
+    if (i > 0 && kursor < x.s - 1e-6) {
+      const p = pozycje[i - 1];
+      const dodaj = Math.min(x.s - kursor, p.max - p.d);
+      p.d += dodaj; kursor += dodaj;
+    }
+    kursor += x.d;
+  });
+  // 2. reszta luki do długości lektora: rozciągnięcie do pełnej długości okna, potem stopklatka
+  let luka = L - pozycje.reduce((a, x) => a + x.d, 0);
+  for (const x of pozycje) {
+    if (luka <= 1e-6) break;
+    const dodaj = Math.min(luka, x.max - x.d);
+    x.d += dodaj; luka -= dodaj;
+  }
+  const ujecia = pozycje.map((x) => {
+    const tempo = x.o.tempo_propozycja > 1 ? x.o.tempo_propozycja : 1;
+    return {
+      src: x.o.src, od: x.o.od, do: r2(x.o.od + x.d * tempo),
+      ...(tempo > 1 ? { tempo, dzwiek: false } : { dzwiek: true, glosnosc: 0.15 }),
+    };
+  });
+  if (luka > 0.01 && ujecia.length) ujecia[ujecia.length - 1].stopklatka = { czas: r2(luka) };
+  return ujecia;
+}
+
+/**
+ * Plan -> nowy rolka.json (bez I/O, nie zmienia wejścia).
+ * `lektor` = {src, napisy} albo null; zdania lektora leżą na osi uciętego lektora (ich `dl` składa się na oś).
+ */
+export function zlozRolke({ rolka = {}, rodzaj, plan, zdania, okna, lektor = null, cel, utworzono }) {
+  const zd = new Map(zdania.map((z) => [z.id, z]));
+  const ok = new Map(okna.map((o) => [o.id, o]));
+  const wyjscie = structuredClone(rolka || {});
+  const blokiCzasowe = plan.bloki.filter((b) => b.typ !== "tekst");
+  const tekst = plan.bloki.filter((b) => b.typ === "tekst");
+  const poczatkiBlokow = new Map(); // blok -> {start, min}
+  let ujecia = [];
+  const sceny = [];
+  const zrodla = {};
+
+  if (rodzaj === "lektor" && lektor) {
+    ujecia = ujeciaLektora(plan, zd, ok);
+    let t = 0;
+    for (const b of plan.bloki) {
+      if (b.typ !== "mowa") continue;
+      poczatkiBlokow.set(b, { start: t });
+      t += b.zdania.reduce((a, id) => a + (zd.get(id)?.dl || 0), 0);
+    }
+  } else {
+    let t = 0, poprzedniaChwila = false;
+    blokiCzasowe.forEach((b, i) => {
+      let grupa = [];
+      let dl = 0, min = null;
+      if (b.typ === "mowa") {
+        grupa = ujeciaMowy(b, zd, ok);
+        dl = b.zdania.reduce((a, id) => a + (zd.get(id)?.dl || 0), 0);
+        min = zd.get(b.zdania[0])?.min;
+        if (poprzedniaChwila && grupa.length) grupa[0].dzwiek_wczesniej = 0.3;
+        for (const u of grupa) zrodla[u.src] = `napisy/slowa/${nazwaBazowa(u.src)}.json`;
+      } else {
+        const o = ok.get(b.przebitka);
+        if (o) {
+          const tempo = o.tempo_propozycja > 1 ? o.tempo_propozycja : 1;
+          grupa = [{
+            src: o.src, od: o.od, do: r2(o.od + b.czas * tempo),
+            dzwiek: tempo > 1 ? false : b.dzwiek !== false, glosnosc: 0.8, ...(tempo > 1 ? { tempo } : {}),
+          }];
+          dl = b.czas; min = o.min;
+        }
+      }
+      poczatkiBlokow.set(b, { start: t, min });
+      t += dl;
+      poprzedniaChwila = b.typ === "chwila" && grupa.length > 0;
+      if (grupa.length) grupa[grupa.length - 1]._blok = i;
+      ujecia.push(...grupa);
+    });
+    // przejścia: cięcie, przy dużej przerwie godzin przenikanie
+    ujecia.forEach((u, i) => {
+      if (i === ujecia.length - 1) { delete u._blok; return; }
+      u.przejscie_po = "ciecie";
+      if (u._blok !== undefined) {
+        const a = poczatkiBlokow.get(blokiCzasowe[u._blok]);
+        const nast = blokiCzasowe.slice(u._blok + 1).map((b) => poczatkiBlokow.get(b)).find(Boolean);
+        if (Number.isFinite(a?.min) && Number.isFinite(nast?.min) && nast.min - a.min > PRZERWA_PRZENIKANIE_MIN) u.przejscie_po = "przenikanie";
+      }
+      delete u._blok;
+    });
+  }
+  if (rodzaj === "lektor" && lektor) ujecia.forEach((u, i) => { if (i < ujecia.length - 1) u.przejscie_po = "ciecie"; });
+
+  for (const t of tekst) {
+    const b = blokiCzasowe[t.przy_bloku];
+    const start = (poczatkiBlokow.get(b)?.start ?? 0) + 0.3;
+    sceny.push({ szablon: "tekst-natywny", start: r2(start), czas: 1.8, dane: { tekst: t.tekst } });
+  }
+
+  wyjscie.montaz = "naturalny";
+  wyjscie.format = 12;
+  wyjscie.vlog = { rodzaj, dlugosc_cel: cel, utworzono: utworzono || new Date().toISOString(), naturalny: true };
+  wyjscie.ujecia = ujecia;
+  wyjscie.sceny = sceny;
+  if (rodzaj === "lektor" && lektor) {
+    wyjscie.voiceover = { src: lektor.src, start: 0 };
+    wyjscie.napisy = { wlacz: true, plik: lektor.napisy, zrodlo: lektor.src };
+  } else {
+    delete wyjscie.voiceover;
+    wyjscie.napisy = { wlacz: true, zrodla };
+  }
+  wyjscie.efekty = { ...(wyjscie.efekty || {}), zapetlenie: true, wytnij_cisze: false, tlo_z_nagran: true };
+  return wyjscie;
 }
