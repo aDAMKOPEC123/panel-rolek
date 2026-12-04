@@ -10,10 +10,12 @@
 | `ujecia` | lista ujęć A-roll po kolei (niżej) |
 | `sceny` | nakładki i plansze z szablonów (niżej) |
 | `napisy` | napisy z mowy (niżej) |
-| `voiceover` | `{src, start, od, glosnosc}` mowa pod całością (`od` = start w pliku) |
+| `voiceover` | `{src, start, od, glosnosc}` mowa pod całością (`od` = start w pliku); w vlogu naturalnym rodzaju lektor `{src: "audio/lektor_ciety.wav", start: 0}` |
 | `muzyka` | `{src, glosnosc}` tylko z licencją, inaczej `null` |
 | `efekty` | `{nazwa: true/false}` (niżej) |
 | `montaz` | `"naturalny"` = jak u vlogerki (zloz sam upraszcza sceny i efekty), brak = reklamowy |
+| `format` | numer formatu; `12` = vlog naturalny (ustawia `vlog-naturalny`), `11` = vlog w rytmie muzyki |
+| `vlog` | `{rodzaj: dzien\|lektor\|opowiesc, dlugosc_cel, utworzono, naturalny: true}` (ustawia `vlog-naturalny`; panel pokazuje po tym kartę vloga); w rytmie muzyki inne pola (`vlog.mjs`); nie wpisuj ręcznie |
 | `styl` | id zestawu z `02_BRAND/style/` (brak = marka) |
 | `ruch` | klasyczny \| miekki \| elegancki \| sprezysty \| dynamiczny |
 | `zajawka` | `{src, od, kadr}` własne 0,8 s efektu na start (gdy `efekty.zajawka`) |
@@ -30,18 +32,18 @@ Wideo: `{src: "proxy/M3_x.mp4", od, do}`. Zdjęcie: `{src: "raw/po.jpg", czas}`.
 | `przejscie_kierunek` | whip: lewo \| prawo \| gora \| dol (brak = z ruchu) |
 | `przejscie_obiekt` | id obiektu dla przez_przedmiot |
 | `przejscie_recznie` | true = AI (przejscia, gesty-auto) nie rusza |
-| `dzwiek` | true = dźwięk z nagrania (mowa w ujęciu); `glosnosc` |
+| `dzwiek` | true = dźwięk z nagrania (mowa w ujęciu); `glosnosc` (w montażu naturalnym dźwięk idzie osobnymi kawałkami z wyciszeniem 25 ms) |
 | `dzwiek_wczesniej` | s, J-cut: dźwięk wchodzi przed obrazem |
 | `tempo` | 2 = 2x szybciej (bez dźwięku) |
 | `krzywa` | "efekt" \| "rozped" \| "hamowanie" \| `[[t, tempo], …]` (t od `od`, tempo 0,5-4) |
-| `skala` | stałe powiększenie (1,08 maskuje skok) |
+| `skala` | stałe powiększenie (1,08 maskuje skok; w montażu naturalnym kawałki `segmenty` dostają skalę 1, bez przybliżeń) |
 | `segmenty` | `[[od, do], …]` mikrocięcia jednej kwestii |
 | `kwestia` | "M1.1" kwestia z `napisy/kwestie.json` |
-| `przebitki` | `[{src, od, start, czas, tempo}]` obraz nad głosem, `start` od początku ujęcia |
+| `przebitki` | `[{src, od, start, czas, tempo}]` obraz nad głosem, `start` od początku ujęcia, `czas` = na ekranie, `tempo` (opcjonalne, 2-3) = przyspieszenie, z pliku idzie `czas × tempo` s |
 | `kadr` | `{x, y, skala}` stały kadr; albo `{twarz: "oczy"}` / `{przedmiot: "stopa"}` (skala sama) |
 | `zoom_na` | `{x, y, skala, start, czas}` najazd; albo `{twarz: "brwi", start}` / `{przedmiot: "wkładka", start}` |
 | `operator_na` | "dłoń" = operator kamery prowadzi przedmiot (z `efekty.operator`) |
-| `stopklatka` | `{czas}` ostatnia klatka stoi |
+| `stopklatka` | `{czas}` ostatnia klatka stoi (w vlogu naturalnym lektora wypełnia lukę, gdy zabrakło ujęć) |
 | `sledzenie` | `[{plik \| twarz \| obiekt, element: kolko\|punkt\|strzalka\|etykieta, tekst, start, czas}]`; twarz: `{element: "proporcje", strona: obie\|lewa\|prawa, etykiety}`, `{element: "obrys", twarz: brwi\|brew_lewa\|brew_prawa\|rzesy}` |
 | `obiekty` | `[{id, efekt: reflektor\|poswiata\|tekst_za\|obrys\|aureola\|iskry, tekst, tekst_y, sila, start, czas, auto}]` id z `npm run obiekt` / `obiekty-auto` |
 | `napisy_na` | `[{plik, tekst, start, czas}]` napis na powierzchni (`scripts/plaszczyzna.py`) |
@@ -71,7 +73,7 @@ Kotwice twarzy: brwi, brew_lewa/prawa_poczatek/luk/koniec/srodek, oczy, rzesy_le
 
 ## Efekty (`efekty`)
 
-wytnij_cisze, zajawka, bodziec, punch_in, emoji, dzwieki, wycisz_muzyke, pasek_postepu, zapetlenie, operator (wirtualny operator kamery), rozmycie_ruchu, ambient (+ `ambient_glosnosc`), czysty_glos, korekta_obrazu, kadr_auto, odszumianie_ai, grading.
+wytnij_cisze, zajawka, bodziec, punch_in, emoji, dzwieki, wycisz_muzyke, pasek_postepu, zapetlenie, operator (wirtualny operator kamery), rozmycie_ruchu, ambient (+ `ambient_glosnosc`), `tlo_z_nagran` (tylko montaż naturalny: ciągłe tło pomieszczenia z najcichszych miejsc własnych nagrań, brak ciszy = zwykły ambient; ustawia `vlog-naturalny`), czysty_glos, korekta_obrazu, kadr_auto, odszumianie_ai, grading.
 
 ## Przykład
 
