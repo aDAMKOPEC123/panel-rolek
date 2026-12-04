@@ -1,33 +1,28 @@
 // Spójny kolor ujęć: balans bieli i jasność każdego klipu wideo z rolki dopasowane do ujęcia wzorcowego.
-//   npm run kolor -- <projekt> [--wzor proxy/<klip>.mp4] [--sila 70] [--podmien] [--tylko-pomiar]
+//   npm run kolor -- <projekt> [--wzor proxy/<klip>.mp4] [--sila 70] [--podmien] [--tylko-pomiar] [--tylko a.mp4,b.mp4]
 // Pomiar: 6 klatek z używanego fragmentu (od-do), średnie kanały R,G,B pikseli o średniej jasności
 // (bez prześwietleń i cieni), jasność. Wzór: wskazany albo klip najbliższy medianie (najbardziej „typowy”).
 // Korekta delikatna: wzmocnienia kanałów 0,88-1,12 (balans bieli), jasność ±0,05. Bez nasycenia i wygładzania.
 // Wynik: proxy/<klip>_kolor.mp4 (dźwięk bez zmian) + kompozycja/kolor.json (pomiary i korekty).
 import fs from "node:fs";
 import path from "node:path";
+import { uzyciaKlipow } from "./kolor-uzycia.mjs";
 import { blad, ok, info, uwaga, znajdzProjekt, uruchom, ffprobe, wczytajRolke, ROZSZ_WIDEO } from "./lib.mjs";
 
 const args = process.argv.slice(2);
 const flaga = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args.splice(i, 2)[1] : d; };
 const wzorArg = flaga("--wzor", null), SILA = Math.min(1, Math.max(0, (Number(flaga("--sila", 70)) || 70) / 100));
+const tylkoArg = flaga("--tylko", null);
 const podmien = args.includes("--podmien"), tylkoPomiar = args.includes("--tylko-pomiar");
 const proj = znajdzProjekt(args.find((a) => !a.startsWith("--")));
 const rolka = wczytajRolke(proj);
 const r3 = (x) => Math.round(x * 1000) / 1000;
 
-// klipy wideo z ujęć (bez plansz, zdjęć i wersji już wyrównanych drugi raz)
-const uzycia = new Map();
-for (const u of rolka.ujecia || []) {
-  if (!u.src || !ROZSZ_WIDEO.test(u.src)) continue;
-  const baza = u.src.replace(/_kolor\.mp4$/, ".mp4");
-  const p = path.join(proj, fs.existsSync(path.join(proj, baza)) ? baza : u.src);
-  if (!fs.existsSync(p)) continue;
-  const k = path.relative(proj, p).split(path.sep).join("/");
-  const e = uzycia.get(k) || { plik: k, zakresy: [] };
-  e.zakresy.push([Number(u.od || 0), u.do != null ? Number(u.do) : null]);
-  uzycia.set(k, e);
-}
+// klipy wideo z ujęć i przebitek (bez plansz, zdjęć i wersji już wyrównanych drugi raz)
+// --tylko: mierzone i poprawiane są tylko wskazane klipy (+ wzór, który jest tylko mierzony),
+// reszta (np. nagrania z mową, których nazwy trzymają napisy) zostaje bez zmian.
+const tylko = tylkoArg ? tylkoArg.split(",").map((s) => s.trim()).filter(Boolean) : null;
+const uzycia = uzyciaKlipow(rolka, { tylko, wzor: wzorArg, rozsz: ROZSZ_WIDEO, istnieje: (rel) => fs.existsSync(path.join(proj, rel)) });
 if (uzycia.size < 2) blad("Do wyrównania potrzebne są co najmniej 2 różne klipy wideo w ujęciach.", "Dodaj ujęcia w kroku Nagrania.");
 
 function pomiar(rel, zakresy) {
@@ -51,7 +46,7 @@ info(`Mierzę kolor ${uzycia.size} klipów...`);
 const pom = [...uzycia.values()].map((e) => pomiar(e.plik, e.zakresy)).filter(Boolean);
 const med = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
 const mRG = med(pom.map((x) => x.rg)), mBG = med(pom.map((x) => x.bg)), mY = med(pom.map((x) => x.y));
-const wzor = wzorArg ? pom.find((x) => x.plik === wzorArg) : pom.reduce((a, x) => (Math.hypot(x.rg - mRG, x.bg - mBG, (x.y - mY) * 0.5) < Math.hypot(a.rg - mRG, a.bg - mBG, (a.y - mY) * 0.5) ? x : a));
+const wzor = wzorArg ? pom.find((x) => x.plik === wzorArg.replace(/_kolor\.mp4$/, ".mp4")) : pom.reduce((a, x) => (Math.hypot(x.rg - mRG, x.bg - mBG, (x.y - mY) * 0.5) < Math.hypot(a.rg - mRG, a.bg - mBG, (a.y - mY) * 0.5) ? x : a));
 if (!wzor) blad(`Nie ma klipu ${wzorArg} w ujęciach.`);
 const klamra = (v, a, b) => Math.min(b, Math.max(a, v));
 const korekty = pom.map((x) => {
