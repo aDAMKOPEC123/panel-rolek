@@ -32,7 +32,7 @@ function seria(plik, vf, klucze) {
 }
 
 // Głośność momentary (LUFS) w czasie (nie to samo co lib.mjs glosnosc: całkowita).
-function glosnoscMomentary(plik) {
+export function glosnoscMomentary(plik) {
   const r = uruchom("ffmpeg", ["-hide_banner", "-nostats", "-i", plik, "-vn", "-af", "ebur128=metadata=1,ametadata=print:key=lavfi.r128.M:file=-", "-f", "null", "-"], { cicho: true, timeout: 10 * 60 * 1000 });
   const out = []; let t = null;
   for (const l of r.stdout.split(/\r?\n/)) { const a = l.match(/pts_time:([\d.]+)/); if (a) t = Number(a[1]); const b = l.match(/lavfi\.r128\.M=(-?[\d.]+)/); if (b && t != null) out.push({ t, M: Number(b[1]) }); }

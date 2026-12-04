@@ -19,6 +19,7 @@ import { mapaTwarzy, punktyKotwicy, pozycjaKotwicy, klatkiTwarzy, wielkoscTwarzy
 import { klipZKrzywa } from "./krzywa-tempa.mjs";
 import { przedmiotZeSlowa } from "./katalog-funkcji.mjs";
 import { rozlozSegmenty } from "./segmenty.mjs";
+import { kawalkiDzwieku, tloZNagran } from "./dzwiek-ujec.mjs";
 import { wczytajMape, zbudujMape, pojecieZNazwy, zapewnijMape, punktPrzedmiotu, torPrzedmiotu, skalaNaPrzedmiot, nazwaPojecia } from "./mapa-przedmiotow.mjs";
 
 const args = process.argv.slice(2);
@@ -1316,7 +1317,21 @@ for (const u of uj) for (const f of u.foley) {
   efektyHtml.push(`<audio id="foley${nFoley}" class="clip" src="${sfxPlik(`foley_${f.typ}_wlasny.wav`, def.a)}" data-start="${t0}" data-duration="${def.d}" data-track-index="${60 + (nFoley % 4)}" data-volume="${vol(Number(f.glosnosc ?? 0.5))}"></audio>`);
 }
 if (nFoley) efektyOpis.push(`dźwięki zabiegu: ${nFoley}`);
-if (ef.ambient) {
+// Montaż naturalny + efekty.tlo_z_nagran: ciągłe tło pomieszczenia z najcichszych miejsc własnych nagrań rolki
+// (scripts/dzwiek-ujec.mjs). Za mało ciszy w nagraniach -> zwykły ambient gabinetu.
+let tloWlasne = false;
+if (NAT && ef.tlo_z_nagran) {
+  const pliki = uj.filter((u) => u.typ === "wideo" && u.zrodlo).map((u) => path.isAbsolute(u.zrodlo) ? u.zrodlo : path.join(proj, u.zrodlo));
+  try {
+    const t = pliki.length ? tloZNagran({ pliki, katalogAssets: path.join(KOMP, "assets"), cachePlik: path.join(baza, ".glosnosc-nagran.json"), dlugosc: D }) : { plik: null };
+    if (t.plik) {
+      efektyHtml.push(`<audio id="tlo" class="clip" src="assets/${path.basename(t.plik)}" data-start="0" data-duration="${r3(D)}" data-track-index="65" data-volume="${vol(1)}"></audio>`);
+      efektyOpis.push(`tło z nagrań (${t.fragmenty.length} cichych miejsc, ${r3(t.fragmenty.reduce((s, f) => s + f.do - f.od, 0))} s)`);
+      tloWlasne = true;
+    } else uwaga("Tło z nagrań: za mało ciszy w nagraniach (potrzeba co najmniej 2 s). Daję szum gabinetu.");
+  } catch (e) { uwaga(`Tło z nagrań nie wyszło (${String(e.message).slice(0, 160)}). Daję szum gabinetu.`); }
+}
+if (ef.ambient || (NAT && ef.tlo_z_nagran && !tloWlasne)) {
   // cichy szum pomieszczenia (różowy szum, bez basu i sykliwych góry) + bardzo cichy „pokój” 120 Hz
   const src = sfxPlik("ambient_gabinet_wlasny.wav", ["-f", "lavfi", "-i", "anoisesrc=d=120:c=pink:a=0.5:r=48000:seed=7", "-f", "lavfi", "-i", "sine=f=120:d=120:r=48000", "-filter_complex", "[0]highpass=f=180,lowpass=f=3500,volume=0.5[n];[1]volume=0.015[h];[n][h]amix=inputs=2:normalize=0"]);
   efektyHtml.push(`<audio id="ambient" class="clip" src="${src}" data-start="0" data-duration="${r3(Math.min(D, 120))}" data-track-index="65" data-volume="${vol(Number(ef.ambient_glosnosc ?? 0.06))}"></audio>`);
@@ -1381,13 +1396,18 @@ function wKadrze(k, el) {
   const y = Math.min(H - H / 2 / s, Math.max(H / 2 / s, Number(k.y)));
   return `<div class="uj-kadr"><div class="uj-kadr-in" style="transform:translate(${r3(W / 2 - s * x)}px, ${r3(H / 2 - s * y)}px) scale(${s})">${el}</div></div>`;
 }
+// Montaż naturalny: dźwięk ujęć jako osobne kawałki z wyciszeniem 25 ms na każdym brzegu (natywne data-fade-in/out
+// HyperFrames), żeby mikrocięcia mowy nie trzaskały. Wideo ujęć wtedy zawsze wyciszone.
+if (NAT) kawalkiDzwieku(uj.map((u) => u.typ === "wideo" ? u : { ...u, dzwiek: false })).forEach((k, n) => {
+  efektyHtml.push(`<audio id="dzwiek-ujec-${n + 1}" class="clip" src="${k.src}" data-start="${k.start}" data-duration="${k.dur}" data-media-start="${k.od}" data-track-index="${30 + (n % 2)}" data-volume="${vol(k.vol)}" data-fade-in="0.025" data-fade-out="0.025"></audio>`);
+});
 const ujHtml = uj.map((u, n) => {
   const z = n + 1;
   let el;
   if (u.typ === "wideo") {
-    const w = u.dzwiek && n > 0 ? Math.min(u.wczesniej, u.od, uj[n - 1].dur - 0.1) : 0;
+    const w = !NAT && u.dzwiek && n > 0 ? Math.min(u.wczesniej, u.od, uj[n - 1].dur - 0.1) : 0;
     if (w > 0.02) efektyHtml.push(`<audio id="uja${u.i}" class="clip" src="${u.src}" data-start="${r3(u.start - w)}" data-duration="${r3(u.dur + w)}" data-media-start="${r3(u.od - w)}" data-track-index="${30 + u.i}" data-volume="${vol(u.glosnosc)}"></audio>`);
-    const dzw = u.dzwiek && !(w > 0.02) ? `data-has-audio="true" data-volume="${vol(u.glosnosc)}"` : "muted";
+    const dzw = !NAT && u.dzwiek && !(w > 0.02) ? `data-has-audio="true" data-volume="${vol(u.glosnosc)}"` : "muted";
     el = `<video id="u${u.i}" class="clip uj-media" src="${u.src}" data-start="${u.start}" data-duration="${u.dur}" data-media-start="${r3(u.od)}"${u.tempo !== 1 ? ` data-playback-rate="${u.tempo}"` : ""} data-track-index="1"${grading(u.zrodlo)} ${dzw} playsinline></video>`;
   } else if (u.typ === "obraz") {
     el = `<img id="u${u.i}" class="clip uj-media" src="${u.src}" data-start="${u.start}" data-duration="${u.dur}" data-track-index="1" alt="" />`;
