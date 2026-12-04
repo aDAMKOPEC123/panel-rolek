@@ -10,6 +10,7 @@
     "normalizuj": "node scripts/normalizuj.mjs",
     "transkrybuj": "node scripts/transkrybuj.mjs",
     "dopasuj-kwestie": "node scripts/dopasuj-kwestie.mjs",
+    "lektor": "node scripts/lektor.mjs",
     "wytnij-tlo": "node scripts/wytnij-tlo.mjs",
     "zloz": "node scripts/zloz.mjs",
     "podglad": "node scripts/podglad.mjs",

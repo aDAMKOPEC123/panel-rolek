@@ -17,6 +17,7 @@ import {
   uruchom, blad, ok, info, uwaga, szary, wczytajConfig, znajdzProjekt, ffprobe, wymagaj, IS_WIN, q, ROOT,
   ROZSZ_WIDEO, ROZSZ_AUDIO, ROZSZ_OBRAZ,
 } from "./lib.mjs";
+import { GLOS, GLOS_AI, pythonOdszumiania, odszumAI } from "./czysty-glos.mjs";
 
 const cfg = wczytajConfig();
 const args = process.argv.slice(2);
@@ -41,16 +42,7 @@ const GRADINGI = {
 const nazwaGradingu = args.includes("--bez-gradingu") || rolkaEf.grading === false ? null : (typeof rolkaEf.grading === "string" ? rolkaEf.grading : cfg.obraz?.grading || null);
 const GRADING = nazwaGradingu ? GRADINGI[nazwaGradingu] || null : null;
 if (nazwaGradingu && !GRADING) uwaga(`Nieznany grading "${nazwaGradingu}". Dostępne: ${Object.keys(GRADINGI).join(", ")}.`);
-// Łańcuch głosu: dudnienie i trzaski mikrofonu < 80 Hz, szum tła gabinetu, syknięcia s/sz/cz, wyrównanie dynamiki.
-const GLOS = "highpass=f=80,afftdn=nr=10:nf=-40:tn=1,deesser=i=0.3,acompressor=threshold=-22dB:ratio=2.5:attack=8:release=160:makeup=1.5";
-// Po odszumianiu AI szum jest już usunięty, więc łańcuch bez afftdn.
-const GLOS_AI = "highpass=f=80,deesser=i=0.3,acompressor=threshold=-22dB:ratio=2.5:attack=8:release=160:makeup=1.5";
-// Python środowiska ClearerVoice (narzedzia/clearvoice-env). Wyłączasz: --bez-ai-glosu, config audio.odszumianie: "ffmpeg", efekty.odszumianie_ai: false.
-const ODSZUM_AI = (() => {
-  if (args.includes("--bez-ai-glosu") || cfg.audio?.odszumianie === "ffmpeg" || rolkaEf.odszumianie_ai === false) return null;
-  const py = path.join(ROOT, "narzedzia", "clearvoice-env", IS_WIN ? "Scripts/python.exe" : "bin/python");
-  return fs.existsSync(py) ? py : null;
-})();
+const ODSZUM_AI = pythonOdszumiania({ args, cfg, rolkaEf });
 const OBRAZ_JSON = path.join(proj, "proxy", ".obraz.json");
 const obrazy = (() => { try { return JSON.parse(fs.readFileSync(OBRAZ_JSON, "utf8")); } catch { return {}; } })();
 // Pomiar obrazu (co 0,5 s, miniatura): jasność, przepalenia, cienie, odcień (U/V wokół 128).
@@ -142,11 +134,10 @@ for (const n of pliki) {
   let audioWe = wejscie, audioAI = false;
   if (ln0 && czystyGlos && ODSZUM_AI) {
     const wavIn = path.join(os.tmpdir(), `cv_in_${Date.now()}_${base}.wav`), wavOut = wavIn.replace("cv_in_", "cv_out_");
-    const e = uruchom("ffmpeg", ["-v", "error", "-y", "-i", wejscie, "-vn", "-ac", "1", "-ar", "48000", wavIn], { cicho: true });
-    const r = e.code === 0 ? uruchom(ODSZUM_AI, ["-X", "utf8", path.join(ROOT, "scripts", "odszum.py"), wavIn, wavOut], { cicho: true, timeout: 30 * 60 * 1000 }) : e;
+    const r = odszumAI(ODSZUM_AI, wejscie, wavIn, wavOut);
     tmp.push(wavIn, wavOut);
-    if (r.code === 0 && fs.existsSync(wavOut)) { audioWe = wavOut; audioAI = true; }
-    else uwaga(`  ${n}: odszumianie AI nie wyszło (${(r.stderr || "").trim().split("\n").pop()?.slice(0, 160)}), czyszczę filtrami ffmpeg.`);
+    if (r.ok) { audioWe = wavOut; audioAI = true; }
+    else uwaga(`  ${n}: odszumianie AI nie wyszło (${r.powod}), czyszczę filtrami ffmpeg.`);
   }
   // Czysty głos tylko tam, gdzie jest mowa (głośność > -42 LUFS); pomiar loudnorm po łańcuchu, żeby trafić w -14.
   const glos = ln0 && czystyGlos ? (audioAI ? GLOS_AI : GLOS) + "," : "";

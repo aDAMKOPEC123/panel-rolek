@@ -296,7 +296,7 @@ function biblioteka() {
 }
 
 // ---------- zadania w tle (SSE) ----------
-const SKRYPTY = new Set(["plan-tygodnia", "plan-krokowy", "szybkie-pomysly", "nowa-rolka", "inbox", "normalizuj", "transkrybuj", "wytnij-tlo", "zloz", "render", "okladka", "sprawdz", "archiwizuj", "podglad", "dopasuj-kwestie", "warianty-hooka", "vlog", "stabilizuj", "sledz", "ulepsz", "zwolnij", "bity", "kolor", "wzor", "przejscia-ai", "recenzent", "turniej-hookow", "turniej-scenariuszy", "dopracuj", "kontrola-hooka", "research-hook", "twarz", "obiekt", "rozpoznaj", "akcja", "kontrola-obrazu", "obiekty-auto", "gesty-auto", "modele", "aktualizacje"]);
+const SKRYPTY = new Set(["plan-tygodnia", "plan-krokowy", "szybkie-pomysly", "nowa-rolka", "inbox", "normalizuj", "transkrybuj", "wytnij-tlo", "zloz", "render", "okladka", "sprawdz", "archiwizuj", "podglad", "dopasuj-kwestie", "lektor", "warianty-hooka", "vlog", "stabilizuj", "sledz", "ulepsz", "zwolnij", "bity", "kolor", "wzor", "przejscia-ai", "recenzent", "turniej-hookow", "turniej-scenariuszy", "dopracuj", "kontrola-hooka", "research-hook", "twarz", "obiekt", "rozpoznaj", "akcja", "kontrola-obrazu", "obiekty-auto", "gesty-auto", "modele", "aktualizacje"]);
 const zadania = new Map();
 const czysc = (s) => s.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "");
 function noweZadanie(opis, cmd, args, opts = {}) {
