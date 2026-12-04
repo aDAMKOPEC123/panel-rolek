@@ -306,3 +306,31 @@ test("walidujPlan: lektor dłuższy niż cel nie traci zdań, jest poprawka", ()
   assert.deepEqual(p.pominiete_zdania, []);
   assert.ok(poprawki.some((x) => x.startsWith("Lektor dłuższy niż cel (90 s)")));
 });
+
+test("zlozRolke mowa: dwie przebitki na tym samym zdaniu idą po kolei", () => {
+  const w = zlozMowa();
+  w.zdania = [zd2("Z1", "proxy/M1.mp4", 0, 2, [[0, 2]], 600), zd2("Z2", "proxy/M1.mp4", 2, 11, [[2, 11]], 600)];
+  w.okna = [okno("P1", { dl: 6 }), okno("P2", { dl: 6 })];
+  w.plan.bloki[0].zdania = ["Z1", "Z2"]; w.plan.bloki[0].twarz = "poczatek";
+  w.plan.bloki[0].przebitki = [{ id: "P1", start_zdanie: "Z2", czas: 3 }, { id: "P2", start_zdanie: "Z2", czas: 3 }];
+  const pr = zlozRolke(w).ujecia[0].przebitki;
+  assert.deepEqual(pr.map((x) => [x.start, x.czas]), [[2, 3], [5, 3]]);
+});
+
+test("zlozRolke mowa: przebitka za krótka reszta ujęcia odpada, dłuższa jest przycięta", () => {
+  const w = zlozMowa();
+  w.plan.bloki[0].przebitki = [{ id: "P1", start_zdanie: "Z2", czas: 3 }];
+  const u = zlozRolke(w).ujecia[0];
+  assert.equal(u.przebitki[0].czas, 2); // ujęcie ma 4 s, start 2
+  w.plan.bloki[0].przebitki = [{ id: "P1", start_zdanie: "Z2", czas: 3 }, { id: "P2", start_zdanie: "Z2", czas: 3 }];
+  w.okna.push(okno("P2"));
+  assert.equal(zlozRolke(w).ujecia[0].przebitki.length, 1);
+});
+
+test("zlozRolke lektor: za długie przebitki skrócone do zdania.od, obraz = długość lektora", () => {
+  const w = lektorWej([{ id: "P1", start_zdanie: "Z1", czas: 3 }, { id: "P2", start_zdanie: "Z2", czas: 3 }], [okno("P1"), okno("P2")]);
+  w.zdania = [zd2("Z1", "audio/lektor_ciety.wav", 0, 2, [[0, 2]]), zd2("Z2", "audio/lektor_ciety.wav", 2, 4, [[2, 4]])];
+  const r = zlozRolke(w);
+  assert.deepEqual(r.ujecia.map((u) => u.do - u.od), [2, 2]);
+  assert.equal(r.ujecia.reduce((a, u) => a + (u.do - u.od) + (u.stopklatka?.czas || 0), 0), 4);
+});

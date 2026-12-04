@@ -340,6 +340,7 @@ function ujeciaMowy(b, zd, ok) {
     return null;
   };
   const pierwszeKoniec = ujecia.length ? dlSeg(ujecia[0]._s.zdania[0].segmenty) : 0;
+  const kandydaci = [];
   (b.przebitki || []).forEach((p, i) => {
     const o = ok.get(p.id);
     const g = gdzie(p.start_zdanie) || (ujecia[0] ? { u: ujecia[0], off: 0 } : null);
@@ -347,10 +348,20 @@ function ujeciaMowy(b, zd, ok) {
     let { u, off } = g;
     if (b.twarz === "brak" && i === 0) { u = ujecia[0]; off = 0; }
     else if (b.twarz === "poczatek" && u === ujecia[0]) off = Math.max(off, pierwszeKoniec);
-    const czas = Math.min(p.czas, u._dl - off);
-    if (czas > 0.05) u.przebitki.push(wpisPrzebitki(o, off, czas));
+    kandydaci.push({ o, u, off, czas: p.czas, i });
   });
-  for (const u of ujecia) { u.przebitki.sort((a, c) => a.start - c.start); delete u._dl; delete u._s; }
+  // w jednym ujęciu przebitki idą po kolei: start = max(zdanie, koniec poprzedniej), przycięte do końca ujęcia
+  for (const u of ujecia) {
+    let koniec = 0;
+    for (const k of kandydaci.filter((x) => x.u === u).sort((a, c) => a.off - c.off || a.i - c.i)) {
+      const start = Math.max(k.off, koniec);
+      const czas = Math.min(k.czas, u._dl - start);
+      if (czas < PRZEBITKA_MIN - 1e-6) continue;
+      u.przebitki.push(wpisPrzebitki(k.o, start, czas));
+      koniec = start + czas;
+    }
+  }
+  for (const u of ujecia) { delete u._dl; delete u._s; }
   return ujecia;
 }
 
@@ -369,23 +380,20 @@ function ujeciaLektora(plan, zd, ok) {
     }
   }
   pozycje.sort((a, c) => a.s - c.s);
-  // 1. wyrównanie do początków zdań: luka przed następną przebitką = rozciągnięcie poprzedniej do okna, reszta to jej stopklatka
-  let kursor = 0;
+  // początki na osi lektora: zdanie.od; przebitki na tym samym zdaniu idą jedna za drugą; obraz zaczyna się w 0
   pozycje.forEach((x, i) => {
-    x.hold = 0;
-    if (i > 0 && kursor < x.s - 1e-6) {
-      const p = pozycje[i - 1];
-      const dodaj = Math.min(x.s - kursor, p.max - p.d);
-      p.d += dodaj; kursor += dodaj;
-      if (kursor < x.s - 1e-6) { p.hold = x.s - kursor; kursor = x.s; }
-    }
-    kursor += x.d;
+    const prev = pozycje[i - 1];
+    if (i === 0) x.b = 0;
+    else x.b = x.s > prev.s + 0.01 && x.s > prev.b + 0.01 ? x.s : prev.b + prev.d;
   });
-  // 2. luka na końcu do długości lektora: rozciągnięcie ostatniej do okna, potem stopklatka
-  let luka = L - kursor;
-  const ost = pozycje[pozycje.length - 1];
-  if (ost && luka > 1e-6) { const dodaj = Math.min(luka, ost.max - ost.d); ost.d += dodaj; luka -= dodaj; }
-  if (ost && luka > 0.01) ost.hold += luka;
+  for (let i = pozycje.length - 1; i >= 0; i--) if (pozycje[i].b >= L - 0.01 && i > 0) pozycje.splice(i, 1);
+  // każda przebitka wypełnia przedział do następnej (ostatnia do końca lektora): skrócona, rozciągnięta do okna, reszta = stopklatka
+  pozycje.forEach((x, i) => {
+    const span = (i + 1 < pozycje.length ? pozycje[i + 1].b : L) - x.b;
+    x.d = Math.min(x.d, span);
+    x.d += Math.min(span - x.d, x.max - x.d);
+    x.hold = span - x.d;
+  });
   const ujecia = pozycje.map((x) => {
     const tempo = x.o.tempo_propozycja > 1 ? x.o.tempo_propozycja : 1;
     return {
