@@ -20,6 +20,7 @@
     "algorytm": "node scripts/algorytm.mjs",
     "kalibracja": "node scripts/kalibracja.mjs",
     "vlog": "node scripts/vlog.mjs",
+    "vlog-naturalny": "node scripts/vlog-naturalny.mjs",
     "stabilizuj": "node scripts/stabilizuj.mjs",
     "ulepsz": "node scripts/ulepsz.mjs",
     "zwolnij": "node scripts/zwolnij.mjs",

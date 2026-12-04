@@ -6,7 +6,7 @@ import { grupaModelu, modelClaude, DOMYSLNE_MODELE } from "../scripts/modele-cla
 test("rodzaje zadań trafiają do właściwych grup", () => {
   for (const r of ["pomysl", "dopracuj", "turniej-scenariuszy", "turniej-hookow", "szybkie-pomysly", "plan-tygodnia"]) assert.equal(grupaModelu(r), "scenariusze", r);
   for (const r of ["recenzent", "sedzina"]) assert.equal(grupaModelu(r), "ocena", r);
-  for (const r of ["autopilot", "asystent", "rozpoznaj", "rezyseruj", "audyt-autopilota", "cos-nowego"]) assert.equal(grupaModelu(r), "montaz", r);
+  for (const r of ["autopilot", "asystent", "rozpoznaj", "vlog-naturalny", "rezyseruj", "audyt-autopilota", "cos-nowego"]) assert.equal(grupaModelu(r), "montaz", r);
 });
 
 test("domyślnie Sonnet do scenariuszy i oceny, Opus do montażu; zmienna środowiska nadpisuje", () => {

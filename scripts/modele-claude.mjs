@@ -2,7 +2,7 @@
 // Wartość to alias CLI (`claude --model`): "opus" | "sonnet" | "haiku", albo "" = domyślny model z Claude Code.
 // scenariusze: pisanie i poprawianie scenariuszy (rozmowa o pomyśle, gotowe pomysły, plan tygodnia, dopracuj, turnieje).
 // ocena: recenzentka i sędziny turnieju hooków (osobno, bo zmiana modelu oceny przesuwa skalę punktów).
-// montaz: autopilot, asystent, rozpoznawanie nagrań, reżyseria, dobór i audyt montażu (wszystko inne).
+// montaz: autopilot, asystent, rozpoznawanie nagrań, vlog naturalny (rodzaj vlog-naturalny), reżyseria, dobór i audyt montażu (wszystko inne).
 // Zmienna CLAUDE_MODEL_<GRUPA> (np. CLAUDE_MODEL_SCENARIUSZE=haiku) nadpisuje config do testów.
 import fs from "node:fs";
 import path from "node:path";

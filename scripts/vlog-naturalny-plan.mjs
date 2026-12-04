@@ -488,6 +488,8 @@ export function zlozRolke({ rolka = {}, rodzaj, plan, zdania, okna, lektor = nul
     delete wyjscie.voiceover;
     wyjscie.napisy = { wlacz: true, zrodla };
   }
+  // zajawka (błysk z efektem na starcie) to efekt reklamowy, którego montaż naturalny sam nie wyłącza
   wyjscie.efekty = { ...(wyjscie.efekty || {}), zapetlenie: true, wytnij_cisze: false, tlo_z_nagran: true };
+  if (wyjscie.efekty.zajawka) wyjscie.efekty.zajawka = false;
   return wyjscie;
 }

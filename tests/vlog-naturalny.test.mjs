@@ -212,6 +212,11 @@ test("zlozRolke: mowa z segmentami, przebitka start od zdania, pola zachowane", 
   assert.deepEqual(r.efekty, { punch_in: true, zapetlenie: true, wytnij_cisze: false, tlo_z_nagran: true });
 });
 
+test("zlozRolke: bez zajawki ze starej rolki (błysk na starcie to efekt reklamowy)", () => {
+  const r = zlozRolke(zlozMowa({ rolka: { efekty: { zajawka: true, punch_in: true } } }));
+  assert.equal(r.efekty.zajawka, false);
+});
+
 test("zlozRolke: twarz brak = przebitka od 0, poczatek = od końca pierwszego zdania", () => {
   const a = zlozMowa(); a.plan.bloki[0].twarz = "brak";
   assert.equal(zlozRolke(a).ujecia[0].przebitki[0].start, 0);
