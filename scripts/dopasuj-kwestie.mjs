@@ -7,6 +7,7 @@
 // Wynik: napisy/kwestie.json + rolka.json -> napisy.zrodla (napisy z kilku plików naraz).
 import fs from "node:fs";
 import path from "node:path";
+import { norm, WYPELNIACZE, segmentyMowy } from "./ciecie-mowy.mjs";
 import { ROOT, blad, ok, info, uwaga, znajdzProjekt, ffprobe, uruchom, ROZSZ_WIDEO } from "./lib.mjs";
 
 const args = process.argv.slice(2);
@@ -52,15 +53,6 @@ const slowaPliku = {};
 for (const p of pliki) { const s = czytaj(path.join(proj, p.json), null); if (Array.isArray(s) && s.length) slowaPliku[p.src] = s; }
 
 // --- dopasowanie ---
-// Liczebniki -> cyfry (teleprompter pisze „sześć tygodni”, transkrypcja daje „6 tygodni”).
-const LICZBY = Object.fromEntries(Object.entries({
-  1: "jeden jedna jedno jednego jednej", 2: "dwa dwie dwoch dwu dwoma", 3: "trzy trzech trzema", 4: "cztery czterech czterema",
-  5: "piec pieciu piecioma", 6: "szesc szesciu szescioma", 7: "siedem siedmiu", 8: "osiem osmiu", 9: "dziewiec dziewieciu",
-  10: "dziesiec dziesieciu", 12: "dwanascie dwunastu", 15: "pietnascie pietnastu", 20: "dwadziescia dwudziestu", 30: "trzydziesci trzydziestu",
-  40: "czterdziesci", 50: "piecdziesiat", 60: "szescdziesiat", 100: "sto stu",
-}).flatMap(([cyfra, slowa]) => slowa.split(" ").map((s) => [s, cyfra])));
-const norm = (t) => { const n = String(t).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ł/g, "l").replace(/[^a-z0-9]/g, ""); return LICZBY[n] || n; };
-const WYPELNIACZE = new Set(["yyy", "yy", "y", "eee", "ee", "e", "eem", "em", "mmm", "mm", "hmm", "hm", "yhm", "eh", "ehm", "aaa"]);
 function lev(a, b) {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
   for (let j = 1; j <= b.length; j++) d[0][j] = j;
@@ -125,17 +117,7 @@ function kandydaci(tekst, src) {
     let doo = W[c.b].end + 0.18;
     if (next) doo = Math.max(W[c.b].end + 0.03, Math.min(doo, next.start - 0.02));
     // Mikro-cięcia: z wybranego podejścia wylatują „yyy”, powtórzone słowa i pauzy > 0,35 s (zloz maskuje skok zmianą kadru).
-    const zostaw = slowa.map((w, k) => !WYPELNIACZE.has(norm(w.text)) && !(k + 1 < slowa.length && norm(w.text) && norm(w.text) === norm(slowa[k + 1].text)));
-    const segmenty = [];
-    let cur = null;
-    slowa.forEach((w, k) => {
-      if (!zostaw[k]) { cur = null; return; }
-      const przerwa = cur && w.start - cur.ost.end > 0.35;
-      if (!cur || przerwa) { cur = { a: w, ost: w }; segmenty.push(cur); } else cur.ost = w;
-    });
-    const nastepne = (w) => slowa[slowa.indexOf(w) + 1];
-    const seg = segmenty.map((g, k) => [r3(k === 0 ? od : Math.max(g.a.start - 0.06, 0)), r3(k === segmenty.length - 1 ? doo : Math.min(g.ost.end + 0.08, (nastepne(g.ost)?.start ?? Infinity) - 0.01))])
-      .reduce((acc, s) => { const p = acc[acc.length - 1]; if (p && s[0] - p[1] < 0.12) p[1] = s[1]; else acc.push(s); return acc; }, []);
+    const seg = segmentyMowy(slowa, { od, do: doo });
     const uwagi = [];
     if (c.brak.length) uwagi.push(`brakuje: ${c.brak.map((x) => Kslowa[x]).filter(Boolean).slice(0, 6).join(", ")}`);
     if (wyp) uwagi.push(`${wyp}× „yyy”`);
