@@ -257,7 +257,11 @@ export function walidujPlan(planWej, { rodzaj, zdania, okna, cel = 45, zgoda = "
     const [b] = plan.bloki.splice(idx, 1);
     poprawki.push(`Plan dłuższy niż ${r2(limit)} s: usunięto chwilę ${b.przebitka}.`);
   }
-  while (dlugoscPlanu(plan, { zdania }) > limit + 1e-6) {
+  if (rodzaj === "lektor" && dlugoscPlanu(plan, { zdania }) > limit + 1e-6) {
+    // głos lektora gra w całości: nie ucinamy zdań, tylko ostrzegamy
+    poprawki.push(`Lektor dłuższy niż cel (${dlugoscPlanu(plan, { zdania })} s).`);
+  }
+  while (rodzaj !== "lektor" && dlugoscPlanu(plan, { zdania }) > limit + 1e-6) {
     let idx = -1;
     for (let i = plan.bloki.length - 1; i >= 0; i--) if (plan.bloki[i].typ === "mowa") { idx = i; break; }
     if (idx < 0) break;
@@ -352,12 +356,8 @@ function ujeciaMowy(b, zd, ok) {
 
 // Lektor: obraz = przebitki po kolei na osi uciętego lektora, całość pokrywa długość lektora (R9).
 function ujeciaLektora(plan, zd, ok) {
-  const poczatki = new Map(); let t = 0;
-  for (const b of plan.bloki) {
-    if (b.typ !== "mowa") continue;
-    for (const id of b.zdania) { const z = zd.get(id); if (!z) continue; poczatki.set(id, t); t += z.dl; }
-  }
-  const L = t;
+  // głos gra cały ucięty lektor: oś = czasy lektora (zdanie.od), pokrycie = do końca ostatniego zdania
+  const L = Math.max(0, ...[...zd.values()].map((z) => z.do));
   const pozycje = [];
   for (const b of plan.bloki) {
     if (b.typ !== "mowa") continue;
@@ -365,27 +365,27 @@ function ujeciaLektora(plan, zd, ok) {
       const o = ok.get(p.id);
       if (!o) continue;
       const maxEkran = dlOkna(o);
-      pozycje.push({ o, s: poczatki.get(p.start_zdanie) ?? 0, max: maxEkran, d: Math.min(p.czas, maxEkran) });
+      pozycje.push({ o, s: zd.get(p.start_zdanie)?.od ?? 0, max: maxEkran, d: Math.min(p.czas, maxEkran) });
     }
   }
   pozycje.sort((a, c) => a.s - c.s);
-  // 1. wyrównanie do początków zdań: luka przed następną przebitką zamyka rozciągnięcie poprzedniej
+  // 1. wyrównanie do początków zdań: luka przed następną przebitką = rozciągnięcie poprzedniej do okna, reszta to jej stopklatka
   let kursor = 0;
   pozycje.forEach((x, i) => {
+    x.hold = 0;
     if (i > 0 && kursor < x.s - 1e-6) {
       const p = pozycje[i - 1];
       const dodaj = Math.min(x.s - kursor, p.max - p.d);
       p.d += dodaj; kursor += dodaj;
+      if (kursor < x.s - 1e-6) { p.hold = x.s - kursor; kursor = x.s; }
     }
     kursor += x.d;
   });
-  // 2. reszta luki do długości lektora: rozciągnięcie do pełnej długości okna, potem stopklatka
-  let luka = L - pozycje.reduce((a, x) => a + x.d, 0);
-  for (const x of pozycje) {
-    if (luka <= 1e-6) break;
-    const dodaj = Math.min(luka, x.max - x.d);
-    x.d += dodaj; luka -= dodaj;
-  }
+  // 2. luka na końcu do długości lektora: rozciągnięcie ostatniej do okna, potem stopklatka
+  let luka = L - kursor;
+  const ost = pozycje[pozycje.length - 1];
+  if (ost && luka > 1e-6) { const dodaj = Math.min(luka, ost.max - ost.d); ost.d += dodaj; luka -= dodaj; }
+  if (ost && luka > 0.01) ost.hold += luka;
   const ujecia = pozycje.map((x) => {
     const tempo = x.o.tempo_propozycja > 1 ? x.o.tempo_propozycja : 1;
     return {
@@ -393,7 +393,7 @@ function ujeciaLektora(plan, zd, ok) {
       ...(tempo > 1 ? { tempo, dzwiek: false } : { dzwiek: true, glosnosc: 0.15 }),
     };
   });
-  if (luka > 0.01 && ujecia.length) ujecia[ujecia.length - 1].stopklatka = { czas: r2(luka) };
+  pozycje.forEach((x, i) => { if (x.hold > 0.01) ujecia[i].stopklatka = { czas: r2(x.hold) }; });
   return ujecia;
 }
 
@@ -417,8 +417,8 @@ export function zlozRolke({ rolka = {}, rodzaj, plan, zdania, okna, lektor = nul
     let t = 0;
     for (const b of plan.bloki) {
       if (b.typ !== "mowa") continue;
-      poczatkiBlokow.set(b, { start: t });
-      t += b.zdania.reduce((a, id) => a + (zd.get(id)?.dl || 0), 0);
+      poczatkiBlokow.set(b, { start: zd.get(b.zdania[0])?.od ?? t });
+      t = zd.get(b.zdania[b.zdania.length - 1])?.do ?? t;
     }
   } else {
     let t = 0, poprzedniaChwila = false;

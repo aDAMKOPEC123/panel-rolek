@@ -268,12 +268,13 @@ test("zlozRolke lektor: voiceover, napisy, ujęcia cicho pod głosem", () => {
 });
 
 test("zlozRolke lektor R9: przebitki rozciągnięte do okna, reszta luki = stopklatka", () => {
-  // lektor 8 s, przebitki 2 + 2 s; okno P1 ma 3 s, P2 ma 2 s: P1 -> 3 s, P2 zostaje 2 s, stopklatka 3 s
+  // lektor 8 s, Z2 od 4; przebitki 2 + 2 s; okno P1 3 s, P2 2 s: P1 -> 3 s + stopklatka 1 (P2 od 4), P2 2 s + stopklatka 2 na końcu
   const r = zlozRolke(lektorWej([{ id: "P1", start_zdanie: "Z1", czas: 2 }, { id: "P2", start_zdanie: "Z2", czas: 2 }], [okno("P1", { dl: 3 }), okno("P2", { dl: 2 })]));
   const dur = (u) => u.do - u.od;
   assert.equal(dur(r.ujecia[0]), 3);
   assert.equal(dur(r.ujecia[1]), 2);
-  assert.deepEqual(r.ujecia[1].stopklatka, { czas: 3 });
+  assert.deepEqual(r.ujecia[0].stopklatka, { czas: 1 });
+  assert.deepEqual(r.ujecia[1].stopklatka, { czas: 2 });
   const suma = r.ujecia.reduce((a, u) => a + dur(u) + (u.stopklatka?.czas || 0), 0);
   assert.equal(suma, 8);
 });
@@ -282,4 +283,26 @@ test("zlozRolke lektor R9: gdy okna pokrywają całość, bez stopklatki", () =>
   const r = zlozRolke(lektorWej([{ id: "P1", start_zdanie: "Z1", czas: 2 }], [okno("P1", { dl: 10 })]));
   assert.equal(r.ujecia[0].do - r.ujecia[0].od, 8);
   assert.equal(r.ujecia[0].stopklatka, undefined);
+});
+
+test("zlozRolke lektor R11: pominięte zdanie nie przesuwa osi, pokrycie do końca lektora", () => {
+  const w = lektorWej([{ id: "P1", start_zdanie: "Z1", czas: 3 }, { id: "P2", start_zdanie: "Z3", czas: 3 }], [okno("P1", { dl: 3 }), okno("P2", { dl: 3 })]);
+  w.zdania = [0, 1, 2].map((i) => zd2(`Z${i + 1}`, "audio/lektor_ciety.wav", i * 3, i * 3 + 3, [[i * 3, i * 3 + 3]]));
+  w.plan.bloki[0].zdania = ["Z1", "Z3"];
+  const r = zlozRolke(w);
+  // P1 (3 s) kończy się w 3, Z3 zaczyna się w 6: P1 rozciągnięte do max 3 (okno), luka zostaje do stopklatki na końcu
+  const suma = r.ujecia.reduce((a, u) => a + (u.do - u.od) + (u.stopklatka?.czas || 0), 0);
+  assert.equal(suma, 9);
+  assert.equal(r.ujecia.length, 2);
+  // P2 (Z3) startuje na osi w 6: przed nim P1 3 s + stopklatka 3 s
+  assert.equal((r.ujecia[0].do - r.ujecia[0].od) + r.ujecia[0].stopklatka.czas, 6);
+});
+
+test("walidujPlan: lektor dłuższy niż cel nie traci zdań, jest poprawka", () => {
+  const zdania = [zdanie("Z1", 30), zdanie("Z2", 30), zdanie("Z3", 30)];
+  const plan = { bloki: [{ typ: "mowa", zdania: ["Z1", "Z2", "Z3"], twarz: "brak", przebitki: [] }], pominiete_zdania: [], uzasadnienie: "" };
+  const { plan: p, poprawki } = walidujPlan(plan, { rodzaj: "lektor", zdania, okna: [], cel: 45 });
+  assert.deepEqual(p.bloki[0].zdania, ["Z1", "Z2", "Z3"]);
+  assert.deepEqual(p.pominiete_zdania, []);
+  assert.ok(poprawki.some((x) => x.startsWith("Lektor dłuższy niż cel (90 s)")));
 });
