@@ -10,6 +10,7 @@
 // Nadpisuje ujęcia i sceny w rolka.json: zwykłą rolkę z ręcznym montażem chroni (bez --force odmawia), kopia: rolka.przed-vlog.json.
 import fs from "node:fs";
 import path from "node:path";
+import { godzinaNagrania, probkiKlipu, medianyDnia, ocenaProbki as ocenaP, czyMowa } from "./jakosc-klipow.mjs";
 import { ROOT, blad, ok, info, uwaga, szary, znajdzProjekt, ffprobe, uruchom, czytajBrief, ROZSZ_WIDEO, ROZSZ_OBRAZ } from "./lib.mjs";
 
 const args = process.argv.slice(2);
@@ -32,18 +33,6 @@ if ((rolka.ujecia || []).filter((u) => u.src && fs.existsSync(path.join(proj, u.
 const RAW = path.join(proj, "raw");
 const raw = fs.readdirSync(RAW).filter((n) => ROZSZ_WIDEO.test(n) || ROZSZ_OBRAZ.test(n));
 if (!raw.length) blad("W raw/ nie ma nagrań.", "Wrzuć klipy z całego dnia (Nagrania > wgraj albo 00_INBOX).");
-function godzinaNagrania(plik) {
-  const r = uruchom("ffprobe", ["-v", "error", "-show_entries", "format_tags:stream_tags", "-of", "json", plik], { cicho: true });
-  let tagi = {};
-  try { const j = JSON.parse(r.stdout); tagi = { ...(j.streams || []).reduce((a, s) => ({ ...a, ...(s.tags || {}) }), {}), ...(j.format?.tags || {}) }; } catch {}
-  // iPhone: com.apple.quicktime.creationdate ma czas lokalny z przesunięciem (najlepsze); creation_time jest w UTC.
-  const apple = tagi["com.apple.quicktime.creationdate"];
-  if (apple) { const m = apple.match(/(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})/); if (m) return { data: m[1], min: Number(m[2]) * 60 + Number(m[3]) + Number(m[4]) / 60, zrodlo: "telefon" }; }
-  const ct = tagi.creation_time;
-  if (ct && !/^1970|^1904/.test(ct)) { const d = new Date(ct); return { data: d.toISOString().slice(0, 10), min: d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60, zrodlo: "telefon" }; }
-  const d = fs.statSync(plik).mtime;
-  return { data: d.toISOString().slice(0, 10), min: d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60, zrodlo: "plik" };
-}
 const klipy = raw.map((n) => ({ n, base: path.parse(n).name, obraz: ROZSZ_OBRAZ.test(n), ...godzinaNagrania(path.join(RAW, n)) }));
 const bezProxy = klipy.filter((k) => !k.obraz && !fs.existsSync(path.join(proj, "proxy", k.base + ".mp4"))).map((k) => k.n);
 if (bezProxy.length) {
@@ -54,23 +43,6 @@ if (bezProxy.length) {
 }
 
 // --- 2. analiza ---
-function seria(plik, vf, klucze) {
-  const r = uruchom("ffmpeg", ["-hide_banner", "-nostats", "-i", plik, "-an", "-vf", vf + ",metadata=print:file=-", "-f", "null", "-"], { cicho: true, timeout: 10 * 60 * 1000 });
-  const out = [];
-  let cur = null;
-  for (const l of r.stdout.split(/\r?\n/)) {
-    const t = l.match(/pts_time:([\d.]+)/);
-    if (t) { cur = { t: Number(t[1]) }; out.push(cur); continue; }
-    for (const [k, nazwa] of klucze) if (cur && l.startsWith(k + "=")) cur[nazwa] = Number(l.slice(k.length + 1));
-  }
-  return out;
-}
-function glosnosc(plik) {
-  const r = uruchom("ffmpeg", ["-hide_banner", "-nostats", "-i", plik, "-vn", "-af", "ebur128=metadata=1,ametadata=print:key=lavfi.r128.M:file=-", "-f", "null", "-"], { cicho: true, timeout: 10 * 60 * 1000 });
-  const out = []; let t = null;
-  for (const l of r.stdout.split(/\r?\n/)) { const a = l.match(/pts_time:([\d.]+)/); if (a) t = Number(a[1]); const b = l.match(/lavfi\.r128\.M=(-?[\d.]+)/); if (b && t != null) out.push({ t, M: Number(b[1]) }); }
-  return out;
-}
 const KROK = 0.25;
 // Pomiar z normalizacji (przed jej łagodnym rozjaśnieniem uwaga „za ciemne” zostaje w proxy/.obraz.json).
 const obrazNorm = (() => { try { return JSON.parse(fs.readFileSync(path.join(proj, "proxy", ".obraz.json"), "utf8")); } catch { return {}; } })();
@@ -78,43 +50,23 @@ for (const k of klipy) {
   if (k.obraz) { k.src = `raw/${k.n}`; k.dl = 2; k.ocena = 0.5; continue; }
   k.src = `proxy/${k.base}.mp4`;
   const p = path.join(proj, k.src);
-  const m = ffprobe(p);
-  k.dl = m.duration;
-  const obraz = seria(p, `fps=${1 / KROK},scale=270:480,blurdetect=block_width=32:block_height=32,signalstats`, [["lavfi.blur", "blur"], ["lavfi.signalstats.YAVG", "y"]]);
-  const ruch = seria(p, `fps=${1 / KROK},scale=180:320,tblend=all_mode=difference,signalstats`, [["lavfi.signalstats.YAVG", "d"]]);
-  const glos = m.hasAudio ? glosnosc(p) : [];
-  k.probki = obraz.map((o, i) => {
-    const d = ruch[i]?.d ?? 0;
-    const g = glos.filter((x) => x.t >= o.t && x.t < o.t + KROK).map((x) => x.M);
-    return { t: o.t, blur: o.blur ?? 5, y: o.y ?? 120, ruch: d, M: g.length ? Math.max(...g) : -120 };
-  });
+  k.dl = ffprobe(p).duration;
+  k.probki = probkiKlipu(p, { krok: KROK });
   info(szary(`  ${k.n}: ${k.dl.toFixed(1)} s, ${String(Math.floor(k.min / 60)).padStart(2, "0")}:${String(Math.floor(k.min % 60)).padStart(2, "0")} (${k.zrodlo})`));
 }
 // Progi względne: nieostrość i ruch oceniamy na tle całego dnia (telefony różnią się skalą).
 const wszystkie = klipy.flatMap((k) => k.probki || []);
-const medBlur = wszystkie.length ? [...wszystkie].sort((a, b) => a.blur - b.blur)[wszystkie.length >> 1].blur : 5;
-const medRuch = wszystkie.length ? [...wszystkie].sort((a, b) => a.ruch - b.ruch)[wszystkie.length >> 1].ruch : 3;
-const ocenaProbki = (p) => {
-  let s = 1;
-  s -= Math.max(0, (p.blur - medBlur) / Math.max(1, medBlur)) * 0.8; // nieostrość
-  if (p.y < 60) s -= (60 - p.y) / 60; // ciemno
-  if (p.y > 225) s -= 0.4; // przepalone
-  const r = p.ruch / Math.max(1, medRuch);
-  s += r > 0.3 && r < 2.5 ? 0.25 : 0; // trochę ruchu = życie w kadrze
-  if (r > 4) s -= Math.min(0.8, (r - 4) * 0.15); // szarpanie / machanie telefonem
-  return s;
-};
+const med = medianyDnia(wszystkie);
+const medBlur = med.blur, medRuch = med.ruch;
+const ocenaProbki = (p) => ocenaP(p, med);
 const decyzje = [];
 for (const k of klipy) {
   if (k.obraz) { k.wybor = { od: 0, do: naBeat(2 * BEAT, 2), ocena: 0.5 }; continue; }
   const P = k.probki;
   if (k.dl < 0.8 || P.length < 3) { decyzje.push({ plik: k.n, decyzja: "odrzucony", powod: "za krótki" }); k.odrzucony = true; continue; }
   // mowa: większość próbek głośna (> -30 LUFS momentary) przez co najmniej 2 s
-  const glosne = P.map((p) => p.M > -30);
-  let najdl = { a: 0, b: 0 }, a = null;
-  glosne.forEach((g, i) => { if (g && a == null) a = i; if ((!g || i === glosne.length - 1) && a != null) { const b = g ? i : i - 1; if (b - a > najdl.b - najdl.a) najdl = { a, b }; a = null; } });
-  const mowaS = (najdl.b - najdl.a + 1) * KROK;
-  k.mowa = mowaS >= 2 && glosne.filter(Boolean).length / glosne.length > 0.45;
+  const { mowa, mowaS } = czyMowa(P, KROK);
+  k.mowa = mowa;
   const L = k.mowa ? Math.min(6, naBeat(mowaS, 2)) : naBeat(BEAT * (k.dl >= 4 ? 4 : 2), 2);
   const n = Math.max(1, Math.round(L / KROK));
   let best = null;
