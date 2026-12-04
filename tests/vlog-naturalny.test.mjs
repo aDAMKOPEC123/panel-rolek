@@ -122,10 +122,10 @@ test("walidujPlan: przyspieszona chwila bez dźwięku", () => {
   assert.equal(walidujPlan(plan, kontekst({ okna })).plan.bloki[1].dzwiek, false);
 });
 
-test("walidujPlan: za mało przebitek pod blok brak -> cala", () => {
-  const plan = { bloki: [mowa(["Z1"], [{ id: "P1", start_zdanie: "Z1", czas: 4 }, { id: "P2", start_zdanie: "Z1", czas: 4 }], "brak")], pominiete_zdania: [], uzasadnienie: "" };
-  const w = walidujPlan(plan, kontekst({ rodzaj: "lektor", zdania: [zdanie("Z1", 40)] }));
-  assert.equal(w.plan.bloki[0].twarz, "cala");
+test("walidujPlan: za mało przebitek pod blok brak -> cala (nie lektor)", () => {
+  const plan = { bloki: [mowa(["Z0"]), mowa(["Z1"], [{ id: "P1", start_zdanie: "Z1", czas: 4 }, { id: "P2", start_zdanie: "Z1", czas: 4 }], "brak")], pominiete_zdania: [], uzasadnienie: "" };
+  const w = walidujPlan(plan, kontekst({ zdania: [zdanie("Z0", 5), zdanie("Z1", 40)], cel: 60 }));
+  assert.equal(w.plan.bloki[1].twarz, "cala");
   assert.ok(w.poprawki.some((p) => /za mało przebitek/i.test(p)));
 });
 
@@ -156,4 +156,31 @@ test("dlugoscPlanu: mowa + chwile, tekst i przebitki nie dodają", () => {
   const zdania = [zdanie("Z1", 10), zdanie("Z2", 5)];
   const plan = { bloki: [mowa(["Z1", "Z2"], [{ id: "P1", start_zdanie: "Z1", czas: 3 }]), { typ: "chwila", przebitka: "P1", czas: 2, dzwiek: true }, { typ: "tekst", tekst: "x", przy_bloku: 0 }] };
   assert.equal(dlugoscPlanu(plan, { zdania, okna: [] }), 17);
+});
+
+test("walidujPlan: lektor z małym pokryciem zostaje brak, z poprawką", () => {
+  const plan = { bloki: [mowa(["Z1"], [{ id: "P1", start_zdanie: "Z1", czas: 4 }], "brak")], pominiete_zdania: [], uzasadnienie: "" };
+  const w = walidujPlan(plan, kontekst({ rodzaj: "lektor", zdania: [zdanie("Z1", 40)] }));
+  assert.equal(w.plan.bloki[0].twarz, "brak");
+  assert.ok(w.poprawki.some((p) => /za mało ujęć pod lektora/i.test(p)));
+});
+
+test("walidujPlan: same chwile 120 s skrócone do <= 54 s", () => {
+  const okna = Array.from({ length: 30 }, (_, i) => okno(`P${i + 1}`, { dl: 10, ocena: i / 30 }));
+  const plan = { bloki: okna.map((o) => ({ typ: "chwila", przebitka: o.id, czas: 4, dzwiek: true })), pominiete_zdania: [], uzasadnienie: "" };
+  const w = walidujPlan(plan, kontekst({ okna, zdania: [] }));
+  assert.ok(dlugoscPlanu(w.plan, { zdania: [] }) <= 54);
+  assert.ok(w.poprawki.some((p) => /usunięto chwilę/.test(p)));
+});
+
+test("walidujPlan: chwile wypadają przed mową, najniższa ocena pierwsza", () => {
+  const okna = Array.from({ length: 15 }, (_, i) => okno(`P${i + 1}`, { dl: 10, ocena: (i + 1) / 20 }));
+  const plan = { bloki: [mowa(["Z1"]), ...okna.map((o) => ({ typ: "chwila", przebitka: o.id, czas: 4, dzwiek: true }))], pominiete_zdania: [], uzasadnienie: "" };
+  const zdania = [zdanie("Z1", 10)];
+  const w = walidujPlan(plan, kontekst({ okna, zdania }));
+  assert.ok(dlugoscPlanu(w.plan, { zdania }) <= 54);
+  assert.deepEqual(w.plan.bloki[0].zdania, ["Z1"]);
+  assert.deepEqual(w.plan.pominiete_zdania, []);
+  const zostaly = bloki(w.plan, "chwila").map((b) => b.przebitka);
+  assert.ok(!zostaly.includes("P1") && zostaly.includes("P15"));
 });

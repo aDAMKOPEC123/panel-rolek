@@ -245,8 +245,18 @@ export function walidujPlan(planWej, { rodzaj, zdania, okna, cel = 45, zgoda = "
     if (pierwszy && pierwszy.twarz === "brak") { pierwszy.twarz = "poczatek"; poprawki.push("Pierwszy blok mowy bez twarzy: ustawiono twarz na początku."); }
   }
 
-  // 4. Za długi plan: odcinamy ostatnie zdania z końcowych bloków mowy.
+  // 4. Za długi plan: najpierw wypadają chwile (od najniższej oceny okna), potem ostatnie zdania mowy.
   const limit = cel * NADMIAR;
+  while (dlugoscPlanu(plan, { zdania }) > limit + 1e-6) {
+    let idx = -1;
+    plan.bloki.forEach((b, i) => {
+      if (b.typ !== "chwila") return;
+      if (idx < 0 || (ok.get(b.przebitka)?.ocena ?? 0) <= (ok.get(plan.bloki[idx].przebitka)?.ocena ?? 0)) idx = i;
+    });
+    if (idx < 0) break;
+    const [b] = plan.bloki.splice(idx, 1);
+    poprawki.push(`Plan dłuższy niż ${r2(limit)} s: usunięto chwilę ${b.przebitka}.`);
+  }
   while (dlugoscPlanu(plan, { zdania }) > limit + 1e-6) {
     let idx = -1;
     for (let i = plan.bloki.length - 1; i >= 0; i--) if (plan.bloki[i].typ === "mowa") { idx = i; break; }
@@ -269,7 +279,9 @@ export function walidujPlan(planWej, { rodzaj, zdania, okna, cel = 45, zgoda = "
     if (b.typ !== "mowa" || b.twarz !== "brak") return;
     const L = b.zdania.reduce((a, id) => a + (zd.get(id)?.dl || 0), 0);
     const pokrycie = b.przebitki.reduce((a, p) => a + p.czas, 0);
-    if (L > 0 && pokrycie / L < POKRYCIE_MIN) {
+    if (L > 0 && pokrycie / L < POKRYCIE_MIN && rodzaj === "lektor") {
+      poprawki.push(`Za mało ujęć pod lektora w bloku ${i + 1} (${Math.round((pokrycie / L) * 100)}% długości).`);
+    } else if (L > 0 && pokrycie / L < POKRYCIE_MIN) {
       b.twarz = "cala";
       poprawki.push(`Za mało przebitek w bloku ${i + 1} (${Math.round((pokrycie / L) * 100)}% długości): twarz na całym bloku.`);
     }
