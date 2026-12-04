@@ -43,3 +43,12 @@ export function znajdzLektora(proj) {
   const l1 = lista("proxy").filter((n) => /^L1_/i.test(n)).sort()[0];
   return l1 ? `proxy/${l1}` : null;
 }
+
+/** Zakres cięcia lektora: od 0,15 s przed pierwszym słowem do 0,3 s po ostatnim (bez ciszy na początku i końcu). */
+export function zakresLektora(slowa, dl) {
+  if (!slowa?.length) return { od: 0, do: r3(dl) };
+  return {
+    od: r3(Math.max(0, slowa[0].start - 0.15)),
+    do: r3(Math.min(dl, slowa[slowa.length - 1].end + 0.3)),
+  };
+}

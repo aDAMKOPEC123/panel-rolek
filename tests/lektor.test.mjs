@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { przeliczSlowa, znajdzLektora } from "../scripts/lektor-czasy.mjs";
+import { przeliczSlowa, znajdzLektora, zakresLektora } from "../scripts/lektor-czasy.mjs";
 const S = (text, start, end) => ({ text, start, end });
 
 test("przeliczSlowa: wycięte słowa wypadają, czasy przesunięte o wycięte odcinki", () => {
@@ -30,3 +30,13 @@ test("znajdzLektora: voiceover.src z rolka.json przed proxy", () => {
   assert.equal(znajdzLektora(d), "audio/inny.wav");
 });
 test("znajdzLektora: nic nie ma", () => assert.equal(znajdzLektora(tmp()), null));
+
+test("zakresLektora: zapas przed pierwszym i po ostatnim słowie", () => {
+  assert.deepEqual(zakresLektora([S("a", 4.5, 5), S("b", 29, 30)], 31), { od: 4.35, do: 30.3 });
+  assert.deepEqual(zakresLektora([S("a", 0.05, 1), S("b", 29, 30.9)], 31), { od: 0, do: 31 });
+  assert.deepEqual(zakresLektora([], 12), { od: 0, do: 12 });
+});
+test("przeliczSlowa: segment zaczynający się od 4,35 daje pierwsze słowo na 0,13", () => {
+  const w = przeliczSlowa([S("a", 4.5, 5), S("b", 6, 6.5)], [[4.35, 7]]);
+  assert.deepEqual([w[0].start, w[1].start], [0.15, 1.65]);
+});

@@ -11,7 +11,7 @@ import os from "node:os";
 import { ROOT, blad, ok, info, uwaga, szary, wczytajConfig, znajdzProjekt, ffprobe, uruchom, wymagaj, IS_WIN } from "./lib.mjs";
 import { segmentyMowy } from "./ciecie-mowy.mjs";
 import { GLOS, GLOS_AI, pythonOdszumiania, odszumAI } from "./czysty-glos.mjs";
-import { przeliczSlowa, znajdzLektora } from "./lektor-czasy.mjs";
+import { przeliczSlowa, znajdzLektora, zakresLektora } from "./lektor-czasy.mjs";
 
 const cfg = wczytajConfig();
 const args = process.argv.slice(2);
@@ -87,7 +87,8 @@ if (!slowa.length) blad("Transkrypcja lektora jest pusta.", "Czy w nagraniu sły
 
 // --- 3. cięcie: pauzy > PAUZA, „yyy”, zająknięcia ---
 const dl = ffprobe(czysty).duration;
-const segmenty = segmentyMowy(slowa, { od: 0, do: r3(dl), pauza: PAUZA });
+const zakres = zakresLektora(slowa, dl);
+const segmenty = segmentyMowy(slowa, { od: zakres.od, do: zakres.do, pauza: PAUZA });
 const filtry = segmenty.map(([a, b], i) => {
   const d = b - a, f = Math.min(FADE, d / 2);
   return `[0:a]atrim=start=${a}:end=${b},asetpts=PTS-STARTPTS,afade=t=in:d=${f},afade=t=out:st=${r3(d - f)}:d=${f}[s${i}]`;
