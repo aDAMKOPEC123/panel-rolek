@@ -175,7 +175,7 @@ function nastepny() {
 }
 // Lektor: tekst z brief.md w teleprompterze, nagranie samego głosu (MediaRecorder), odsłuch, wysyłka. Serwer zapisuje audio/lektor.<rozszerzenie>
 // i sam uruchamia czyszczenie. Safari na iPhonie nagrywa mp4/aac (m4a), Chrome webm/opus: format wybiera isTypeSupported.
-// Uwaga: przeglądarki dają mikrofon tylko na https albo localhost. Na http://192.168... mediaDevices nie ma, wtedy nagranie z aplikacji dyktafonu telefonu (przycisk zapasowy).
+// Przeglądarki dają mikrofon tylko na https albo localhost. Na zwykłym http://192.168... głównym przyciskiem jest nagranie systemowym dyktafonem (input capture), MediaRecorder tylko w bezpiecznym kontekście.
 let lektorStan = null;
 async function lektor(rolkaNazwa) {
   let tekst = "";
@@ -185,13 +185,19 @@ async function lektor(rolkaNazwa) {
   o.id = "lektorOkno";
   o.style.cssText = "position:fixed;inset:0;z-index:15;background:var(--tlo);overflow:auto;padding:16px";
   const moze = !!(navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined");
+  const krokiSys = `<ol class="meta" style="padding-left:18px;margin:8px 0">
+      <li>Przeczytaj tekst powyżej (po otwarciu dyktafonu go nie zobaczysz, możesz też czytać z ekranu komputera).</li>
+      <li>Dotknij „Nagraj lektora”: telefon otworzy swój dyktafon albo aparat dźwiękowy.</li>
+      <li>Nagraj i zatwierdź nagranie (np. „Użyj nagrania” albo „Gotowe”), wrócisz na tę stronę.</li>
+      <li>Odsłuchaj i dotknij „Wyślij do komputera”. Sam z siebie nic się nie wysyła.</li></ol>`;
   o.innerHTML = `<div class="karta"><b>🎙️ Nagraj lektora</b>
-    <div class="meta">Nagrywaj w ciszy, telefon blisko ust. ${tekst ? "Tekst otworzysz w teleprompterze." : "W brief.md nie ma sekcji „Lektor (teleprompter)”. Poproś Claude o tekst w panelu albo czytaj z głowy."}</div>
-    <div class="przyciski">${tekst ? `<button class="btn jasny" id="lkTp">📜 Tekst</button>` : ""}${moze ? `<button class="btn" id="lkStart">● Nagraj</button><button class="btn" id="lkStop" hidden>■ Stop</button>` : `<label class="btn">🎙️ Nagraj dyktafonem<input type="file" id="lkPlik" accept="audio/*" capture></label>`}</div>
+    ${tekst ? `<div class="tele-podglad" style="max-height:none;white-space:pre-line;margin-top:10px">${esc(tekst)}</div>` : `<div class="meta">W brief.md nie ma sekcji „Lektor (teleprompter)”. Poproś Claude o tekst w panelu albo czytaj z głowy.</div>`}
+    ${moze ? `<div class="meta">Nagrywaj w ciszy, telefon blisko ust.</div>` : krokiSys}
+    <div class="przyciski">${moze ? `${tekst ? `<button class="btn jasny" id="lkTp">📜 Tekst na pełnym ekranie</button>` : ""}<button class="btn" id="lkStart">● Nagraj</button><button class="btn" id="lkStop" hidden>■ Stop</button>` : `<label class="btn">🎙️ Nagraj lektora<input type="file" id="lkPlik" accept="audio/*" capture></label>`}</div>
     <div class="info" id="lkCzas"></div>
     <audio id="lkOdsluch" controls hidden style="width:100%"></audio>
     <div class="przyciski"><button class="btn" id="lkWyslij" hidden>Wyślij do komputera</button><button class="btn jasny" id="lkJeszcze" hidden>Nagraj jeszcze raz</button><button class="btn jasny" id="lkZamknij">Zamknij</button></div>
-    <div class="info" id="lkInfo">${moze ? "" : "Ta przeglądarka nie daje mikrofonu na zwykłym adresie Wi-Fi. Nagraj w dyktafonie telefonu, przycisk otworzy go i wyśle nagranie."}</div></div>`;
+    <div class="info" id="lkInfo"></div></div>`;
   document.body.appendChild(o);
   const w = (s) => o.querySelector(s);
   const info = (t) => (w("#lkInfo").textContent = t);

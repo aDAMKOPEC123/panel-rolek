@@ -2826,15 +2826,6 @@ function kartaVloga(raw) {
   </div></div>`;
 }
 const RODZAJE_VLOGA = { auto: "automatycznie", dzien: "dzień z telefonem", lektor: "lektor wieczorem", opowiesc: "opowieść" };
-// Tekst lektora z brief.md (sekcja „Lektor (teleprompter)”, którą pisze asystent vloga) albo kwestie materiału L1 ze scenariusza.
-function tekstLektora() {
-  const P = S.projekt;
-  const sek = Object.entries(P.sekcje || {}).find(([k]) => /^Lektor/i.test(k))?.[1] || "";
-  const zSekcji = sek.split(/\n/).map((l) => l.replace(/^\s*(?:[-*]|\d+[.)])\s+/, "").replace(/\*\*/g, "").trim()).filter(Boolean).join("\n");
-  if (zSekcji) return zSekcji;
-  const l1 = (P.scenariusz?.materialy || []).find((m) => m.id === "L1");
-  return l1 ? kwestie(l1).map((k) => k.tekst).join("\n") : "";
-}
 function kartaVlogaNaturalnego(wideo) {
   const P = S.projekt, r = rolka(), N = P.vlogNaturalny;
   const dl = (r.vlog?.naturalny && r.vlog.dlugosc_cel) || 45;
@@ -2855,7 +2846,7 @@ function kartaVlogaNaturalnego(wideo) {
 }
 // Nagrywanie lektora w przeglądarce: teleprompter z tekstem, MediaRecorder (webm/opus), odsłuch, zapis do audio/lektor.webm i skrypt lektor.
 function nagrajLektora() {
-  const P = S.projekt, tekst = tekstLektora();
+  const P = S.projekt, tekst = P.lektorTekst || ""; // jedna funkcja po stronie serwera (tekstLektoraProjektu)
   const m = modal(`<h2>🎙️ Nagraj lektora</h2>
     <p class="podpowiedz">Nagrywaj w ciszy, telefon albo mikrofon blisko ust. ${tekst ? "Tekst z brief.md otworzysz w teleprompterze." : "W brief.md nie ma jeszcze sekcji „Lektor (teleprompter)”: poproś Claude o tekst przyciskiem „✦ Claude: opisy rozdziałów, twarze, lektor”, albo czytaj z głowy."}</p>
     <div class="rzad" style="gap:10px;flex-wrap:wrap;margin:12px 0">${tekst ? `<button class="btn jasny" id="lkTp">📜 Pokaż tekst (teleprompter)</button>` : ""}<button class="btn" id="lkStart">● Nagraj</button><button class="btn" id="lkStop" hidden>■ Stop</button><span id="lkCzas" class="podpowiedz"></span></div>

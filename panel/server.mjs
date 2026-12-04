@@ -234,7 +234,7 @@ function projektInfo(nazwa) {
   const przebieg = czytajJson(path.join(p, "kompozycja", "przebieg.json"), null);
   const kontrolaNagran = czytajJson(path.join(p, "kompozycja", "kontrola-nagran.json"), null);
   const zgodnosc = czytajJson(path.join(p, "kompozycja", "zgodnosc.json"), null);
-  return { nazwa, sciezka: rel(p), pola, sekcje: sekcje(txt), rolka, rolkaZmiana, pliki, zrodloNapisow: zrodlo, scenariusz, obraz, kontrolaHooka, wyniki, skladniki, vlog, vlogNaturalny, rozpoznanie, kontrolaObrazu, audytAutopilota, dopasowaniaUjec, planMontazu, przebieg, kontrolaNagran, zgodnosc, podpowiedzi: podpowiedziProjektu(p, nazwa) };
+  return { nazwa, sciezka: rel(p), pola, sekcje: sekcje(txt), rolka, rolkaZmiana, pliki, zrodloNapisow: zrodlo, scenariusz, obraz, kontrolaHooka, wyniki, skladniki, vlog, vlogNaturalny, lektorTekst: tekstLektoraProjektu(nazwa), rozpoznanie, kontrolaObrazu, audytAutopilota, dopasowaniaUjec, planMontazu, przebieg, kontrolaNagran, zgodnosc, podpowiedzi: podpowiedziProjektu(p, nazwa) };
 }
 // Podpowiedzi narzędzi (scripts/podpowiedzi.mjs): liczone przy każdym otwarciu rolki z plików, „Nie teraz” w kompozycja/podpowiedzi.json.
 const trwaZadanieRolki = (nazwa) => [...zadania.values()].some((z) => z.projekt === nazwa && !z.koniec);
@@ -365,7 +365,16 @@ function noweZadanie(opis, cmd, args, opts = {}) {
   });
   return z;
 }
+// Jedno zadanie `lektor` na projekt naraz: trwające (z panelu albo telefonu) jest zatrzymywane, zanim ruszy nowe albo podmieni się plik.
+function zatrzymajLektor(projekt) {
+  for (const z of zadania.values()) {
+    if (z.koniec || z.firma !== FIRMA || !/^lektors/.test(z.opis) || !(z.projekt === projekt || z.opis === `lektor ${projekt}`)) continue;
+    z.przerwano = true;
+    try { if (IS_WIN) spawnSync("taskkill", ["/pid", String(z.proc.pid), "/T", "/F"]); else z.proc.kill(); } catch {}
+  }
+}
 function uruchomSkrypt(skrypt, args, projekt) {
+  if (skrypt === "lektor" && (projekt || args[0])) zatrzymajLektor(projekt || args[0]);
   if (!SKRYPTY.has(skrypt)) throw blad400("Nieznany skrypt.");
   if (!Array.isArray(args) || args.some((a) => typeof a !== "string")) throw blad400("Złe argumenty.");
   return noweZadanie(`${skrypt} ${args.join(" ")}`, process.execPath, [path.join(ROOT, "scripts", `${skrypt}.mjs`), ...args], { projekt });
@@ -1108,6 +1117,9 @@ function rozszerzenieAudio(b) {
   if (b.toString("latin1", 0, 4) === "OggS") return "ogg";
   if (b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WAVE") return "wav";
   if (b.toString("latin1", 4, 8) === "ftyp") return "m4a";
+  if (b.toString("latin1", 0, 4) === "caff") return "caf"; // dyktafon iPhone'a
+  if (b.toString("latin1", 0, 4) === "fLaC") return "flac";
+  if (b.toString("latin1", 0, 5) === "#!AMR") return "amr"; // dyktafon Androida
   if (b.toString("latin1", 0, 3) === "ID3" || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) return "mp3";
   return null;
 }
@@ -1125,21 +1137,32 @@ async function zapiszLektor(projekt, req) {
     try { fs.readSync(fd, b, 0, 16, 0); } finally { fs.closeSync(fd); }
     ext = rozszerzenieAudio(b);
   } catch {}
-  if (!ext) { fs.rmSync(tmp, { force: true }); throw blad400("To nie jest nagranie audio (webm, ogg, wav, m4a, mp3)."); }
+  if (!ext) { fs.rmSync(tmp, { force: true }); throw blad400("To nie jest nagranie audio, które panel przyjmuje. Obsługiwane formaty: webm, ogg, wav, m4a (mp4), mp3, caf, flac, amr."); }
+  // przetwarzanie lektora trzyma plik otwarty (ffmpeg): zatrzymaj je przed podmianą, nowe i tak ruszy po zapisie
+  zatrzymajLektor(projekt);
   // kopie: audio/lektor.poprzedni-RRRRMMDD-HHMMSS.<rozszerzenie>, zostaje 5 najnowszych (nazwa z datą nie pasuje do lektor.<rozszerzenie>)
   const d = new Date(), z2 = (n) => String(n).padStart(2, "0");
   const stempel = `${d.getFullYear()}${z2(d.getMonth() + 1)}${z2(d.getDate())}-${z2(d.getHours())}${z2(d.getMinutes())}${z2(d.getSeconds())}`;
-  for (const n of fs.readdirSync(audio)) {
-    const m = n.match(/^lektor\.([a-z0-9]+)$/i);
-    if (!m) continue;
-    let cel = path.join(audio, `lektor.poprzedni-${stempel}.${m[1].toLowerCase()}`);
-    for (let i = 2; fs.existsSync(cel); i++) cel = path.join(audio, `lektor.poprzedni-${stempel}-${i}.${m[1].toLowerCase()}`);
-    fs.renameSync(path.join(audio, n), cel);
+  const przeniesione = [];
+  try {
+    for (const n of fs.readdirSync(audio)) {
+      const m = n.match(/^lektor.([a-z0-9]+)$/i);
+      if (!m) continue;
+      let cel = path.join(audio, `lektor.poprzedni-${stempel}.${m[1].toLowerCase()}`);
+      for (let i = 2; fs.existsSync(cel); i++) cel = path.join(audio, `lektor.poprzedni-${stempel}-${i}.${m[1].toLowerCase()}`);
+      fs.renameSync(path.join(audio, n), cel);
+      przeniesione.push([cel, path.join(audio, n)]);
+    }
+    fs.renameSync(tmp, path.join(audio, `lektor.${ext}`));
+  } catch (e) {
+    // Windows: plik zajęty przez inny program. Cofnij przeniesienia, zostaw poprzedni lektor nietknięty
+    for (const [z, do_] of przeniesione.reverse()) { try { fs.renameSync(z, do_); } catch {} }
+    fs.rmSync(tmp, { force: true });
+    throw Object.assign(new Error("Lektor jest właśnie przetwarzany, spróbuj za chwilę."), { status: 409 });
   }
-  const kopie = fs.readdirSync(audio).filter((n) => /^lektor\.poprzedni-\d{8}-\d{6}(-\d+)?\.[a-z0-9]+$/i.test(n))
+  const kopie = fs.readdirSync(audio).filter((n) => /^lektor.poprzedni-d{8}-d{6}(-d+)?.[a-z0-9]+$/i.test(n))
     .map((n) => ({ n, t: fs.statSync(path.join(audio, n)).mtimeMs })).sort((x, y) => y.t - x.t || (y.n > x.n ? 1 : -1));
   for (const k of kopie.slice(5)) fs.rmSync(path.join(audio, k.n), { force: true });
-  fs.renameSync(tmp, path.join(audio, `lektor.${ext}`));
   return { ok: true, plik: `audio/lektor.${ext}` };
 }
 async function wgrajMaterial(projekt, mid, nazwaOrg, req) {
