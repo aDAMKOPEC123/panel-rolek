@@ -39,6 +39,7 @@ Kilka gabinetów: dane każdego (`config.json`, `00_INBOX`, `01_PROJEKTY`, `02_B
 - Koszty AI
 - Podpowiedzi narzędzi
 - Modele Claude
+- Vlog naturalny i nagrywanie lektora
 - Planowanie dzień po dniu
 - Wiele gabinetów
 

@@ -2666,7 +2666,7 @@ function teleprompter(startMat, lista) {
     $("#tpMat", tp).textContent = `${q.mat.id} · ${nazwaPlikuMat(q.mat)}`;
     $("#tpKiedy", tp).textContent = `${q.k.kiedy ? q.k.kiedy + " · " : ""}kwestia ${q.i + 1}/${q.ile}`;
     $("#tpNr", tp).textContent = `${nr + 1} / ${kolejka.length}`;
-    tekst.innerHTML = `<p>${esc(q.k.tekst).replace(/\*(.+?)\*/g, "<em>$1</em>")}</p><p class="tp-koniec">■ koniec kwestii${nr < kolejka.length - 1 ? " · → następna" : ""}</p>`;
+    tekst.innerHTML = `<p>${esc(q.k.tekst).replace(/\*(.+?)\*/g, "<em>$1</em>").replace(/\n+/g, "</p><p>")}</p><p class="tp-koniec">■ koniec kwestii${nr < kolejka.length - 1 ? " · → następna" : ""}</p>`;
     okno.scrollTop = 0; pauza(); styl();
   };
   // Pozycja trzymana jako liczba z ułamkiem: przy wolnym tempie ruch na klatkę < 1 px i scrollTop by go zaokrąglił do zera.
@@ -2805,11 +2805,15 @@ function podepnijMaterialy(root) {
 function kartaVloga(raw) {
   const P = S.projekt, r = rolka(), V = P.vlog;
   const wideo = raw.filter((f) => f.typ === "wideo").length;
-  if (!(r.format === 11 || r.vlog || V || wideo >= 6)) return "";
+  if (!(r.format === 11 || r.vlog || V || P.vlogNaturalny || wideo >= 6)) return "";
+  // Domyślnie naturalny (mowa i dźwięk z miejsca); w rytmie muzyki tylko dla rolek ułożonych tym trybem
+  const naturalny = !(r.vlog && !r.vlog.naturalny) && !(V && !r.vlog);
   const tempo = r.vlog?.tempo || 100, dl = r.vlog?.dlugosc_cel || 40;
   const dec = V?.decyzje || [];
   const kolor = { wybrany: "ok", odrzucony: "obow", "pominięty": "" };
-  return `<div class="karta vlog-karta"><div class="naglowek"><div><h3>🎞️ Montaż vlogowy (vlog / daily)</h3>
+  return `<div class="karta vlog-karta"><div class="vl-tryb" role="tablist"><button class="btn maly ${naturalny ? "" : "jasny"}" data-vl-tryb="nat">🎬 naturalny (mowa, dźwięk z miejsca)</button><button class="btn maly ${naturalny ? "jasny" : ""}" data-vl-tryb="rytm">🎵 w rytmie muzyki</button></div>
+    <div data-vl-panel="nat" class="${naturalny ? "" : "ukryte"}">${kartaVlogaNaturalnego(wideo)}</div>
+    <div data-vl-panel="rytm" class="${naturalny ? "ukryte" : ""}"><div class="naglowek"><div><h3>🎞️ Montaż vlogowy (vlog / daily)</h3>
       <p>Wrzuć wszystkie klipy z dnia. Panel ułoży je po godzinie nagrania, z każdego weźmie najlepszy kawałek (ostry, jasny, z ruchem), odrzuci nieudane, potnie w rytmie i doda godzinę przy każdej porze dnia. Potem poprawiasz ujęcia niżej na liście i na osi czasu.</p></div></div>
     <div class="rzad" style="align-items:flex-end;gap:14px">
       <label class="pole" style="margin:0"><span>Tempo cięć (BPM)</span><input type="number" id="vlTempo" min="60" max="160" step="5" value="${tempo}" style="width:110px"></label>
@@ -2819,11 +2823,115 @@ function kartaVloga(raw) {
     <p class="podpowiedz" style="margin-top:8px">Tempo ${tempo} BPM = cięcie co ${(120 / tempo).toFixed(2).replace(".", ",")} s albo ${(240 / tempo).toFixed(2).replace(".", ",")} s. W Instagramie dobierz piosenkę o podobnym tempie (spokojne ok. 80-95, energiczne 110-125).</p>
     ${V ? `<div class="ramka info">Ostatni montaż: <b>${V.wybranych}/${V.klipow}</b> klipów, ${V.rozdzialow} ${V.rozdzialow === 1 ? "rozdział" : "rozdz."}, ${String(V.dlugosc).replace(".", ",")} s.${V.godzinyZPliku ? ` ${V.godzinyZPliku} klipów bez godziny w metadanych (sprawdź kolejność).` : ""} Sprawdź, czy nie widać twarzy klientek bez zgody.</div>
       <div class="chipy vlog-decyzje">${dec.map((d) => `<span class="chip ${kolor[d.decyzja] ?? ""}" title="${esc(d.decyzja)}${d.powod ? ": " + esc(d.powod) : ""}${d.ocena != null ? ` · ocena ${d.ocena}` : ""}">${d.decyzja === "wybrany" ? "✓" : d.decyzja === "odrzucony" ? "✗" : "–"} ${d.godzina ? esc(d.godzina) + " " : ""}${esc(d.plik)}${d.mowa ? " 🎙" : ""}${d.dzwiek_on ? " 🔊" : ""}${d.powod ? ` (${esc(d.powod)})` : ""}</span>`).join("")}</div>` : ""}
-  </div>`;
+  </div></div>`;
+}
+const RODZAJE_VLOGA = { auto: "automatycznie", dzien: "dzień z telefonem", lektor: "lektor wieczorem", opowiesc: "opowieść" };
+// Tekst lektora z brief.md (sekcja „Lektor (teleprompter)”, którą pisze asystent vloga) albo kwestie materiału L1 ze scenariusza.
+function tekstLektora() {
+  const P = S.projekt;
+  const sek = Object.entries(P.sekcje || {}).find(([k]) => /^Lektor/i.test(k))?.[1] || "";
+  const zSekcji = sek.split(/\n/).map((l) => l.replace(/^\s*(?:[-*]|\d+[.)])\s+/, "").replace(/\*\*/g, "").trim()).filter(Boolean).join("\n");
+  if (zSekcji) return zSekcji;
+  const l1 = (P.scenariusz?.materialy || []).find((m) => m.id === "L1");
+  return l1 ? kwestie(l1).map((k) => k.tekst).join("\n") : "";
+}
+function kartaVlogaNaturalnego(wideo) {
+  const P = S.projekt, r = rolka(), N = P.vlogNaturalny;
+  const dl = (r.vlog?.naturalny && r.vlog.dlugosc_cel) || 45;
+  const chipy = (lista, klasa, tytul) => (lista?.length ? `<div class="vl-grupa"><small class="podpowiedz">${tytul}</small><div class="chipy vlog-decyzje">${lista.map((x) => { const t = typeof x === "string" ? x : x.id ? `${x.id}${x.zamiast ? ` (zostaje ${x.zamiast})` : ""}: ${x.powod || ""}` : `${x.plik || ""}${x.decyzja ? ` · ${x.decyzja}` : ""}${x.powod ? `: ${x.powod}` : ""}`; return `<span class="chip ${typeof x === "string" || x.id ? klasa : x.decyzja === "odrzucony" ? "obow" : ["wybrany", "mowa", "stabilizacja"].includes(x.decyzja) ? "ok" : ""}" title="${esc(t)}">${esc(t.length > 90 ? t.slice(0, 88) + "…" : t)}</span>`; }).join("")}</div></div>` : "");
+  return `<div class="naglowek"><div><h3>🎬 Vlog naturalny</h3>
+      <p>Mowa i dźwięk zostają z miejsca nagrania, przebitki dobieram do treści zdań. Powtórzone podejścia wypadają, ujęcia idą po godzinie nagrania. Bez rytmu muzyki.</p></div></div>
+    <div class="rzad" style="align-items:flex-end;gap:14px;flex-wrap:wrap">
+      <label class="pole" style="margin:0"><span>Rodzaj</span><select id="vnRodzaj" style="min-width:210px">${[["auto", "auto (sama rozpoznam)"], ["dzien", "dzień z telefonem"], ["lektor", "lektor wieczorem"], ["opowiesc", "opowieść"]].map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</select></label>
+      <label class="pole" style="margin:0"><span>Długość (s, 15-90)</span><input type="number" id="vnDl" min="15" max="90" step="5" value="${dl}" style="width:110px"></label>
+      <button class="btn" id="vnUloz" data-zadanie ${wideo ? "" : 'data-zablokowany="1" title="Najpierw wrzuć klipy do raw/"'}>Ułóż vlog${P.vlogNaturalny ? " od nowa" : ""} (${wideo} klipów)</button>
+      <button class="btn jasny" id="vnLektor" title="Czytasz tekst z teleprompteru, panel nagrywa głos i go oczyszcza">🎙️ Nagraj lektora</button>
+      ${r.vlog?.naturalny ? `<button class="btn jasny" data-asystent-vlog>✦ Claude: opisy rozdziałów, twarze, lektor</button>` : ""}</div>
+    ${N ? `<div class="ramka info">Rodzaj: <b>${esc(RODZAJE_VLOGA[N.rodzaj] || N.rodzaj)}</b>${N.powod_rodzaju ? `. ${esc(N.powod_rodzaju)}` : ""}</div>
+      ${chipy(N.decyzje, "", "Decyzje o nagraniach")}
+      ${chipy(N.usuniete_powtorzenia, "obow", "Usunięte powtórzenia")}
+      ${chipy(N.poprawki, "ok", "Poprawki planu")}
+      ${chipy(N.ostrzezenia, "obow", "Ostrzeżenia")}` : ""}`;
+}
+// Nagrywanie lektora w przeglądarce: teleprompter z tekstem, MediaRecorder (webm/opus), odsłuch, zapis do audio/lektor.webm i skrypt lektor.
+function nagrajLektora() {
+  const P = S.projekt, tekst = tekstLektora();
+  const m = modal(`<h2>🎙️ Nagraj lektora</h2>
+    <p class="podpowiedz">Nagrywaj w ciszy, telefon albo mikrofon blisko ust. ${tekst ? "Tekst z brief.md otworzysz w teleprompterze." : "W brief.md nie ma jeszcze sekcji „Lektor (teleprompter)”: poproś Claude o tekst przyciskiem „✦ Claude: opisy rozdziałów, twarze, lektor”, albo czytaj z głowy."}</p>
+    <div class="rzad" style="gap:10px;flex-wrap:wrap;margin:12px 0">${tekst ? `<button class="btn jasny" id="lkTp">📜 Pokaż tekst (teleprompter)</button>` : ""}<button class="btn" id="lkStart">● Nagraj</button><button class="btn" id="lkStop" hidden>■ Stop</button><span id="lkCzas" class="podpowiedz"></span></div>
+    <audio id="lkOdsluch" controls hidden style="width:100%"></audio>
+    <div class="rzad" style="gap:10px;margin-top:12px"><button class="btn" id="lkZapisz" hidden>Zapisz i oczyść lektora</button><button class="btn jasny" id="lkJeszcze" hidden>Nagraj jeszcze raz</button><button class="btn jasny" id="lkZamknij">Zamknij</button></div>
+    <p class="podpowiedz" id="lkInfo" style="margin-top:10px"></p>`);
+  let rec = null, strumien = null, blob = null, t0 = 0, zegar = null, url = null;
+  const info = (t) => ($("#lkInfo", m).textContent = t);
+  const zwolnij = () => { clearInterval(zegar); try { if (rec && rec.state !== "inactive") rec.stop(); } catch {} strumien?.getTracks().forEach((t) => t.stop()); strumien = null; };
+  const straz = setInterval(() => { if ($("#modal").classList.contains("ukryte") || !$("#lkInfo")) { zwolnij(); clearInterval(straz); } }, 1000);
+  const pokaz = (stan) => { // "gotowy" | "nagrywa" | "odsluch"
+    $("#lkStart", m).hidden = stan !== "gotowy"; $("#lkStop", m).hidden = stan !== "nagrywa";
+    $("#lkOdsluch", m).hidden = stan !== "odsluch"; $("#lkZapisz", m).hidden = stan !== "odsluch"; $("#lkJeszcze", m).hidden = stan !== "odsluch";
+  };
+  const tp = $("#lkTp", m);
+  if (tp) tp.onclick = () => { const mat = { id: "L1", nazwa_pliku: "lektor", typ: "mowa", teleprompter: [{ kiedy: "lektor", tekst }] }; teleprompter(mat, [mat]); };
+  $("#lkStart", m).onclick = async () => {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") return info("Ta przeglądarka nie nagrywa dźwięku. Użyj Chrome albo Edge na localhost.");
+    try { strumien = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
+    catch (e) { return info("Brak dostępu do mikrofonu. Zezwól na mikrofon dla tej strony (ikona kłódki przy adresie) i spróbuj jeszcze raz."); }
+    const typ = ["audio/webm;codecs=opus", "audio/webm"].find((t) => MediaRecorder.isTypeSupported(t));
+    const kawalki = [];
+    rec = new MediaRecorder(strumien, typ ? { mimeType: typ } : undefined);
+    rec.ondataavailable = (e) => e.data.size && kawalki.push(e.data);
+    rec.onstop = () => {
+      blob = new Blob(kawalki, { type: rec.mimeType || "audio/webm" });
+      if (url) URL.revokeObjectURL(url);
+      url = URL.createObjectURL(blob); $("#lkOdsluch", m).src = url;
+      strumien?.getTracks().forEach((t) => t.stop()); clearInterval(zegar);
+      info(`Nagrano ${Math.round((Date.now() - t0) / 1000)} s. Odsłuchaj i zapisz albo nagraj jeszcze raz.`); pokaz("odsluch");
+    };
+    rec.start(); t0 = Date.now(); pokaz("nagrywa"); info("");
+    zegar = setInterval(() => { $("#lkCzas", m).textContent = "● " + Math.round((Date.now() - t0) / 1000) + " s"; }, 500);
+  };
+  $("#lkStop", m).onclick = () => { try { rec.stop(); } catch {} };
+  $("#lkJeszcze", m).onclick = () => { blob = null; $("#lkCzas", m).textContent = ""; info(""); pokaz("gotowy"); };
+  $("#lkZamknij", m).onclick = () => { zwolnij(); clearInterval(straz); zamknijModal(); };
+  $("#lkZapisz", m).onclick = async () => {
+    if (!blob) return;
+    $("#lkZapisz", m).disabled = true; info("Zapisuję…");
+    try {
+      const res = await fetch(`/api/projekt/${encodeURIComponent(P.nazwa)}/lektor`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: blob });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.blad || `Błąd ${res.status}`);
+      zwolnij(); clearInterval(straz); zamknijModal();
+      toast("✓ Lektor zapisany (" + j.plik + ")");
+      uruchom("lektor", [P.nazwa], { opis: "Lektor: czyszczenie i cięcie", po: () => { odswiezProjekt(); toast("Lektor gotowy. Ułóż vlog w rodzaju „lektor wieczorem”.", 4500); } });
+    } catch (e) { $("#lkZapisz", m).disabled = false; info("✗ " + (e.message || e)); }
+  };
+  pokaz("gotowy");
 }
 function podepnijVlog(root) {
-  const b = $("#vlUloz", root); if (!b) return;
   const P = S.projekt;
+  root.querySelectorAll("[data-vl-tryb]").forEach((t) => (t.onclick = () => {
+    const nat = t.dataset.vlTryb === "nat";
+    root.querySelector('[data-vl-panel="nat"]').classList.toggle("ukryte", !nat);
+    root.querySelector('[data-vl-panel="rytm"]').classList.toggle("ukryte", nat);
+    root.querySelectorAll("[data-vl-tryb]").forEach((x) => x.classList.toggle("jasny", x !== t));
+  }));
+  const bn = $("#vnUloz", root);
+  if (bn) {
+    const odpalN = (force) => {
+      const dl = Math.min(90, Math.max(15, Number($("#vnDl", root).value) || 45));
+      uruchom("vlog-naturalny", [P.nazwa, "--rodzaj", $("#vnRodzaj", root).value, "--dlugosc", String(dl), ...(force ? ["--force"] : [])], { opis: "Vlog naturalny (układanie)", po: ({ kod }) => { if (!kod) uruchom("zloz", [P.nazwa], { opis: "Składanie vloga", po: odswiezProjekt }); else odswiezProjekt(); } });
+    };
+    bn.onclick = () => {
+      const reczne = rolka().ujecia.filter((u) => u.src && !u.vlog && metaPliku(u.src)).length;
+      if (reczne && !rolka().vlog) {
+        const m = modal(`<h2>Zastąpić ułożone ujęcia?</h2><p>Ta rolka ma już ${reczne} ręcznie ułożonych ujęć. Vlog naturalny ułoży wszystko od nowa (kopia zostanie w kompozycja/rolka.przed-vlog.json).</p><div class="rzad"><button class="btn" id="tak">Tak, ułóż vlog</button><button class="btn jasny" id="nie">Zostaw</button></div>`);
+        $("#nie", m).onclick = zamknijModal; $("#tak", m).onclick = () => { zamknijModal(); odpalN(true); };
+      } else odpalN(!!rolka().vlog);
+    };
+    $("#vnLektor", root).onclick = nagrajLektora;
+  }
+  const b = $("#vlUloz", root);
+  if (!b) { const aa = root.querySelector("[data-asystent-vlog]"); if (aa) aa.onclick = () => asystentVloga(); return; }
   const odpal = (force) => uruchom("vlog", [P.nazwa, "--tempo", String($("#vlTempo", root).value || 100), "--dlugosc", String($("#vlDl", root).value || 40), ...(force ? ["--force"] : [])], { opis: "Montaż vlogowy (analiza klipów)", po: ({ kod }) => { if (!kod) uruchom("zloz", [P.nazwa], { opis: "Składanie vloga", po: odswiezProjekt }); else odswiezProjekt(); } });
   b.onclick = () => {
     const reczne = rolka().ujecia.filter((u) => u.src && !u.vlog && metaPliku(u.src)).length; // zastępczy klip z szablonu się nie liczy
@@ -2833,7 +2941,11 @@ function podepnijVlog(root) {
     } else odpal(!!rolka().vlog);
   };
   const a = root.querySelector("[data-asystent-vlog]");
-  if (a) a.onclick = () => otworzAsystenta({
+  if (a) a.onclick = () => asystentVloga();
+}
+function asystentVloga() {
+  const P = S.projekt;
+  return otworzAsystenta({
     tytul: "Vlog: rozdziały, twarze, lektor",
     powitanie: "Obejrzę wybrane klipy, nazwę rozdziały dnia, sprawdzę twarze klientek i zapytam, czy chcesz lektora.",
     prompt: `Użyj skilla rolki-beauty i zasad z CLAUDE.md.
@@ -2842,7 +2954,7 @@ Projekt: ${P.nazwa} (folder ${P.sciezka}). To vlog / daily ułożony automatyczn
 2. Nazwij rozdziały: w scenach vlog-godzina wpisz krótki, mówiony opis (2-4 słowa, np. „kawa i plan dnia”, „pierwsza klientka”, „sprzątam po pracy”) zamiast „rano” czy „wieczór”. Nie zmieniaj godzin.
 3. TWARZE: jeśli na klatce widać twarz innej osoby niż ${OS().mian} (klientka), wypisz te ujęcia. Jeśli w brief.md nie ma „zgoda na wizerunek: tak”, zaproponuj usunięcie ujęcia albo inny kawałek klipu bez twarzy (zmień od/do) i zapytaj.
 4. Hook: zaproponuj mocniejszy hook dnia, jeśli obecny jest ogólny („Mój dzień w gabinecie”): konkret z klatek, np. „9 klientek przed sylwestrem”. Zapytaj z OPCJE.
-5. Lektor: zapytaj, czy ${OS().mian} chce lektora (OPCJE: Tak, napisz tekst | Nie, wystarczą godziny i dźwięki). Jeśli tak: napisz tekst na długość montażu (ok. 2,2 słowa na sekundę, po zdaniu na rozdział, mówiony), dopisz do brief.md sekcję „## Lektor (teleprompter)” i do ${P.sciezka}/scenariusz.json materiał {"id":"L1","nazwa_pliku":"L1_lektor","typ":"mowa","opis":"lektor do vloga, nagraj w ciszy, telefon blisko ust","obowiazkowy":true,"teleprompter":[{kiedy, tekst} po rozdziałach]} (utwórz scenariusz.json z "materialy", jeśli go nie ma). Powiedz, że po wgraniu nagrania L1 ustawisz je jako voiceover (rolka.json -> voiceover {src: proxy/L1_lektor.mp4}, vlog.lektor true) i zrobisz napisy.
+5. Lektor: zapytaj, czy ${OS().mian} chce lektora (OPCJE: Tak, napisz tekst | Nie, wystarczą godziny i dźwięki). Jeśli tak: napisz tekst na długość montażu (ok. 2,2 słowa na sekundę, po zdaniu na rozdział, mówiony), dopisz go do brief.md w sekcji „## Lektor (teleprompter)” (zwykły tekst, jedno zdanie na rozdział; z tej sekcji panel bierze tekst do teleprompteru). Powiedz, że lektora nagrywa się w panelu przyciskiem „🎙️ Nagraj lektora” (karta vloga na ekranie Nagrania, tekst weźmie z brief.md): panel zapisze audio/lektor.webm i oczyści go skryptem lektor, a potem ${OS().mian} układa vlog w rodzaju „lektor wieczorem”. Nie ustawiaj voiceover ręcznie i nie czekaj na plik L1.
 6. Zapisz rolka.json, uruchom npm run zloz -- ${P.nazwa}. Jedno pytanie naraz, ostatnia linia OPCJE: … Na końcu: GOTOWE`,
   });
 }

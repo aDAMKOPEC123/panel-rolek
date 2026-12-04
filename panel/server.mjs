@@ -212,6 +212,7 @@ function projektInfo(nazwa) {
   const kontrolaHooka = czytajJson(path.join(p, "kompozycja", "hook.json"), null);
   const wyniki = czytajJson(path.join(p, "final", "wyniki.json"), null);
   const vlog = czytajJson(path.join(p, "kompozycja", "vlog.json"), null);
+  const vlogNaturalny = czytajJson(path.join(p, "kompozycja", "vlog-naturalny.json"), null);
   const rozpoznanie = czytajJson(path.join(p, "kompozycja", "rozpoznanie.json"), null);
   const kontrolaObrazu = czytajJson(path.join(p, "kompozycja", "kontrola-obrazu.json"), null);
   let skladniki = null;
@@ -222,7 +223,7 @@ function projektInfo(nazwa) {
   const przebieg = czytajJson(path.join(p, "kompozycja", "przebieg.json"), null);
   const kontrolaNagran = czytajJson(path.join(p, "kompozycja", "kontrola-nagran.json"), null);
   const zgodnosc = czytajJson(path.join(p, "kompozycja", "zgodnosc.json"), null);
-  return { nazwa, sciezka: rel(p), pola, sekcje: sekcje(txt), rolka, rolkaZmiana, pliki, zrodloNapisow: zrodlo, scenariusz, obraz, kontrolaHooka, wyniki, skladniki, vlog, rozpoznanie, kontrolaObrazu, audytAutopilota, dopasowaniaUjec, planMontazu, przebieg, kontrolaNagran, zgodnosc, podpowiedzi: podpowiedziProjektu(p, nazwa) };
+  return { nazwa, sciezka: rel(p), pola, sekcje: sekcje(txt), rolka, rolkaZmiana, pliki, zrodloNapisow: zrodlo, scenariusz, obraz, kontrolaHooka, wyniki, skladniki, vlog, vlogNaturalny, rozpoznanie, kontrolaObrazu, audytAutopilota, dopasowaniaUjec, planMontazu, przebieg, kontrolaNagran, zgodnosc, podpowiedzi: podpowiedziProjektu(p, nazwa) };
 }
 // Podpowiedzi narzędzi (scripts/podpowiedzi.mjs): liczone przy każdym otwarciu rolki z plików, „Nie teraz” w kompozycja/podpowiedzi.json.
 const trwaZadanieRolki = (nazwa) => [...zadania.values()].some((z) => z.projekt === nazwa && !z.koniec);
@@ -487,12 +488,16 @@ function pomyslInfo(id) {
   return { id, sciezka: rel(path.join(d, "pomysl.json")), pomysl: pokazDokumentScenariusza(czytajJson(path.join(d, "pomysl.json"), null)), rozmowa: czytajJson(path.join(d, "rozmowa.json"), { sesja: null, wiadomosci: [] }), recenzja: czytajJson(path.join(d, "recenzja.json"), null), turniej: czytajJson(path.join(d, "turniej.json"), null), historia: czytajJson(path.join(d, "historia.json"), null) };
 }
 // Zapis wgranego pliku strumieniem (duże wideo z telefonu).
-async function zapiszStrumien(req, cel) {
+async function zapiszStrumien(req, cel, maks = 0) {
   fs.mkdirSync(path.dirname(cel), { recursive: true });
   const tmp = cel + ".czesc";
   try {
     await new Promise((ok, zle) => {
       const w = fs.createWriteStream(tmp);
+      if (maks) {
+        let n = 0;
+        req.on("data", (c) => { n += c.length; if (n > maks) { req.unpipe(w); w.destroy(); req.resume(); zle(Object.assign(new Error("Plik jest za duży."), { status: 413 })); } });
+      }
       req.pipe(w);
       w.on("finish", ok); w.on("error", zle); req.on("error", zle);
       // zerwane połączenie (np. telefon stracił Wi-Fi): bez tego obietnica wisi, a plik zostaje niedokończony
@@ -844,6 +849,7 @@ trasa("DELETE", /^\/api\/pomysl\/([\w-]+)$/, (m) => { fs.rmSync(pomyslDir(m[1]),
 trasa("POST", /^\/api\/pomysl\/([\w-]+)\/utworz$/, (m) => utworzZPomyslu(m[1]));
 // Dowolne nagranie do raw/ projektu (autopilot: „wrzuć nagrania”): POST /api/projekt/<nazwa>/raw?nazwa=IMG_1.mov
 // Nazwa zostaje (bezpieczne znaki), przy kolizji _2, _3. Tylko wideo, zdjęcia i dźwięk.
+trasa("POST", /^\/api\/projekt\/([^/]+)\/lektor$/, (m, req) => zapiszLektor(decodeURIComponent(m[1]), req));
 trasa("POST", /^\/api\/projekt\/([^/]+)\/raw$/, (m, req, url) => wgrajRaw(decodeURIComponent(m[1]), url.searchParams.get("nazwa"), req));
 // Telefon przez kod QR (panel/telefon.mjs): osobny serwer w sieci Wi-Fi, tylko wgrywanie, włączany z panelu.
 const apiTelefonu = {
@@ -872,7 +878,7 @@ const apiTelefonu = {
       })),
     };
   },
-  wgrajMaterial, wgrajRaw,
+  wgrajMaterial, wgrajRaw, zapiszLektor,
   kontrola: (projekt) => czytajJson(PLIK_KONTROLI(projektDir(projekt)), {}),
   wgrajInbox: async (nazwaOrg, req) => {
     const org = bezpiecznaNazwa(nazwaOrg || "nagranie.mp4");
@@ -1069,6 +1075,43 @@ async function wgrajRaw(projekt, nazwaOrg, req) {
   for (let n = 2; fs.existsSync(path.join(p, "raw", nazwa)); n++) nazwa = `${baza}_${n}${ext}`;
   await zapiszStrumien(req, path.join(p, "raw", nazwa));
   return { ok: true, plik: `raw/${nazwa}` };
+}
+// Lektor vloga (audio/lektor.<rozszerzenie>), wspólne z serwerem telefonu (panel/telefon.mjs). Tylko audio (rozpoznane po
+// początku pliku), limit 200 MB. Poprzedni lektor zostaje jako audio/lektor.poprzedni.<rozszerzenie>; inne lektor.* (np. .wav
+// po wcześniejszym wgraniu) też dostają „.poprzedni”, żeby scripts/lektor.mjs (bierze najnowszy audio/lektor.*) trafił na nowy plik.
+const LEKTOR_MAKS = 200 * 1024 * 1024;
+function rozszerzenieAudio(b) {
+  if (b.length < 12) return null;
+  if (b.readUInt32BE(0) === 0x1a45dfa3) return "webm";
+  if (b.toString("latin1", 0, 4) === "OggS") return "ogg";
+  if (b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WAVE") return "wav";
+  if (b.toString("latin1", 4, 8) === "ftyp") return "m4a";
+  if (b.toString("latin1", 0, 3) === "ID3" || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) return "mp3";
+  return null;
+}
+async function zapiszLektor(projekt, req) {
+  const p = projektDir(projekt);
+  const dl = Number(req.headers?.["content-length"] || 0);
+  if (dl > LEKTOR_MAKS) throw Object.assign(new Error("Nagranie lektora jest za duże (limit 200 MB)."), { status: 413 });
+  const audio = path.join(p, "audio");
+  const tmp = path.join(audio, "lektor.nowy.tmp");
+  await zapiszStrumien(req, tmp, LEKTOR_MAKS);
+  let ext = null;
+  try {
+    const fd = fs.openSync(tmp, "r"), b = Buffer.alloc(16);
+    try { fs.readSync(fd, b, 0, 16, 0); } finally { fs.closeSync(fd); }
+    ext = rozszerzenieAudio(b);
+  } catch {}
+  if (!ext) { fs.rmSync(tmp, { force: true }); throw blad400("To nie jest nagranie audio (webm, ogg, wav, m4a, mp3)."); }
+  for (const n of fs.readdirSync(audio)) {
+    const m = n.match(/^lektor\.([a-z0-9]+)$/i);
+    if (!m) continue;
+    const cel = path.join(audio, `lektor.poprzedni.${m[1].toLowerCase()}`);
+    fs.rmSync(cel, { force: true });
+    fs.renameSync(path.join(audio, n), cel);
+  }
+  fs.renameSync(tmp, path.join(audio, `lektor.${ext}`));
+  return { ok: true, plik: `audio/lektor.${ext}` };
 }
 async function wgrajMaterial(projekt, mid, nazwaOrg, req) {
   const p = projektDir(projekt);

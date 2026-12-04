@@ -1071,3 +1071,6 @@ body.wybor-firmy header, body.wybor-firmy #ekran { visibility: hidden; }
 .firma-nowa input[type=color] { width: 56px; height: 40px; padding: 2px; border: 1px solid var(--linia); border-radius: 10px; }
 .firma-btn { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .firma-nowa input:not([type=color]) { padding: 10px 12px; border: 1px solid var(--linia); border-radius: 10px; background: var(--bialy); font-weight: 400; }
+.vl-tryb { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+.vl-grupa { margin-top: 10px; }
+.vl-grupa .chip { text-transform: none; letter-spacing: 0; font-weight: 600; max-width: 100%; }
