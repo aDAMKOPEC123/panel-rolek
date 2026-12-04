@@ -7,6 +7,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import os from "node:os";
 import { spawn, spawnSync } from "node:child_process";
+import { NAZWA_LEKTORA, NAZWA_KOPII, czyZadanieLektora, kopieDoUsuniecia, rozszerzenieAudio } from "./lektor-pliki.mjs";
 import {
   ROOT, PROJEKTY, ARCHIWUM, SZABLONY_HF, KATEGORIE, wczytajConfig, czytajBrief, ustawWBrief, ffprobe,
   ROZSZ_WIDEO, ROZSZ_AUDIO, ROZSZ_OBRAZ, IS_WIN, DANE, INBOX, FIRMA, FIRMY, ustawFirme, naZmianeFirmy, firmaIstnieje,
@@ -368,7 +369,7 @@ function noweZadanie(opis, cmd, args, opts = {}) {
 // Jedno zadanie `lektor` na projekt naraz: trwające (z panelu albo telefonu) jest zatrzymywane, zanim ruszy nowe albo podmieni się plik.
 function zatrzymajLektor(projekt) {
   for (const z of zadania.values()) {
-    if (z.koniec || z.firma !== FIRMA || !/^lektors/.test(z.opis) || !(z.projekt === projekt || z.opis === `lektor ${projekt}`)) continue;
+    if (!czyZadanieLektora(z, projekt, FIRMA)) continue;
     z.przerwano = true;
     try { if (IS_WIN) spawnSync("taskkill", ["/pid", String(z.proc.pid), "/T", "/F"]); else z.proc.kill(); } catch {}
   }
@@ -1111,18 +1112,6 @@ async function wgrajRaw(projekt, nazwaOrg, req) {
 // początku pliku), limit 200 MB. Poprzedni lektor zostaje jako audio/lektor.poprzedni-RRRRMMDD-HHMMSS.<rozszerzenie> (5 najnowszych); inne lektor.* (np. .wav
 // po wcześniejszym wgraniu) też, żeby scripts/lektor.mjs (bierze najnowszy audio/lektor.*) trafił na nowy plik.
 const LEKTOR_MAKS = 200 * 1024 * 1024;
-function rozszerzenieAudio(b) {
-  if (b.length < 12) return null;
-  if (b.readUInt32BE(0) === 0x1a45dfa3) return "webm";
-  if (b.toString("latin1", 0, 4) === "OggS") return "ogg";
-  if (b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WAVE") return "wav";
-  if (b.toString("latin1", 4, 8) === "ftyp") return "m4a";
-  if (b.toString("latin1", 0, 4) === "caff") return "caf"; // dyktafon iPhone'a
-  if (b.toString("latin1", 0, 4) === "fLaC") return "flac";
-  if (b.toString("latin1", 0, 5) === "#!AMR") return "amr"; // dyktafon Androida
-  if (b.toString("latin1", 0, 3) === "ID3" || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) return "mp3";
-  return null;
-}
 async function zapiszLektor(projekt, req) {
   const p = projektDir(projekt);
   const dl = Number(req.headers?.["content-length"] || 0);
@@ -1146,7 +1135,7 @@ async function zapiszLektor(projekt, req) {
   const przeniesione = [];
   try {
     for (const n of fs.readdirSync(audio)) {
-      const m = n.match(/^lektor.([a-z0-9]+)$/i);
+      const m = n.match(NAZWA_LEKTORA);
       if (!m) continue;
       let cel = path.join(audio, `lektor.poprzedni-${stempel}.${m[1].toLowerCase()}`);
       for (let i = 2; fs.existsSync(cel); i++) cel = path.join(audio, `lektor.poprzedni-${stempel}-${i}.${m[1].toLowerCase()}`);
@@ -1160,9 +1149,8 @@ async function zapiszLektor(projekt, req) {
     fs.rmSync(tmp, { force: true });
     throw Object.assign(new Error("Lektor jest właśnie przetwarzany, spróbuj za chwilę."), { status: 409 });
   }
-  const kopie = fs.readdirSync(audio).filter((n) => /^lektor.poprzedni-d{8}-d{6}(-d+)?.[a-z0-9]+$/i.test(n))
-    .map((n) => ({ n, t: fs.statSync(path.join(audio, n)).mtimeMs })).sort((x, y) => y.t - x.t || (y.n > x.n ? 1 : -1));
-  for (const k of kopie.slice(5)) fs.rmSync(path.join(audio, k.n), { force: true });
+  const kopie = fs.readdirSync(audio).filter((n) => NAZWA_KOPII.test(n)).map((n) => ({ n, t: fs.statSync(path.join(audio, n)).mtimeMs }));
+  for (const n of kopieDoUsuniecia(kopie, 5)) fs.rmSync(path.join(audio, n), { force: true });
   return { ok: true, plik: `audio/lektor.${ext}` };
 }
 async function wgrajMaterial(projekt, mid, nazwaOrg, req) {
