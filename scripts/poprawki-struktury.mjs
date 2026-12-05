@@ -39,7 +39,9 @@ export function osUjec(ujecia, { dlugoscPliku = () => Infinity, fps = 30 } = {})
     let czas;
     if (czyWideo(u)) {
       const od = Number(u.od || 0);
-      const doo = u.do != null ? Math.min(Number(u.do), dlugoscPliku(u.src)) : dlugoscPliku(u.src);
+      const dl = Number(dlugoscPliku(u.src));
+      // Znana długość pliku tylko ogranicza "do"; bez "do" i bez znanej długości czas jest nieznany (NaN).
+      const doo = u.do != null ? (Number.isFinite(dl) ? Math.min(Number(u.do), dl) : Number(u.do)) : (Number.isFinite(dl) ? dl : NaN);
       czas = Math.max(0, (doo - od) / tempo);
     } else czas = Number(u.czas || 2);
     const start = naKlatke(Math.max(0, t - zakladka));
@@ -86,7 +88,8 @@ export function zastosujStrukture(rolka, operacje, { slowa = [], dlugoscPliku = 
   });
   const naEkranie = (u) => {
     const tempo = Math.min(8, Math.max(0.25, Number(u.tempo) || 1));
-    const doo = u.do != null ? Math.min(Number(u.do), dlugoscPliku(u.src)) : dlugoscPliku(u.src);
+    const dl = Number(dlugoscPliku(u.src));
+    const doo = u.do != null ? (Number.isFinite(dl) ? Math.min(Number(u.do), dl) : Number(u.do)) : (Number.isFinite(dl) ? dl : NaN);
     return (doo - Number(u.od || 0)) / tempo;
   };
 
@@ -105,7 +108,7 @@ export function zastosujStrukture(rolka, operacje, { slowa = [], dlugoscPliku = 
     if (e.usuniete) return odrzuc(op, `ujęcie ${n} jest już usunięte wcześniejszą operacją`);
     if (e.przeniesione) return odrzuc(op, `ujęcie ${n} jest już przeniesione wcześniejszą operacją`);
     const u = e.u;
-    if ((typ === "usun" || typ === "przenies") && e.zmienione) return odrzuc(op, `ujęcie ${n} jest już zmienione wcześniejszą operacją, nie usuwam ani nie przenoszę go w tej samej rundzie`);
+    if (e.zmienione) return odrzuc(op, `ujęcie ${n} jest już zmienione wcześniejszą operacją`);
 
     if (typ === "przytnij") {
       if (!czyWideo(u)) return odrzuc(op, `ujęcie ${n} nie jest wideo, nie da się go przyciąć`);
@@ -175,6 +178,13 @@ export function zastosujStrukture(rolka, operacje, { slowa = [], dlugoscPliku = 
   const nowaOs = osUjec(r.ujecia, opcje);
 
   const suma = (os) => os.reduce((a, b) => a + b.dur, 0);
+  const nieznane = [...staraOs, ...nowaOs].findIndex((o) => !Number.isFinite(o.dur));
+  if (nieznane !== -1) {
+    const lista2 = nieznane < staraOs.length ? stareUj : r.ujecia;
+    const src = lista2[nieznane < staraOs.length ? nieznane : nieznane - staraOs.length]?.src;
+    for (const op of przyjete) odrzuc(op, `nie znam długości nagrania ${src}`);
+    return { r: wejscie, zmiany: [], odrzucone };
+  }
   if (suma(nowaOs) < Math.max(7, 0.6 * suma(staraOs))) {
     for (const op of przyjete) odrzuc(op, "rolka byłaby za krótka");
     return { r: wejscie, zmiany: [], odrzucone };

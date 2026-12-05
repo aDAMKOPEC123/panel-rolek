@@ -188,6 +188,51 @@ test("przesuwanie: znacznik w usuniętym ujęciu ląduje na starcie następnego"
   assert.equal(r.znaczniki[1].t, 9);
 });
 
+test("druga operacja na tym samym ujęciu jest odrzucona (przytnij x2, przytnij+przyspiesz)", () => {
+  const a = zastosujStrukture(rolka(czteryUjecia()), [{ typ: "przytnij", ujecie: 2, od: 0, do: 2.5 }, { typ: "przytnij", ujecie: 2, od: 0, do: 2 }], { dlugoscPliku: pliki });
+  assert.equal(a.zmiany.length, 1);
+  assert.equal(a.odrzucone.length, 1);
+  assert.equal(a.r.ujecia[1].do, 2.5);
+  const b = zastosujStrukture(rolka(czteryUjecia()), [{ typ: "przytnij", ujecie: 2, od: 0, do: 2.5 }, { typ: "przyspiesz", ujecie: 2, tempo: 2 }], { dlugoscPliku: pliki });
+  assert.equal(b.zmiany.length, 1);
+  assert.equal(b.odrzucone.length, 1);
+  assert.equal(b.r.ujecia[1].tempo, undefined);
+  const c = zastosujStrukture(rolka(czteryUjecia()), [{ typ: "przyspiesz", ujecie: 2, tempo: 2 }, { typ: "przyspiesz", ujecie: 2, tempo: 3 }], { dlugoscPliku: pliki });
+  assert.equal(c.odrzucone.length, 1);
+  assert.equal(c.r.ujecia[1].tempo, 2);
+});
+
+test("nieznana długość nagrania (NaN, ujęcie bez do): wszystko odrzucone", () => {
+  const u = czteryUjecia();
+  u[2] = { src: "proxy/c.mp4", od: 0 };
+  const wej = rolka(u);
+  const { r, odrzucone } = zastosujStrukture(wej, [{ typ: "przytnij", ujecie: 1, od: 0, do: 2 }], { dlugoscPliku: () => NaN });
+  assert.deepEqual(r, wej);
+  assert.equal(odrzucone.length, 1);
+  assert.match(odrzucone[0].powod, /nie znam długości nagrania proxy\/c\.mp4/);
+});
+
+test("przytnij ujęcia bez do liczy z dlugoscPliku", () => {
+  const u = czteryUjecia();
+  u[0] = { src: "proxy/a.mp4", od: 0 };
+  const { r, odrzucone } = zastosujStrukture(rolka(u), [{ typ: "przytnij", ujecie: 1, od: 1, do: 4 }, { typ: "przytnij", ujecie: 2, od: 0, do: 2 }], { dlugoscPliku: (s) => (s === "proxy/a.mp4" ? 5 : 100) });
+  assert.equal(odrzucone.length, 0);
+  assert.equal(r.ujecia[0].od, 1);
+  assert.equal(r.ujecia[0].do, 4);
+  const za = zastosujStrukture(rolka(u), [{ typ: "przytnij", ujecie: 1, od: 1, do: 6 }], { dlugoscPliku: (s) => (s === "proxy/a.mp4" ? 5 : 100) });
+  assert.equal(za.odrzucone.length, 1);
+});
+
+test("przenies i usun działają na zdjęciu", () => {
+  const u = [wideo("a", 0, 3), { src: "foto.jpg", czas: 2 }, wideo("c", 0, 3), wideo("d", 0, 3)];
+  const a = zastosujStrukture(rolka(u), [{ typ: "przenies", ujecie: 2, na: 1 }], { dlugoscPliku: pliki });
+  assert.equal(a.odrzucone.length, 0);
+  assert.equal(a.r.ujecia[0].src, "foto.jpg");
+  const b = zastosujStrukture(rolka(u), [{ typ: "usun", ujecie: 2 }], { dlugoscPliku: pliki });
+  assert.equal(b.odrzucone.length, 0);
+  assert.equal(b.r.ujecia.length, 3);
+});
+
 test("wejście nie jest modyfikowane", () => {
   const wej = rolka(czteryUjecia(), { sceny: [{ start: 6, czas: 1 }], znaczniki: [{ t: 5 }] });
   const przed = structuredClone(wej);
