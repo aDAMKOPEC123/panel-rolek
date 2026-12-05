@@ -227,6 +227,7 @@ function projektInfo(nazwa) {
   const vlogNaturalny = czytajJson(path.join(p, "kompozycja", "vlog-naturalny.json"), null);
   const rozpoznanie = czytajJson(path.join(p, "kompozycja", "rozpoznanie.json"), null);
   const kontrolaObrazu = czytajJson(path.join(p, "kompozycja", "kontrola-obrazu.json"), null);
+  const kontrolaDzwieku = czytajJson(path.join(p, "kompozycja", "kontrola-dzwieku.json"), null);
   let skladniki = null;
   try { skladniki = czytajJson(path.join(p, "final", "skladniki.json"), null) || skladnikiRolki(p); } catch {}
   const audytAutopilota = stanAudytuAutopilota(p);
@@ -235,7 +236,7 @@ function projektInfo(nazwa) {
   const przebieg = czytajJson(path.join(p, "kompozycja", "przebieg.json"), null);
   const kontrolaNagran = czytajJson(path.join(p, "kompozycja", "kontrola-nagran.json"), null);
   const zgodnosc = czytajJson(path.join(p, "kompozycja", "zgodnosc.json"), null);
-  return { nazwa, sciezka: rel(p), pola, sekcje: sekcje(txt), rolka, rolkaZmiana, pliki, zrodloNapisow: zrodlo, scenariusz, obraz, kontrolaHooka, wyniki, skladniki, vlog, vlogNaturalny, lektorTekst: tekstLektoraProjektu(nazwa), rozpoznanie, kontrolaObrazu, audytAutopilota, dopasowaniaUjec, planMontazu, przebieg, kontrolaNagran, zgodnosc, podpowiedzi: podpowiedziProjektu(p, nazwa) };
+  return { nazwa, sciezka: rel(p), pola, sekcje: sekcje(txt), rolka, rolkaZmiana, pliki, zrodloNapisow: zrodlo, scenariusz, obraz, kontrolaHooka, wyniki, skladniki, vlog, vlogNaturalny, lektorTekst: tekstLektoraProjektu(nazwa), rozpoznanie, kontrolaObrazu, kontrolaDzwieku, audytAutopilota, dopasowaniaUjec, planMontazu, przebieg, kontrolaNagran, zgodnosc, podpowiedzi: podpowiedziProjektu(p, nazwa) };
 }
 // Podpowiedzi narzędzi (scripts/podpowiedzi.mjs): liczone przy każdym otwarciu rolki z plików, „Nie teraz” w kompozycja/podpowiedzi.json.
 const trwaZadanieRolki = (nazwa) => [...zadania.values()].some((z) => z.projekt === nazwa && !z.koniec);

@@ -33,6 +33,7 @@
     "rozpoznaj": "node scripts/rozpoznaj.mjs",
     "akcja": "node scripts/akcja.mjs",
     "kontrola-obrazu": "node scripts/kontrola-obrazu.mjs",
+    "kontrola-dzwieku": "node scripts/kontrola-dzwieku.mjs",
     "sprawdz": "node scripts/sprawdz.mjs",
     "archiwizuj": "node scripts/archiwizuj.mjs",
     "demo-media": "node scripts/demo-media.mjs",

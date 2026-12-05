@@ -57,7 +57,7 @@ npm run montuj -- <projekt> [--bez-ai] [--force]     # rolka ze scenariuszem: no
 npm run karta -- <projekt>                           # kompozycja/karta-rezyserska.md: plan scena po scenie dla agenta
 npm run zgodnosc -- <projekt> [--json]               # czy rolka.json realizuje scenariusz.json -> kompozycja/zgodnosc.json
 npm run wytnij-tlo -- <projekt> proxy/<klip>.mp4     # wyciete/<klip>.webm
-npm run vlog -- <projekt> [--tempo 100] [--dlugosc 40] [--force]  # automatyczny montaż vloga/daily z klipów dnia (w rytmie muzyki)
+npm run vlog -- <projekt> [--tempo 100] [--dlugosc 40] [--force]  # automatyczny montaż vloga/daily z klipów dnia (w rytmie muzyki)
 npm run vlog-naturalny -- <projekt> [--rodzaj auto|dzien|lektor|opowiesc] [--dlugosc 45] [--bez-ai] [--force]  # vlog naturalny (mowa z miejsca)
 npm run lektor -- <projekt> [plik]                   # lektor: czysty głos, cięcie pauz -> audio/lektor_ciety.wav
 npm run stabilizuj -- <projekt> proxy/<klip>.mp4 [--sila 10] [--podmien]   # vidstab -> proxy/<klip>_stab.mp4
@@ -66,7 +66,8 @@ npm run twarz -- <projekt> proxy/<klip>.mp4 | --wszystkie [--force]   # mapa twa
 npm run obiekt -- <projekt> proxy/<klip>.mp4 --x 540 --y 900 --t 1.2 [--od 0] [--do 5] [--id o1]  # SAM 2: wyciete/<klip>__<id>.webm + obiekty/<id>.json
 npm run rozpoznaj -- <projekt> [--przypisz [--mapa '{"raw/a.mov":"M2"}'] [--tylko raw/a.mov]] [--cofnij]  # co jest w raw/ -> kompozycja/rozpoznanie.json
 npm run akcja -- <projekt> [--zapisz] [--cofnij]           # cięcia na akcji + przyspieszenie ruchów (kompozycja/akcja.json)
-npm run kontrola-obrazu -- <projekt> [--znaczniki]        # bot ogląda render: twarz, strefy IG, kontrast, jasność
+npm run kontrola-obrazu -- <projekt> [--znaczniki]        # bot ogląda render: twarz, strefy IG, kontrast, jasność (+ odsłuch)
+npm run kontrola-dzwieku -- <projekt> [--znaczniki]       # odsłuch: skoki i trzaski na cięciach, muzyka pod głosem, cisza
 npm run ulepsz -- <projekt> proxy/<klip>.mp4 [--szybki] [--sila 50] [--wygladz 50] [--podmien]  # upscaling AI -> proxy/<klip>_hd.mp4 (zdjęcie -> _hd.png)
 npm run ulepsz -- <projekt> --final [--szybki]       # final/<nazwa>_4K.mp4 (2160x3840)
 npm run ulepsz -- <projekt> wyciete/<plik>.webm --krawedzie [--wygladz 50]  # gładka obwódka wycięcia (oryginał: _surowe)
@@ -106,6 +107,7 @@ Spis `docs/MONTAZ.md`:
 - Rozpoznawanie nagrań
 - Cięcia na akcji i tempo
 - Kontrola obrazu po renderze
+- Kontrola dźwięku po renderze
 - Audyt autopilota: poprawki struktury
 - Edytor osi czasu
 - Montaż premium

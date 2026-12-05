@@ -7,11 +7,14 @@
 // kilkanaście sekund). Do tego hyperframes check (kontrast WCAG tekstu, tekst poza kadrem, błędy w przeglądarce).
 // Wynik: kompozycja/kontrola-obrazu.json + miniatury kompozycja/kontrola/*.jpg (problem zaznaczony na czerwono).
 // --znaczniki: każdy problem jako znacznik w rolka.json (autor "kontrola") do „✦ Claude: popraw znaczniki”.
+// Dźwięk: czysta wersja ma tylko głos (bez muzyki, sfx, foley, tła, ambientu), więc przy okazji idzie kontrola dźwięku
+// (scripts/kontrola-dzwieku.mjs -> kompozycja/kontrola-dzwieku.json): skoki i trzaski na cięciach, muzyka pod głosem, cisza.
 // Ok. 1-2 min, darmowe (lokalnie).
 import fs from "node:fs";
 import path from "node:path";
 import { ROOT, blad, ok, info, uwaga, znajdzProjekt, uruchom, hf, wczytajConfig, katalogProbyMontazu, znacznikiKontroli, pythonSam, stanSam } from "./lib.mjs";
 import { przedmiotZeSlowa } from "./katalog-funkcji.mjs";
+import { kontrolaDzwiekuPlikow, liniaProblemu } from "./kontrola-dzwieku.mjs";
 
 const args = process.argv.slice(2);
 const proj = znajdzProjekt(args.find((a) => !a.startsWith("--")));
@@ -33,7 +36,9 @@ fs.mkdirSync(kat, { recursive: true });
 const html = fs.readFileSync(IDX, "utf8");
 const QA = path.join(komp, "index.qa.html");
 const czysty = html.split("\n").filter((l) => !(/data-composition-src=/.test(l) && !/id="watermark/.test(l))).join("\n")
-  .replace("</head>", "<style>.sl,.tw,.ob-c,.ob-t,.ob-w,#pasek-postepu{display:none!important}</style>\n</head>");
+  .replace("</head>", "<style>.sl,.tw,.ob-c,.ob-t,.ob-w,#pasek-postepu{display:none!important}</style>\n</head>")
+  // tylko głos (vo, dźwięk ujęć): kontrola dźwięku liczy muzykę jako różnicę energii miksu i tej wersji
+  .replace(/<audio id="(?:muzyka|sfx\d+|foley\d+|tlo|ambient)"[^>]*>\s*<\/audio>/g, "");
 fs.writeFileSync(QA, czysty);
 // momenty, w których zmiana jasności jest normalna: starty i końce wszystkich klipów (cięcia, sceny, przejścia)
 const ciecia = new Set();
@@ -110,6 +115,13 @@ let przedmiotySprawdzone = false;
     } else przedmiotySprawdzone = true;
   } else przedmiotySprawdzone = true; // brak mowy: nie ma czego sprawdzać
 }
+// --- dźwięk: pełny = miks, czysty = sam głos ---
+info("Odsłuch: cięcia, muzyka pod głosem, cisza ...");
+const dzwiek = (() => {
+  try { return kontrolaDzwiekuPlikow({ pelny: pelnyMp4, glos: czystyMp4, zloz: JSON.parse(fs.readFileSync(path.join(komp, ".zloz.json"), "utf8")) }); }
+  catch (e) { uwaga("Kontrola dźwięku się nie udała: " + e.message); return null; }
+})();
+if (dzwiek) fs.writeFileSync(path.join(komp, "kontrola-dzwieku.json"), JSON.stringify(dzwiek, null, 2));
 for (const f of [czystyMp4, ust, ...(proba ? [] : [pelnyMp4])]) fs.rmSync(f, { force: true });
 
 // --- hyperframes check: kontrast tekstu, tekst poza kadrem, błędy w przeglądarce ---
@@ -162,9 +174,14 @@ fs.writeFileSync(path.join(komp, "kontrola-obrazu.json"), JSON.stringify(zapis, 
 if (args.includes("--znaczniki")) {
   const rolka = JSON.parse(fs.readFileSync(RJ, "utf8"));
   const stare = rolka.znaczniki || [];
-  rolka.znaczniki = znacznikiKontroli(stare, wynik.problemy);
-  if (wynik.problemy.length || rolka.znaczniki.length !== stare.length) fs.writeFileSync(RJ, JSON.stringify(rolka, null, 2));
+  const wszystkie = [...wynik.problemy, ...(dzwiek?.problemy || [])].sort((a, b) => a.od - b.od);
+  rolka.znaczniki = znacznikiKontroli(stare, wszystkie);
+  if (wszystkie.length || rolka.znaczniki.length !== stare.length) fs.writeFileSync(RJ, JSON.stringify(rolka, null, 2));
 }
 for (const p of wynik.problemy) console.log(`${{ krytyczne: "✗", wazne: "!", kosmetyka: "·" }[p.waga]} ${pl(p.od)}-${pl(p.do)} s: ${p.opis}`);
 if (!wynik.problemy.length && zakres.twarze && zakres.hyperframes) ok(`Obraz bez zastrzeżeń (${wynik.klatek} klatek).`);
 ok(`Kontrola obrazu: ${ocena}/100 · ${wynik.problemy.length} problemów · kompozycja/kontrola-obrazu.json`);
+if (dzwiek) {
+  for (const p of dzwiek.problemy) console.log(liniaProblemu(p));
+  ok(`Kontrola dźwięku: ${dzwiek.ocena}/100 · ${dzwiek.problemy.length} problemów${dzwiek.zakres.audio ? "" : " (rolka bez dźwięku)"} · kompozycja/kontrola-dzwieku.json`);
+}

@@ -196,3 +196,18 @@ test("zgodnoscProjektu z podaną rolką ignoruje plik rolka.json", () => {
     assert.ok(z1.testy.some((t) => t.opis.includes("5.0 s")), "używa podanej długości");
   } finally { fs.rmSync(proj, { recursive: true, force: true }); }
 });
+
+test("czyLepszy: nowe krytyczne albo ważne problemy dźwięku odrzucają zmianę", () => {
+  const zDzwiekiem = (rec, obrazOcena, problemy) => { const w = wynik(rec, undefined, obrazOcena); w.dzwiek.problemy = problemy; return w; };
+  const muzyka = { typ: "muzyka_glos", waga: "wazne", od: 1, do: 2 };
+  const kosm = { typ: "skok_glosnosci", waga: "kosmetyka", od: 3, do: 3.4 };
+  assert.equal(czyLepszy(zDzwiekiem(70, 80, []), zDzwiekiem(70, 90, [muzyka])), false);
+  assert.equal(czyLepszy(zDzwiekiem(70, 80, [muzyka]), zDzwiekiem(70, 90, [muzyka])), true);
+  assert.equal(czyLepszy(zDzwiekiem(70, 80, []), zDzwiekiem(70, 90, [kosm])), true);
+  // bez odsłuchu po zmianie nie wiadomo, czy dźwięk się nie pogorszył
+  assert.equal(czyLepszy(zDzwiekiem(70, 80, []), wynik(70, undefined, 90)), false);
+  // stara wersja bez odsłuchu: dźwięk nie blokuje
+  assert.equal(czyLepszy(wynik(70, undefined, 80), zDzwiekiem(70, 90, [muzyka])), true);
+  // ze strukturą też
+  assert.equal(czyLepszy(zDzwiekiem(70, 80, []), zDzwiekiem(80, 80, [muzyka]), { struktura: true }), false);
+});

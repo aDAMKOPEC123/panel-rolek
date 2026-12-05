@@ -165,6 +165,7 @@ export function opisOperacji(o) {
 
 const problemow = (obraz, waga) => obraz.problemy.filter((p) => p.waga === waga).length;
 const kompletny = (obraz) => obraz.zakres.twarze && obraz.zakres.hyperframes;
+const problemowDzwieku = (dzwiek, waga) => (dzwiek.problemy || []).filter((p) => p.waga === waga).length;
 
 export function czyLepszy(stary, nowy, { struktura = false } = {}) {
   if (kompletny(stary.obraz) && !kompletny(nowy.obraz)) return false;
@@ -172,6 +173,13 @@ export function czyLepszy(stary, nowy, { struktura = false } = {}) {
     if (problemow(nowy.obraz, waga) > problemow(stary.obraz, waga)) return false;
   }
   if (nowy.obraz.ocena < stary.obraz.ocena || (stary.dzwiek.maAudio && !nowy.dzwiek.maAudio)) return false;
+  // Kontrola dźwięku jak obraz: bez pomiaru po zmianie albo z nowymi krytycznymi / ważnymi problemami zmiana odpada.
+  if (Array.isArray(stary.dzwiek.problemy)) {
+    if (!Array.isArray(nowy.dzwiek.problemy)) return false;
+    for (const waga of ["krytyczne", "wazne"]) {
+      if (problemowDzwieku(nowy.dzwiek, waga) > problemowDzwieku(stary.dzwiek, waga)) return false;
+    }
+  }
   // Nie zamieniaj szkodliwego miksu na jeszcze głośniejszy.
   if (nowy.dzwiek.truePeak > -0.5 && (stary.dzwiek.truePeak == null || nowy.dzwiek.truePeak > stary.dzwiek.truePeak + 0.1)) return false;
   if (struktura) {
@@ -204,7 +212,7 @@ async function recenzuj(proba, proj, r, obraz, dzwiek, D, generuj, bezStruktury 
   const zlozenie = czytaj(path.join(proba, ".zloz.json"));
   // Gdzie w rolce jest każde ujęcie (start i dur w sekundach rolki), żeby uwagi z czasem dało się przełożyć na numer ujęcia.
   const czasy = czasyUjecWRolce(zlozenie.ujecia);
-  const prompt = `Jesteś niezależną montażystką recenzującą wersję roboczą rolki. Użyj Read i obejrzyj przeglad.jpg (klatki od lewej do prawej, wierszami, w odstępie ok. ${coIle.toFixed(2)} s). W tym katalogu są także miniatury wykrytych problemów. Masz pomiar dźwięku i tekst z czasami, nie możesz usłyszeć miksu.
+  const prompt = `Jesteś niezależną montażystką recenzującą wersję roboczą rolki. Użyj Read i obejrzyj przeglad.jpg (klatki od lewej do prawej, wierszami, w odstępie ok. ${coIle.toFixed(2)} s). W tym katalogu są także miniatury wykrytych problemów. Masz pomiar dźwięku (LUFS całości i problemy z odsłuchu: skoki głośności i trzaski na cięciach, muzyka zagłuszająca głos, cisza w środku) i tekst z czasami, nie możesz usłyszeć miksu. Problem muzyki pod głosem możesz poprawić autopoprawką glosnosc_muzyki.
 Oceń rzeczywisty obraz i zgodność z wypowiedzią: hook i pierwszy kadr, rytm i oddech, przebitki i sens użycia efektów, czytelność, domknięcie. Podaj tylko istotne uwagi z czasem od/do i konkretną zmianą. Uwzględnij cel i dostępny materiał. Nie wymyślaj ujęć, które rzekomo widziałaś. Pomijaj drobiazgi, jeśli nie poprawią odbioru. Zachowaj lektora, ręczny montaż i zatwierdzone zabiegi. Wynik 100 oznacza brak istotnych uwag w sprawdzonym zakresie.
 Autopoprawki tylko: napisy_od_dolu w px (${wczytajConfig().safe_zone?.dol ?? 420}–960), glosnosc (0.55–1.5), glosnosc_muzyki (tylko obniżenie) oraz wyłączenie zbędnego efektu ${ruch.join(", ")} (wartosc 0). To propozycje dopóki analiza wersji po zmianie nie wykaże korzyści. Każdą inną zmianę opisz w uwagach, bez fikcyjnych obietnic.
 ${promptStruktury(bezStruktury ? "wylaczone" : trybStruktury(r))} Gdy słaby moment poprawi funkcja montażu panelu albo dogranie ujęcia pod nią, w "zalecenie" podaj jej nazwę i co nagrać (lista poniżej). Zwróć JSON.
@@ -258,6 +266,11 @@ export async function audytAutopilota(proj, generuj = claudeJson) {
     const plik = path.join(proba, "kontrola", "pelny.mp4");
     const { duration: D, hasAudio: maAudio } = ffprobe(plik);
     const dzwiek = { cel: cfg.audio?.lufs_cel ?? -14, maAudio, ...(maAudio ? glosnosc(plik) : { lufs: null, truePeak: null }) };
+    // Odsłuch z kontroli obrazu (scripts/kontrola-dzwieku.mjs); brak pliku = kontrola dźwięku się nie udała.
+    try {
+      const k = czytaj(path.join(proba, "kontrola-dzwieku.json"));
+      Object.assign(dzwiek, { ocena: k.ocena, zakres: k.zakres, problemy: k.problemy });
+    } catch { /* bez odsłuchu */ }
     let recenzja = null;
     if (!bladAi) {
       console.log("Niezależna recenzja montażu…");
@@ -295,7 +308,7 @@ export async function audytAutopilota(proj, generuj = claudeJson) {
       try { kandydat = await audyt(r); }
       catch (e) { rundy.push({ zmiany, odrzucone: odrzuconeTekst, przyjeta: false, powod: e.message.slice(0, 500) }); break; }
       const przyjeta = czyLepszy(najlepszy, kandydat, { struktura });
-      rundy.push({ zmiany, odrzucone: odrzuconeTekst, przyjeta, obraz: kandydat.obraz.ocena, recenzja: kandydat.recenzja?.ocena ?? null });
+      rundy.push({ zmiany, odrzucone: odrzuconeTekst, przyjeta, obraz: kandydat.obraz.ocena, dzwiek: kandydat.dzwiek.ocena ?? null, recenzja: kandydat.recenzja?.ocena ?? null });
       if (!przyjeta) break;
       najlepszy = kandydat;
     }
@@ -316,7 +329,8 @@ export async function audytAutopilota(proj, generuj = claudeJson) {
     // Zapis dopiero po udanym renderze. Znaczniki z aktywnego projektu zostają.
     fs.renameSync(render, path.join(katRenderu, plik));
     const stareZnaczniki = czytaj(rj).znaczniki || [];
-    const znaczniki = znacznikiKontroli(stareZnaczniki, najlepszy.obraz.problemy);
+    const problemyKontroli = [...najlepszy.obraz.problemy, ...(najlepszy.dzwiek.problemy || [])].sort((a, b) => a.od - b.od);
+    const znaczniki = znacznikiKontroli(stareZnaczniki, problemyKontroli);
     const zmienionyMontaz = najlepszy.r !== oryginal;
     // Stara kopia z poprzedniego audytu nie może zostać pod przyciskiem cofania.
     if (zmienionyMontaz) {
@@ -335,6 +349,9 @@ export async function audytAutopilota(proj, generuj = claudeJson) {
     }
     obraz.data = new Date().toISOString();
     zapiszDokumentRezyserii(path.join(komp, "kontrola-obrazu.json"), obraz);
+    if (najlepszy.dzwiek.problemy) {
+      zapiszDokumentRezyserii(path.join(komp, "kontrola-dzwieku.json"), { data: obraz.data, ocena: najlepszy.dzwiek.ocena, zakres: najlepszy.dzwiek.zakres, problemy: najlepszy.dzwiek.problemy });
+    }
     // Zgodność ze scenariuszem na zapisanym montażu (null, gdy rolka nie ma scenariusza).
     let zgodnosc = null;
     try { zgodnosc = zgodnoscProjektu(proj); if (zgodnosc) zapiszDokumentRezyserii(path.join(komp, "zgodnosc.json"), zgodnosc); }
