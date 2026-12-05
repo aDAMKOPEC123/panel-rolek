@@ -51,7 +51,7 @@ const SCHEMAT_DNIA = {
     nagraj_dnia: { type: "string", description: "RRRR-MM-DD dla rolki, pusty dla innych formatów" },
     kiedy_nagrac: { type: "string", description: "przy jakiej okazji w gabinecie nagrać, np. „przy laminacji we wtorek o 10”" },
     cta: { type: "string", description: "jedno miękkie wezwanie, mówione" },
-    wyglad: { type: "string", enum: ["reklamowy", "naturalny"], description: "naturalny = jak vlog (POV, dzień w gabinecie, Q&A); reklamowy = przed/po, cena, oferta" },
+    wyglad: { type: "string", enum: ["reklamowy", "naturalny", "vlog"], description: "naturalny = rolka ze scenariuszem bez plansz, jak z telefonu (POV, Q&A); reklamowy = przed/po, cena, oferta; vlog = vlog z dnia bez scenariusza: klipy kręcone w ciągu dnia, mowa do telefonu, montaż po godzinie nagrania (najwyżej 1 w tygodniu, w co_nagrac luźna lista chwil do złapania)" },
     godzina: { type: "string", description: "HH:MM publikacji, zwykle 18:00-20:00, w weekend rano możliwe" },
     pytanie_klientki: { type: "string", description: "pytanie klientki z listy, na które odpowiada rolka, albo pusty" },
     zrodlo_tematu: { type: "string", enum: ZRODLA_TEMATU, description: "skąd temat: potwierdzony popyt (pytanie klientki, temat z popytem z researchu, seria ze zwycięzcy, wynik) albo okazja, grafik, pomysł" },

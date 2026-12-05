@@ -1,17 +1,27 @@
 // Tworzy nowy projekt rolki z 01_PROJEKTY/_SZABLON_ROLKI.
-//   npm run nowa-rolka -- <kategoria> "<temat>" [--data RRRR-MM-DD] [--z-inbox] [--styl <id>]
+//   npm run nowa-rolka -- <kategoria> "<temat>" [--data RRRR-MM-DD] [--z-inbox] [--styl <id>] [--vlog [auto|dzien|lektor|opowiesc]]
 // Kategorie: brwi, rzesy, twarz, podologia, pedicure, gabinet, edukacja
 // --z-inbox przenosi wszystkie pliki z 00_INBOX do raw/ nowej rolki.
+// --vlog zakłada rolkę od razu jako vlog naturalny (rodzaj domyślnie auto); układa ją potem npm run vlog-naturalny.
 import fs from "node:fs";
 import path from "node:path";
 import { ROOT, PROJEKTY, INBOX, SZABLON_ROLKI, KATEGORIE, blad, ok, info, uwaga, slug, dzis, ustawWBrief } from "./lib.mjs";
 import { stylDlaNowych, wczytajStyl } from "./style-marki.mjs";
+import { oznaczJakoVlog, RODZAJE_VLOGA } from "./vlog-naturalny-plan.mjs";
 
 const args = process.argv.slice(2);
 const flaga = (n) => { const i = args.indexOf(n); return i >= 0 ? args.splice(i, 2)[1] : null; };
 const data = flaga("--data") || dzis();
 const stylArg = flaga("--styl");
 if (stylArg && !wczytajStyl(stylArg)) blad(`Nie ma stylistyki "${stylArg}".`, "Lista: npm run styl -- --lista");
+let vlogRodzaj = null;
+{
+  const i = args.indexOf("--vlog");
+  if (i >= 0) {
+    vlogRodzaj = RODZAJE_VLOGA.includes(args[i + 1]) ? args[i + 1] : "auto";
+    args.splice(i, vlogRodzaj === args[i + 1] ? 2 : 1);
+  }
+}
 const zInbox = args.includes("--z-inbox");
 const pos = args.filter((a) => !a.startsWith("--"));
 const [kat, ...tematCz] = pos;
@@ -41,8 +51,10 @@ if (fs.existsSync(rj)) {
   // stylistyka: --styl <id> albo wybrana dla nowych rolek (panel Start, 02_BRAND/style/_ustawienia.json)
   const st = stylArg || stylDlaNowych();
   if (st && st !== "marka") r.styl = st; else delete r.styl;
-  fs.writeFileSync(rj, JSON.stringify(r, null, 2) + "\n");
+  const zapis = vlogRodzaj ? oznaczJakoVlog(r, { rodzaj: vlogRodzaj }) : r;
+  fs.writeFileSync(rj, JSON.stringify(zapis, null, 2) + "\n");
 }
+if (vlogRodzaj === "lektor") ustawWBrief(cel, "voiceover", "tak, lektor");
 
 if (zInbox) {
   const inbox = INBOX;
@@ -54,7 +66,13 @@ if (zInbox) {
 }
 
 ok(`Nowa rolka: 01_PROJEKTY/${nazwa}`);
-info(`
+if (vlogRodzaj) info(`
+To vlog naturalny (rodzaj: ${vlogRodzaj}).
+Dalej:
+  1. Wrzuć klipy z dnia do 01_PROJEKTY/${nazwa}/raw/
+  2. npm run vlog-naturalny -- ${nazwa}${vlogRodzaj !== "auto" ? ` --rodzaj ${vlogRodzaj}` : ""}
+  3. npm run zloz -- ${nazwa} && npm run render -- ${nazwa}`);
+else info(`
 Dalej:
   1. Wrzuć nagrania do 01_PROJEKTY/${nazwa}/raw/  (albo: npm run inbox -- --do ${nazwa})
   2. Uzupełnij brief.md (cel, długość, zgoda na wizerunek!)

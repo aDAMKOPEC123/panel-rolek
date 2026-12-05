@@ -57,7 +57,7 @@ const POMYSL = {
       },
     },
     efekty: { type: "object", additionalProperties: false, required: ["zajawka", "bodziec", "punch_in", "dzwieki", "pasek_postepu", "zapetlenie", "emoji"], properties: { zajawka: B, bodziec: B, punch_in: B, dzwieki: B, pasek_postepu: B, zapetlenie: B, emoji: B } },
-    montaz: { type: "string", enum: ["reklamowy", "naturalny"], description: "naturalny = jak vlog (POV, dzień w gabinecie, Q&A); reklamowy = przed/po, cena, oferta" },
+    montaz: { type: "string", enum: ["reklamowy", "naturalny"], description: "naturalny = bez plansz, jak rolka z telefonu (POV, dzień w gabinecie, Q&A); reklamowy = przed/po, cena, oferta" },
     uwagi: S("np. zgoda na wizerunek"),
     ocena_widza: { type: "integer", minimum: 1, maximum: 10, description: "uczciwa ocena jak widzka przewijająca rolki" },
     dlaczego: S("1 zdanie: dlaczego zatrzyma kciuk"),

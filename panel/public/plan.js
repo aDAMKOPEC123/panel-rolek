@@ -240,7 +240,7 @@ async function szczegolyRolki(id, od) {
   const m = modal(`<div class="pl-szczegoly">
     <div class="rzad pl-meta-publikacji">
       <span class="chip">${format.ikona} ${esc(format.nazwa)}</span>${cel ? `<span class="chip">${esc(cel)}</span>` : ""}
-      <span class="chip">${IKONY[d.kategoria] || "✨"} ${esc(NAZWY_KAT[d.kategoria] || d.kategoria)}</span>${d.format ? `<span class="chip">${esc(d.format)}</span>` : ""}
+      <span class="chip">${IKONY[d.kategoria] || "✨"} ${esc(NAZWY_KAT[d.kategoria] || d.kategoria)}</span>${d.format ? `<span class="chip">${esc(d.format)}</span>` : ""}${d.wyglad === "vlog" ? '<span class="chip">🎬 vlog z dnia</span>' : ""}
       <span class="chip status">${st[0]} ${st[1]}</span>
     </div>
     <h2>${d.termin ? "Zaplanowany termin" : esc(d.tytul)}</h2>
@@ -254,6 +254,7 @@ async function szczegolyRolki(id, od) {
     ${d.cta ? `<p class="podpowiedz">CTA · „${esc(d.cta)}”</p>` : ""}
     ${rolka && !d.termin ? `<div class="pl-akcje">
       ${d.projekt ? '<button class="btn duzy" id="pdRolka">Otwórz rolkę</button>'
+        : d.wyglad === "vlog" && !d.pomysl ? '<button class="btn duzy" id="pdAuto">🎬 Mam klipy z dnia, ułóż vlog</button>'
         : d.pomysl ? `<button class="btn duzy" id="pdPomysl">Otwórz scenariusz${d.ocena_laczna != null ? ` (${d.ocena_laczna} pkt, recenzentka ${d.recenzja}${d.poprawiony ? ", poprawiony" : ""})` : d.ocena ? ` (${d.ocena} pkt)` : ""}</button><button class="btn jasny" id="pdAuto">Mam nagrania — zmontuj</button>`
           : '<button class="btn duzy" id="pdScenariusz">Rozpisz scenariusz z Claude</button><button class="btn jasny" id="pdAuto">Mam nagrania — zmontuj</button>'}
       <button class="btn jasny" id="pdTel">Nagram telefonem</button>
@@ -293,7 +294,7 @@ async function szczegolyRolki(id, od) {
   on("#pdPomysl", () => { zamknijModal(); zamknijKalendarz(); otworzPomysl(d.pomysl); });
   on("#pdTel", () => { zamknijModal(); oknoTelefonu(); });
   on("#pdScenariusz", () => { zamknijModal(); zamknijKalendarz(); scenariuszZPlanu(d); });
-  on("#pdAuto", () => { zamknijModal(); zamknijKalendarz(); startAutopilota({ kat: d.kategoria, temat: d.tytul, notatki: opisDniaDlaClaude(d), po: (nazwa) => ustaw({ projekt: nazwa, stan: "nagrane" }) }); });
+  on("#pdAuto", () => { zamknijModal(); zamknijKalendarz(); startAutopilota({ kat: d.kategoria, temat: d.tytul, notatki: opisDniaDlaClaude(d), vlog: d.wyglad === "vlog", po: (nazwa) => ustaw({ projekt: nazwa, stan: "nagrane" }) }); });
   on("#pdInny", () => { zamknijModal(); uruchom("plan-tygodnia", ["--od", PL.od, "--zamien", d.data, "--wpis", d.id], { opis: "Nowy pomysł na publikację", po: poZmianiePlanu }); });
   on("#pdGotowy", zmienStan("gotowa"));
   on("#pdOpub", zmienStan("opublikowana"));
@@ -334,7 +335,7 @@ async function scenariuszZPlanu(d) {
     await api(`/api/kalendarz/wpis/${d.id}`, { method: "PUT", body: { pomysl: p.id, stan: "scenariusz" } });
     wczytajPomysl(p);
     pokazPomysl();
-    const tekst = `${opisDniaDlaClaude(d)} Zrób z tego scenariusz (możesz poprawić hook, jeśli znajdziesz mocniejszy). Kategoria: ${d.kategoria}. ${d.wyglad === "naturalny" ? "Wygląd naturalny, jak vlog." : ""}`;
+    const tekst = `${opisDniaDlaClaude(d)} Zrób z tego scenariusz (możesz poprawić hook, jeśli znajdziesz mocniejszy). Kategoria: ${d.kategoria}. ${d.wyglad === "naturalny" ? "Wygląd naturalny (bez plansz)." : ""}`;
     wyslijPomysl(promptPomyslu("pomysl", tekst) + (przepis ? `\n\nPRZEPIS Z WYNIKÓW ${OS().dop.toUpperCase()} (samouczący się algorytm panelu):\n${przepis}` : ""), `🗓️ Z planu: ${d.tytul}`);
   } catch (e) { blad(e); }
 }

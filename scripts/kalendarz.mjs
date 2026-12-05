@@ -202,7 +202,7 @@ function nowyWpis({ data: dzien, tytul, kategoria = "", notatka = "", godzina = 
     ...publikacja,
     id: crypto.randomBytes(4).toString("hex"), data: dzien, tytul: t, kategoria: KATEGORIE.includes(kategoria) ? kategoria : "gabinet", format: "", hook_tekst: "", hook_mowa: "",
     dlaczego_teraz: String(notatka || "").trim().slice(0, 300), co_nagrac: [], nagraj_dnia: czyRolka(publikacja) ? iso(plus(data(dzien), -1)) : "", kiedy_nagrac: "", cta: "",
-    wyglad: wyglad === "reklamowy" ? "reklamowy" : "naturalny", godzina: godzina.padStart(5, "0"), pytanie_klientki: "", stan: "plan",
+    wyglad: ["reklamowy", "vlog"].includes(wyglad) ? wyglad : "naturalny", godzina: godzina.padStart(5, "0"), pytanie_klientki: "", stan: "plan",
   };
 }
 

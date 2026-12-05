@@ -93,6 +93,7 @@ function ekranRolkiProsty(el) {
   const ap = stanAutopilota(P.nazwa);
   const krok = gotowyFinal ? 3 : film || ap || nagrania ? 2 : 1;
   const r = rolka();
+  const vlog = !!r.vlog?.naturalny; // rolka założona albo ułożona jako vlog naturalny: zamiast autopilota karta vloga
   const nat = r.montaz === "naturalny";
   const preset = wybranyStylMontazu();
   const maProxy = P.pliki.proxy.some((f) => f.typ === "wideo");
@@ -110,7 +111,8 @@ function ekranRolkiProsty(el) {
         ${!nagrania ? `<div class="karta"><h3>📥 Wrzuć nagrania</h3>
           <label class="ap-zrzut" id="prZrzut"><input type="file" id="prPliki" multiple accept="video/*,image/*" hidden><b>Przeciągnij tu nagrania</b><br><small>albo kliknij, żeby wybrać</small></label>
           <div class="rzad" style="margin-top:10px"><button class="btn jasny" id="prTel">📱 Albo prosto z telefonu</button></div></div>` : ""}
-        ${nagrania && !ap && !film ? `<div class="karta pr-wyrozniona"><h3>🪄 Zmontujmy to</h3><p class="podpowiedz">${nagrania} ${nagrania === 1 ? "nagranie" : nagrania < 5 ? "nagrania" : "nagrań"} w rolce. Claude je obejrzy, zada kilka pytań i zmontuje rolkę.</p><button class="btn duzy" id="prMontuj">🪄 Zmontuj z Claude</button></div>` : ""}
+        ${vlog ? `<div class="karta ${film ? "" : "pr-wyrozniona"} vlog-karta">${kartaVlogaNaturalnego(P.pliki.raw.filter((f) => f.typ === "wideo").length)}</div>` : ""}
+        ${nagrania && !ap && !film && !vlog ? `<div class="karta pr-wyrozniona"><h3>🪄 Zmontujmy to</h3><p class="podpowiedz">${nagrania} ${nagrania === 1 ? "nagranie" : nagrania < 5 ? "nagrania" : "nagrań"} w rolce. Claude je obejrzy, zada kilka pytań i zmontuje rolkę.</p><button class="btn duzy" id="prMontuj">🪄 Zmontuj z Claude</button></div>` : ""}
         ${ap ? `<div class="karta"><h3>💬 Rozmowa z Claude</h3><p class="podpowiedz">${ap.idZadania ? "Trwa montaż lub kontrola." : gotowyFinal ? "Wersja końcowa gotowa." : P.audytAutopilota?.aktualny ? "Sprawdzona wersja robocza czeka na obejrzenie." : "Wróć do rozmowy, aby kontynuować."}</p><button class="btn ${ap.gotowe ? "jasny" : ""}" id="prRozmowa">💬 ${ap.gotowe ? "Otwórz rozmowę" : "Wróć do rozmowy"}</button></div>` : ""}
         ${potrzebaZgody ? `<div class="karta pr-uwaga"><h3>🙋 Zgoda klientki</h3><p>W kadrze jest twarz klientki. Czy zgodziła się na pokazanie jej w rolce?</p><div class="rzad"><button class="btn" id="prZgodaTak">Tak, mam zgodę</button><button class="btn jasny" id="prZgodaNie">Nie</button></div></div>` : ""}
         ${kartyPodpowiedziProste(P, film)}
@@ -118,7 +120,7 @@ function ekranRolkiProsty(el) {
           <div class="chipy pr-szybkie">${["Krótsza", "Mniej tekstu na ekranie", "Mocniejszy początek", "Spokojniejsza", "Inna muzyka"].map((t) => `<button class="chip-btn" data-popraw="${esc(t)}">${esc(t)}</button>`).join("")}</div>
           <textarea id="prPoprawka" rows="2" placeholder="Napisz po swojemu, np. „wytnij moment, gdzie się mylę”"></textarea>
           <div class="rzad" style="margin-top:8px"><button class="btn" id="prPopraw">Popraw</button></div>
-          <div class="pr-charakter"><span>Wygląd:</span><button data-montaz="reklamowy" class="${nat || preset ? "" : "wybrany"}">📣 Reklamowy</button><button data-montaz="naturalny" class="${nat ? "wybrany" : ""}">🤳 Naturalny, jak vlog</button></div></div>` : ""}
+          ${vlog ? "" : `<div class="pr-charakter"><span>Wygląd:</span><button data-montaz="reklamowy" class="${nat || preset ? "" : "wybrany"}">📣 Reklamowy</button><button data-montaz="naturalny" class="${nat ? "wybrany" : ""}">🤳 Naturalny (bez plansz)</button></div>`}</div>` : ""}
         ${nagrania || film || maProxy || r.ujecia.length ? '<div class="panel-presetow"></div>' : ""}
         ${maProxy ? kartaSzukaniaUjec() : ""}
         ${kartaRezyseriiProjektu()}
@@ -140,6 +142,7 @@ function ekranRolkiProsty(el) {
   if (window.podepnijPodpowiedzi) podepnijPodpowiedzi(el, "prosty");
   podepnijRezyserieProjektu(el);
   podepnijAudytAutopilota(el);
+  if (vlog) podepnijVlog(el);
   kartaPresetowMontazu($(".panel-presetow", el));
   const zrzut = $("#prZrzut");
   if (zrzut) {
@@ -170,7 +173,7 @@ function ekranRolkiProsty(el) {
     if (!preset && (b.dataset.montaz === "naturalny") === nat) return;
     if (b.dataset.montaz === "naturalny") r.montaz = "naturalny"; else delete r.montaz;
     zapiszRolke();
-    poprawka(b.dataset.montaz === "naturalny" ? "Przełączyłam rolkę na wygląd naturalny, jak vlog. Złóż ją i zrób wersję roboczą, nic więcej nie zmieniaj." : "Przełączyłam rolkę na wygląd reklamowy. Złóż ją i zrób wersję roboczą, nic więcej nie zmieniaj.", true);
+    poprawka(b.dataset.montaz === "naturalny" ? "Przełączyłam rolkę na wygląd naturalny (bez plansz). Złóż ją i zrób wersję roboczą, nic więcej nie zmieniaj." : "Przełączyłam rolkę na wygląd reklamowy. Złóż ją i zrób wersję roboczą, nic więcej nie zmieniaj.", true);
   }));
   on("#prFinal", () => (ap ? akcjaAutopilota("Robimy final") : finalizujZPanelem(P)).catch(blad));
   on("#prKopiuj", async () => { try { await navigator.clipboard.writeText($("#prOpis").value); toast("Skopiowano opis"); } catch { blad(new Error("Nie udało się skopiować")); } });

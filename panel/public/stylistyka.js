@@ -223,7 +223,7 @@ async function kartaStyluRolki(box) {
   $("#srStrona", box).onclick = () => stylZeStrony(odswiez);
 }
 
-// ---------- krok Styl: charakter montażu (reklamowy / naturalny jak vlog), scripts/montaz-naturalny.mjs ----------
+// ---------- krok Styl: charakter montażu (reklamowy / naturalny bez plansz), scripts/montaz-naturalny.mjs ----------
 const OPIS_NATURALNEGO = [
   ["🗣️", "Hook i CTA jako zwykły tekst z Instagrama (biała ramka), bez plansz i pigułek"],
   ["✂️", "Same cięcia, przenikanie i whip, bez błysków, świateł i fal"],
@@ -240,14 +240,15 @@ function kartaCharakteru(box) {
     <p class="podpowiedz" style="margin-bottom:10px">Reklamowy pokazuje markę (plansze, logo, dźwięki, przejścia). Naturalny wygląda jak rolka vlogerki z telefonu: mniej „agencji”, więcej Ciebie. Ujęcia, mowa, przed/po i zajawka zostają, a ustawienia rolki się nie gubią: wrócisz jednym kliknięciem.</p>
     <div class="charakter">
       <button class="charakter-opcja ${nat || preset ? "" : "wybrany"}" data-montaz="reklamowy"><b>📣 Reklamowy</b><small>Plansze z hookiem i CTA w kolorach marki, logo, znak wodny, dźwięki, efekty przejść. Wszystko, co ustawisz niżej.</small></button>
-      <button class="charakter-opcja ${nat ? "wybrany" : ""}" data-montaz="naturalny"><b>🤳 Naturalny, jak vlog</b><small>${OPIS_NATURALNEGO.map(([i, t]) => `${i} ${t}`).join("<br>")}</small></button>
+      <button class="charakter-opcja ${nat ? "wybrany" : ""}" data-montaz="naturalny"><b>🤳 Naturalny (bez plansz)</b><small>${OPIS_NATURALNEGO.map(([i, t]) => `${i} ${t}`).join("<br>")}</small></button>
     </div>
+    ${r.vlog?.naturalny ? "" : `<p class="podpowiedz" style="margin-top:8px">To tylko wygląd rolki ze scenariuszem. Vlog z klipów dnia (mowa z miejsca, przebitki) układasz w kroku Nagrania, karta „🎬 Vlog naturalny”.</p>`}
     ${nat ? `<p class="podpowiedz" style="margin-top:10px">Działa przy składaniu: efekty i style niżej zostają zapisane, ale w tym trybie zloz je pomija. Tekst z Instagrama możesz też dodać ręcznie jako scenę „Tekst z Instagrama” w kroku Sceny. Mów do kamery jak do koleżanki, a CTA powiedz słowami („napisz mi, to podeślę termin”).</p>` : ""}</div>
     <div class="panel-presetow"></div>`;
   box.querySelectorAll("[data-montaz]").forEach((b) => (b.onclick = () => {
     if (b.dataset.montaz === "naturalny") r.montaz = "naturalny"; else delete r.montaz;
     zapiszRolke();
-    toast(b.dataset.montaz === "naturalny" ? "Montaż naturalny, jak vlog" : "Montaż reklamowy");
+    toast(b.dataset.montaz === "naturalny" ? "Montaż naturalny (bez plansz)" : "Montaż reklamowy");
     kartaCharakteru(box);
   }));
   kartaPresetowMontazu($(".panel-presetow", box));

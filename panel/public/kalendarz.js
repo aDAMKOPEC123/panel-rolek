@@ -112,7 +112,7 @@ function oknoWlasnego(dzien) {
     <label class="pole"><span>Temat</span><input id="wlTytul" maxlength="80" placeholder="np. Jak przygotować się do zabiegu" autofocus></label>
     <div class="kafle" id="wlKat">${S.start.kategorie.map((k) => `<button class="kafel" data-k="${k}"><span class="ikona">${IKONY[k] || "✨"}</span>${NAZWY_KAT[k] || k}</button>`).join("")}</div>
     <div class="rzad" style="gap:10px;margin-top:10px"><label class="pole" style="flex:1"><span>Godzina publikacji</span><input type="time" id="wlGodz" value="18:00"></label>
-      <label class="pole" id="wlStylRolki" style="flex:1"><span>Wygląd rolki</span><select id="wlWyglad"><option value="naturalny">Naturalny, jak vlog</option><option value="reklamowy">Reklamowy</option></select></label></div>
+      <label class="pole" id="wlStylRolki" style="flex:1"><span>Wygląd rolki</span><select id="wlWyglad"><option value="naturalny">Naturalny (bez plansz)</option><option value="reklamowy">Reklamowy</option><option value="vlog">🎬 Vlog z dnia</option></select></label></div>
     <label class="pole"><span>Notatka (opcjonalnie)</span><textarea id="wlNotatka" maxlength="300" rows="2" placeholder="np. zdjęcie produktu, termin promocji lub pomysł na animację"></textarea></label>
     <div class="rzad"><button class="btn" id="wlTak">Dodaj do kalendarza</button><button class="btn jasny" id="wlNie">Anuluj</button></div>`);
   let kat = "";

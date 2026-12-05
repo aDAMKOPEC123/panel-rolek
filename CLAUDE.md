@@ -49,7 +49,7 @@ npm run panel                                        # panel graficzny w przegl�
 npm run srodowisko                                   # sprawdza narzędzia
 npm run firmy [-- wybierz <id> | dodaj "Nazwa" | migruj [--proba]]  # gabinety; każda komenda: -- ... --firma <id>
 npm run inbox                                        # lista plików w 00_INBOX
-npm run nowa-rolka -- <kategoria> "temat" [--z-inbox] [--data RRRR-MM-DD]
+npm run nowa-rolka -- <kategoria> "temat" [--z-inbox] [--data RRRR-MM-DD] [--vlog [rodzaj]]
 npm run normalizuj -- <projekt> [--cisza]            # raw -> proxy (1080x1920, 30 fps, -14 LUFS)
 npm run transkrybuj -- <projekt> proxy/<klip>.mp4    # napisy/transcript.json + .srt (pl)
 npm run dopasuj-kwestie -- <projekt>                 # kwestie z teleprompera -> najlepsze podejście (napisy/kwestie.json)

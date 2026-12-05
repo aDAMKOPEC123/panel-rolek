@@ -22,6 +22,15 @@ export const CHWILA_CZAS = 2;
 export const MAX_TEKSTOW = 3;
 export const POKRYCIE_MIN = 0.6;
 export const NADMIAR = 1.2;
+export const RODZAJE_VLOGA = ["auto", "dzien", "lektor", "opowiesc"];
+
+// Rolka założona od razu jako vlog (nowa-rolka --vlog, panel „Vlog z dnia”): znacznik przed ułożeniem,
+// żeby panel i telefon wiedziały, że to vlog naturalny. zlozRolke nadpisuje go po ułożeniu.
+export function oznaczJakoVlog(rolka = {}, { rodzaj = "auto", dlugosc = 45, utworzono } = {}) {
+  if (!RODZAJE_VLOGA.includes(rodzaj)) throw new Error(`Nieznany rodzaj vloga „${rodzaj}”. Dostępne: ${RODZAJE_VLOGA.join(", ")}.`);
+  const cel = Math.min(90, Math.max(15, Number(dlugosc) || 45));
+  return { ...rolka, montaz: "naturalny", format: 12, vlog: { rodzaj, dlugosc_cel: cel, utworzono: utworzono || new Date().toISOString(), naturalny: true } };
+}
 
 const r2 = (x) => Math.round(x * 100) / 100;
 const klamra = (x, a, b) => Math.max(a, Math.min(b, x));

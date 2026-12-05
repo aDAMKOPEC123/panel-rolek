@@ -276,15 +276,32 @@ async function listaArchiwum() {
   l.innerHTML = `<div class="karta" style="overflow:auto"><table><thead><tr>${kol.map((k, i) => `<th data-i="${i}">${esc(k)}${S.archSort?.[0] === i ? (S.archSort[1] > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead><tbody>${w.map((r) => `<tr>${r.map((c, i) => `<td>${i === 2 && c.startsWith("http") ? `<a href="${esc(c)}" target="_blank">link</a>` : esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
   l.querySelectorAll("th").forEach((th) => (th.onclick = () => { const i = Number(th.dataset.i); S.archSort = [i, S.archSort?.[0] === i ? -S.archSort[1] : -1]; listaArchiwum(); }));
 }
+// Wybór „rolka / vlog z dnia” przy zakładaniu (nowa rolka, autopilot): vlog dostaje --vlog <rodzaj> w nowa-rolka.
+function wyborRodzajuRolki(vlog) {
+  return `<div class="rodzaj-rolki"><div class="vl-tryb" role="tablist"><button type="button" class="btn maly ${vlog ? "jasny" : ""}" data-rr="rolka">🎞️ Rolka (scenariusz, montaż z Claude)</button><button type="button" class="btn maly ${vlog ? "" : "jasny"}" data-rr="vlog">🎬 Vlog z dnia (mowa i klipy z miejsca)</button></div>
+    <label class="pole rr-vlog ${vlog ? "" : "ukryte"}" style="margin-top:8px"><span>Rodzaj vloga</span><select id="rrRodzaj">${Object.entries(RODZAJE_VLOGA).map(([k, n]) => `<option value="${k}">${k === "auto" ? "automatycznie (rozpoznam z nagrań)" : n}</option>`).join("")}</select></label></div>`;
+}
+function podepnijRodzajRolki(m, przyZmianie) {
+  const st = { vlog: !!m.querySelector('[data-rr="vlog"]:not(.jasny)') };
+  m.querySelectorAll("[data-rr]").forEach((b) => (b.onclick = () => {
+    st.vlog = b.dataset.rr === "vlog";
+    m.querySelectorAll("[data-rr]").forEach((x) => x.classList.toggle("jasny", x !== b));
+    m.querySelector(".rr-vlog").classList.toggle("ukryte", !st.vlog);
+    if (przyZmianie) przyZmianie(st.vlog);
+  }));
+  return () => (st.vlog ? ["--vlog", $("#rrRodzaj", m).value] : []);
+}
 function nowaRolka() {
   let kat = null;
   const m = modal(`<h2>Nowa rolka</h2>
-    <div class="kafle" id="kat">${S.start.kategorie.map((k) => `<button class="kafel" data-k="${k}"><span class="ikona">${IKONY[k] || "✨"}</span>${NAZWY_KAT[k] || k}</button>`).join("")}</div>
+    ${wyborRodzajuRolki(false)}
+    <div class="kafle" id="kat" style="margin-top:12px">${S.start.kategorie.map((k) => `<button class="kafel" data-k="${k}"><span class="ikona">${IKONY[k] || "✨"}</span>${NAZWY_KAT[k] || k}</button>`).join("")}</div>
     <label class="pole" style="margin-top:16px"><span>Temat (krótko)</span><input type="text" id="temat" placeholder="np. laminacja brwi ile trzyma"></label>
     <label class="rzad" style="margin-bottom:16px"><input type="checkbox" id="zInbox" checked> Zabierz nagrania z 00_INBOX</label>
     ${ST.lista.length > 1 ? `<label class="pole"><span>🎨 Stylistyka (kolory, fonty, logo)</span><select id="nrStyl">${ST.lista.map((s) => `<option value="${esc(s.id)}" ${s.dla_nowych ? "selected" : ""}>${esc(s.nazwa)}</option>`).join("")}</select></label>` : ""}
     <div class="rzad"><button class="btn duzy" id="utworz" data-zadanie>Utwórz rolkę</button><button class="btn jasny" id="anuluj">Anuluj</button></div>`);
   m.querySelectorAll(".kafel").forEach((b) => (b.onclick = () => { kat = b.dataset.k; m.querySelectorAll(".kafel").forEach((x) => x.classList.toggle("wybrany", x === b)); }));
+  const flagiVloga = podepnijRodzajRolki(m, (vlog) => { $("#temat", m).placeholder = vlog ? "np. sobota w gabinecie" : "np. laminacja brwi ile trzyma"; });
   $("#anuluj", m).onclick = zamknijModal;
   $("#utworz", m).onclick = () => {
     const temat = $("#temat", m).value.trim();
@@ -293,8 +310,9 @@ function nowaRolka() {
     const args = [kat, temat];
     if ($("#zInbox", m).checked) args.push("--z-inbox");
     if ($("#nrStyl", m)) args.push("--styl", $("#nrStyl", m).value);
+    args.push(...flagiVloga());
     zamknijModal();
-    uruchom("nowa-rolka", args, { opis: "Nowa rolka", po: ({ kod, tekst }) => { const n = (tekst.match(/Nowa rolka: 01_PROJEKTY\/(\S+)/) || [])[1]; if (!kod && n) otworz(n, 1); } });
+    uruchom("nowa-rolka", args, { opis: args.includes("--vlog") ? "Nowy vlog" : "Nowa rolka", po: ({ kod, tekst }) => { const n = (tekst.match(/Nowa rolka: 01_PROJEKTY\/(\S+)/) || [])[1]; if (!kod && n) otworz(n, args.includes("--vlog") ? 2 : 1); } });
   };
 }
 
@@ -1975,8 +1993,9 @@ async function startAutopilota(pre = {}) {
   if (!S.start?.claude) return modal(`<h2>Claude nie jest dostępny</h2><p>Autopilot potrzebuje zalogowanego Claude Code: otwórz terminal, wpisz <code>claude</code> i zaloguj się, potem odśwież panel.</p><div class="rzad"><button class="btn" onclick="zamknijModal()">OK</button></div>`);
   const inbox = await api("/api/inbox").catch(() => []);
   let kat = pre.kat || null, pliki = [];
-  const m = modal(`<h2>🪄 Autopilot</h2><p class="podpowiedz">Wrzuć nagrania i zdjęcia z telefonu, bez zmieniania nazw. Claude obejrzy je, zapyta Cię, co chcesz, a czego nie, i zmontuje całą rolkę.</p>
-    <label class="ap-zrzut" id="apZrzut"><input type="file" id="apPliki" multiple accept="video/*,image/*" hidden><b>Przeciągnij tu nagrania</b><br><small>albo kliknij, żeby wybrać z dysku</small><div id="apLista" class="chipy" style="margin-top:8px;justify-content:center"></div></label>
+  const m = modal(`<h2>🪄 Autopilot</h2><p class="podpowiedz" id="apOpis">Wrzuć nagrania i zdjęcia z telefonu, bez zmieniania nazw. Claude obejrzy je, zapyta Cię, co chcesz, a czego nie, i zmontuje całą rolkę.</p>
+    ${wyborRodzajuRolki(!!pre.vlog)}
+    <label class="ap-zrzut" id="apZrzut" style="margin-top:12px"><input type="file" id="apPliki" multiple accept="video/*,image/*" hidden><b>Przeciągnij tu nagrania</b><br><small>albo kliknij, żeby wybrać z dysku</small><div id="apLista" class="chipy" style="margin-top:8px;justify-content:center"></div></label>
     ${inbox.length ? `<label class="rzad" style="margin:10px 0"><input type="checkbox" id="apInbox" ${inbox.length ? "checked" : ""}> Weź też nagrania z 00_INBOX (${inbox.length})</label>` : ""}
     <p class="podpowiedz" style="margin:12px 0 6px">Czego dotyczy rolka?</p>
     <div class="kafle" id="apKat">${S.start.kategorie.map((k) => `<button class="kafel ${k === kat ? "wybrany" : ""}" data-k="${k}"><span class="ikona">${IKONY[k] || "✨"}</span>${NAZWY_KAT[k] || k}</button>`).join("")}</div>
@@ -1990,14 +2009,18 @@ async function startAutopilota(pre = {}) {
   z.ondragleave = () => z.classList.remove("nad");
   z.ondrop = (e) => { e.preventDefault(); z.classList.remove("nad"); dodaj(e.dataTransfer.files); };
   m.querySelectorAll("#apKat .kafel").forEach((b) => (b.onclick = () => { kat = b.dataset.k; m.querySelectorAll("#apKat .kafel").forEach((x) => x.classList.toggle("wybrany", x === b)); }));
+  const opisAp = (vlog) => { $("#apOpis", m).textContent = vlog ? "Wrzuć wszystkie klipy z dnia, bez zmieniania nazw. Ułożę je po godzinie nagrania, zostawię mowę i dźwięk z miejsca, wytnę powtórzone podejścia i dobiorę przebitki do tego, co mówisz. Potem zrobię wersję roboczą do obejrzenia." : "Wrzuć nagrania i zdjęcia z telefonu, bez zmieniania nazw. Claude obejrzy je, zapyta Cię, co chcesz, a czego nie, i zmontuje całą rolkę."; };
+  const flagiVloga = podepnijRodzajRolki(m, opisAp);
+  if (pre.vlog) opisAp(true);
   $("#apNie", m).onclick = zamknijModal;
   $("#apStart", m).onclick = () => {
     const zInbox = !!$("#apInbox", m)?.checked;
     if (!pliki.length && !zInbox) return toast("Wrzuć nagrania albo weź je z 00_INBOX");
     if (!kat) return toast("Kliknij, czego dotyczy rolka");
-    const temat = $("#apTemat", m).value.trim() || `autopilot ${new Date().toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" }).replace(":", "-")}`;
+    const vlog = flagiVloga();
+    const temat = $("#apTemat", m).value.trim() || `${vlog.length ? "vlog" : "autopilot"} ${new Date().toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" }).replace(":", "-")}`;
     zamknijModal();
-    uruchom("nowa-rolka", [kat, temat, ...(zInbox ? ["--z-inbox"] : [])], { opis: "Autopilot: nowa rolka", po: async ({ kod, tekst }) => {
+    uruchom("nowa-rolka", [kat, temat, ...(zInbox ? ["--z-inbox"] : []), ...vlog], { opis: vlog.length ? "Nowy vlog" : "Autopilot: nowa rolka", po: async ({ kod, tekst }) => {
       const nazwa = (tekst.match(/Nowa rolka: 01_PROJEKTY\/(\S+)/) || [])[1];
       if (kod || !nazwa) return;
       if (pre.notatki) await api(`/api/projekt/${encodeURIComponent(nazwa)}/brief`, { method: "PUT", body: { pola: {}, sekcje: { "Notatki": pre.notatki } } }).catch(() => {});
@@ -2011,6 +2034,8 @@ async function startAutopilota(pre = {}) {
       if (S.projekt?.nazwa !== nazwa || !S.projekt.pliki.raw.some((f) => f.typ === "wideo" || f.typ === "zdjecie")) {
         return toast("Brakuje czytelnych nagrań lub zdjęć. Sprawdź pliki w projekcie.", 4500);
       }
+      if (vlog[1] === "lektor") return toast("Klipy w rolce. Teraz nagraj lektora (🎙️ Nagraj lektora), potem kliknij „Ułóż vlog”.", 6000);
+      if (vlog.length) { toast("Klipy w rolce, układam vlog", 2500); return ulozVlogNaturalny(nazwa, { rodzaj: vlog[1], render: true }); }
       toast("Nagrania w rolce, startuje autopilot", 2500);
       uruchomAutopilota(false);
     } });
@@ -2829,11 +2854,12 @@ const RODZAJE_VLOGA = { auto: "automatycznie", dzien: "dzień z telefonem", lekt
 function kartaVlogaNaturalnego(wideo) {
   const P = S.projekt, r = rolka(), N = P.vlogNaturalny;
   const dl = (r.vlog?.naturalny && r.vlog.dlugosc_cel) || 45;
+  const rodzaj = (r.vlog?.naturalny && RODZAJE_VLOGA[r.vlog.rodzaj] && r.vlog.rodzaj) || "auto";
   const chipy = (lista, klasa, tytul) => (lista?.length ? `<div class="vl-grupa"><small class="podpowiedz">${tytul}</small><div class="chipy vlog-decyzje">${lista.map((x) => { const t = typeof x === "string" ? x : x.id ? `${x.id}${x.zamiast ? ` (zostaje ${x.zamiast})` : ""}: ${x.powod || ""}` : `${x.plik || ""}${x.decyzja ? ` · ${x.decyzja}` : ""}${x.powod ? `: ${x.powod}` : ""}`; return `<span class="chip ${typeof x === "string" || x.id ? klasa : x.decyzja === "odrzucony" ? "obow" : ["wybrany", "mowa", "stabilizacja"].includes(x.decyzja) ? "ok" : ""}" title="${esc(t)}">${esc(t.length > 90 ? t.slice(0, 88) + "…" : t)}</span>`; }).join("")}</div></div>` : "");
   return `<div class="naglowek"><div><h3>🎬 Vlog naturalny</h3>
       <p>Mowa i dźwięk zostają z miejsca nagrania, przebitki dobieram do treści zdań. Powtórzone podejścia wypadają, ujęcia idą po godzinie nagrania. Bez rytmu muzyki.</p></div></div>
     <div class="rzad" style="align-items:flex-end;gap:14px;flex-wrap:wrap">
-      <label class="pole" style="margin:0"><span>Rodzaj</span><select id="vnRodzaj" style="min-width:210px">${[["auto", "auto (sama rozpoznam)"], ["dzien", "dzień z telefonem"], ["lektor", "lektor wieczorem"], ["opowiesc", "opowieść"]].map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</select></label>
+      <label class="pole" style="margin:0"><span>Rodzaj</span><select id="vnRodzaj" style="min-width:210px">${[["auto", "auto (sama rozpoznam)"], ["dzien", "dzień z telefonem"], ["lektor", "lektor wieczorem"], ["opowiesc", "opowieść"]].map(([k, n]) => `<option value="${k}" ${k === rodzaj ? "selected" : ""}>${n}</option>`).join("")}</select></label>
       <label class="pole" style="margin:0"><span>Długość (s, 15-90)</span><input type="number" id="vnDl" min="15" max="90" step="5" value="${dl}" style="width:110px"></label>
       <button class="btn" id="vnUloz" data-zadanie ${wideo ? "" : 'data-zablokowany="1" title="Najpierw wrzuć klipy do raw/"'}>Ułóż vlog${P.vlogNaturalny ? " od nowa" : ""} (${wideo} klipów)</button>
       <button class="btn jasny" id="vnLektor" title="Czytasz tekst z teleprompteru, panel nagrywa głos i go oczyszcza">🎙️ Nagraj lektora</button>
@@ -2905,6 +2931,17 @@ function nagrajLektora() {
   };
   pokaz("gotowy");
 }
+// Vlog naturalny: ułożenie (scripts/vlog-naturalny.mjs), złożenie, a w trybie prostym od razu wersja robocza do obejrzenia.
+function ulozVlogNaturalny(nazwa, { rodzaj = "auto", dlugosc = 45, force = true, render = typeof trybProsty === "function" && trybProsty() } = {}) {
+  const dl = Math.min(90, Math.max(15, Number(dlugosc) || 45));
+  uruchom("vlog-naturalny", [nazwa, "--rodzaj", rodzaj, "--dlugosc", String(dl), ...(force ? ["--force"] : [])], { opis: "Vlog naturalny (układanie)", po: ({ kod }) => {
+    if (kod) return odswiezProjekt();
+    uruchom("zloz", [nazwa], { opis: "Składanie vloga", po: ({ kod: k2 }) => {
+      if (k2 || !render) return odswiezProjekt();
+      uruchom("render", [nazwa], { opis: "Wersja robocza vloga", po: () => odswiezProjekt() });
+    } });
+  } });
+}
 function podepnijVlog(root) {
   const P = S.projekt;
   root.querySelectorAll("[data-vl-tryb]").forEach((t) => (t.onclick = () => {
@@ -2915,10 +2952,7 @@ function podepnijVlog(root) {
   }));
   const bn = $("#vnUloz", root);
   if (bn) {
-    const odpalN = (force) => {
-      const dl = Math.min(90, Math.max(15, Number($("#vnDl", root).value) || 45));
-      uruchom("vlog-naturalny", [P.nazwa, "--rodzaj", $("#vnRodzaj", root).value, "--dlugosc", String(dl), ...(force ? ["--force"] : [])], { opis: "Vlog naturalny (układanie)", po: ({ kod }) => { if (!kod) uruchom("zloz", [P.nazwa], { opis: "Składanie vloga", po: odswiezProjekt }); else odswiezProjekt(); } });
-    };
+    const odpalN = (force) => ulozVlogNaturalny(P.nazwa, { rodzaj: $("#vnRodzaj", root).value, dlugosc: $("#vnDl", root).value, force });
     bn.onclick = () => {
       const reczne = rolka().ujecia.filter((u) => u.src && !u.vlog && metaPliku(u.src)).length;
       if (reczne && !rolka().vlog) {
