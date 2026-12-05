@@ -186,9 +186,17 @@ Zabezpieczenia: ujęcie po operacji ma co najmniej 0,6 s na ekranie, rolka po zm
 
 Tryby: rolka z lektorem (`voiceover.src`) nie dostaje żadnych operacji struktury; montaż naturalny (`montaz: "naturalny"` albo `vlog.naturalny`) tylko `przytnij` i `przyspiesz`; pozostałe wszystkie cztery.
 
-Warunek przyjęcia rundy ze zmianą struktury: recenzja wyższa o co najmniej 5 pkt i zgodność ze scenariuszem bez nowych braków ważnych. Rundy bez zmian struktury oceniane jak dotąd (wynik obrazu).
+Oś ujęć (`osUjec`) liczy się jak w `zloz.mjs`: ujęcie z mikro-cięciami (`segmenty`, od dwóch kawałków) trwa tyle, ile suma kawałków, stopklatka dokłada swój czas (0,3-3 s, domyślnie 0,8), krzywa prędkości długość wygenerowanego klipu, a w montażu naturalnym przejścia spoza „cięcie, przenikanie, whip” są cięciami (bez zakładki). `przytnij` na ujęciu z mikro-cięciami przycina też kawałki do nowego zakresu (krótsze niż 0,1 s wypadają; jeden kawałek = zwykłe od-do; żaden = odrzucone). Ujęcie z krzywą prędkości: `przytnij` i `przyspiesz` odrzucone. Ujęcie bez pola `dzwiek` w stylu montażu z dźwiękiem ujęć (`makro-asmr`) liczy się jak ujęcie z mową (bez przyspieszania). Ujęcie o nieznanej długości nagrania: operacja odrzucona z powodem „nie znam długości nagrania …”.
 
-Kopia: przed zapisem przyjętej rolki audyt kopiuje obecny `rolka.json` do `kompozycja/rolka.przed-audytem.json` (jedna kopia, każdy kolejny audyt ze zmianą ją nadpisuje; raport ma `kopia: true`). Przycisk „Cofnij poprawki recenzentki” w karcie recenzji (`POST /api/projekt/<p>/cofnij-audyt`, `cofnijAudyt`) przywraca ją i usuwa. Po cofnięciu zrób „Sprawdź ponownie”, bo podpis montażu się zmienił.
+Słowa do dociągania cięć: `.zloz.json -> slowa` to krotki `[tekst, start, koniec, plik, t0, t1]` (plik i czas słowa w nim dopisane na końcu, starsze czytniki biorą pierwsze trzy pola); audyt zamienia je na `{ zr, t0, t1 }` (`slowaDoStruktury`). Recenzentka dostaje przy każdym ujęciu `start` i `dur` w czasie rolki (z `.zloz.json -> ujecia`, kawałki łączone po polu `rolka`), żeby uwagę „6-9 s” przełożyć na numer ujęcia.
+
+Przesuwanie po zmianie: scena lub znacznik na początku (≤ 0,05 s) zostaje; zaczynający się po starym końcu ujęć (np. CTA doklejone na końcu) przesuwa się o zmianę końca; scena, która zaczyna się przed końcem, a kończy w ostatnich 0,3 s albo później, zostaje przypięta do nowego końca; reszta idzie za swoim ujęciem. Tak samo okno napisów `napisy.od` / `napisy.do`.
+
+Warunek przyjęcia rundy ze zmianą struktury: recenzja wyższa o co najmniej 5 pkt i zgodność ze scenariuszem bez nowych braków ważnych (brak wyniku zgodności po zmianie, gdy przed był, też odrzuca). Rundy bez zmian struktury oceniane jak dotąd (wynik obrazu).
+
+Kopia: przed zapisem zmienionej rolki audyt kopiuje obecny `rolka.json` do `kompozycja/rolka.przed-audytem.json` (jedna kopia, każdy kolejny audyt ze zmianą ją nadpisuje; raport ma `kopia: true`). Audyt bez zmian w montażu (albo przerwany przed zapisem) usuwa starą kopię. Przycisk „Cofnij poprawki recenzentki” w karcie recenzji pojawia się tylko, gdy raport ma `kopia: true`, plik kopii istnieje i montaż jest tym sprawdzonym (`stanAudytuAutopilota`); `POST /api/projekt/<p>/cofnij-audyt` (`cofnijAudyt`) przywraca kopię i ją usuwa. Po cofnięciu zrób „Sprawdź ponownie”, bo podpis montażu się zmienił.
+
+Po cofnięciu recenzentka nie zmienia już ujęć: `cofnijAudyt` zapisuje `bezZmianUjec: true` w `kompozycja/audyt-autopilota.json`. Następny audyt czyta poprzedni raport (`zmianyUjecWylaczone`), wtedy prompt mówi „zmiany ujęć wyłączone”, `proponowaneZmiany` dostaje `bezStruktury` (działają tylko poprawki globalne), a nowy raport przenosi flagę dalej. Karta recenzji pokazuje „Zmiany ujęć wyłączone po cofnięciu.” z przyciskiem „Pozwól znowu zmieniać ujęcia” (`POST /api/projekt/<p>/audyt-zmiany-ujec` z `{ wlacz: true }`, `ustawZmianyUjec`; `{ wlacz: false }` znowu wyłącza).
 
 ## Katalog funkcji montażu
 

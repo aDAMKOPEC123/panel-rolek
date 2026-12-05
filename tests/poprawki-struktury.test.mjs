@@ -233,6 +233,113 @@ test("przenies i usun działają na zdjęciu", () => {
   assert.equal(b.r.ujecia.length, 3);
 });
 
+test("osUjec: ujęcie z mikro-cięciami trwa tyle, ile suma kawałków (jak w zloz)", () => {
+  const os = osUjec([wideo("a", 0, 6, { segmenty: [[0, 1.5], [2, 3.5], [4, 6]], przejscie_po: "przenikanie" }), wideo("b", 0, 2)]);
+  assert.equal(os[0].dur, 5);
+  assert.ok(Math.abs(os[1].start - (5 - 0.3)) < 0.04);
+  // Jeden kawałek zloz pomija: liczy się od-do.
+  assert.equal(osUjec([wideo("a", 0, 6, { segmenty: [[0, 1.5]] })])[0].dur, 6);
+});
+
+test("przytnij ujęcia z mikro-cięciami przycina kawałki i oś się zgadza", () => {
+  const u = czteryUjecia();
+  u[0] = wideo("a", 0, 6, { segmenty: [[0, 1.5], [2, 3.5], [4, 6]] });
+  const { r, zmiany, odrzucone } = zastosujStrukture(rolka(u), [{ typ: "przytnij", ujecie: 1, od: 1, do: 5 }], { dlugoscPliku: pliki });
+  assert.equal(odrzucone.length, 0);
+  assert.deepEqual(r.ujecia[0].segmenty, [[1, 1.5], [2, 3.5], [4, 5]]);
+  assert.equal(r.ujecia[0].od, 1);
+  assert.equal(r.ujecia[0].do, 5);
+  assert.deepEqual(zmiany, ["Ujęcie 1 skrócone do 3,0 s"]);
+  assert.equal(osUjec(r.ujecia)[0].dur, 3);
+  // Zostaje jeden kawałek: staje się zwykłym od-do.
+  const jeden = zastosujStrukture(rolka(u), [{ typ: "przytnij", ujecie: 1, od: 2, do: 3.45 }], { dlugoscPliku: pliki });
+  assert.equal(jeden.r.ujecia[0].segmenty, undefined);
+  assert.equal(jeden.r.ujecia[0].od, 2);
+  assert.equal(jeden.r.ujecia[0].do, 3.45);
+  // Nic nie zostaje (krótsze niż 0,1 s wypadają): odrzucone.
+  const nic = zastosujStrukture(rolka(u), [{ typ: "przytnij", ujecie: 1, od: 1.45, do: 1.95 }], { dlugoscPliku: pliki });
+  assert.equal(nic.odrzucone.length, 1);
+  assert.match(nic.odrzucone[0].powod, /nie zostaje żaden fragment/);
+});
+
+test("osUjec: stopklatka po ujęciu wydłuża je o swój czas (0,3-3 s)", () => {
+  const os = osUjec([wideo("a", 0, 3, { stopklatka: { czas: 1 } }), wideo("b", 0, 2)]);
+  assert.equal(os[0].dur, 4);
+  assert.equal(os[1].start, 4);
+  assert.equal(osUjec([wideo("a", 0, 3, { stopklatka: { czas: 9 } })])[0].dur, 6);
+  assert.equal(osUjec([wideo("a", 0, 3, { stopklatka: {} })])[0].dur, 3.8);
+});
+
+test("osUjec: krzywa prędkości liczy długość wygenerowanego klipu", () => {
+  const os = osUjec([wideo("a", 0, 4, { krzywa: [[0, 2], [4, 2]] })]);
+  assert.equal(os[0].dur, 2);
+});
+
+test("przytnij i przyspiesz ujęcia z krzywą są odrzucone", () => {
+  const u = czteryUjecia();
+  u[1] = wideo("b", 0, 3, { krzywa: "efekt" });
+  const { odrzucone, zmiany } = zastosujStrukture(rolka(u), [{ typ: "przytnij", ujecie: 2, od: 0, do: 2 }, { typ: "przyspiesz", ujecie: 2, tempo: 2 }], { dlugoscPliku: pliki });
+  assert.equal(zmiany.length, 0);
+  assert.equal(odrzucone.length, 2);
+  assert.match(odrzucone[0].powod, /krzywą prędkości, nie przycinam/);
+  assert.match(odrzucone[1].powod, /krzywą prędkości, nie przyspieszam/);
+});
+
+test("osUjec: w montażu naturalnym przejście spoza naturalnych nie ma zakładki", () => {
+  const u = [wideo("a", 0, 3, { przejscie_po: "fala" }), wideo("b", 0, 3, { przejscie_po: "przenikanie" }), wideo("c", 0, 3)];
+  const nat = osUjec(u, { naturalny: true });
+  assert.equal(nat[1].start, 3);
+  assert.ok(Math.abs(nat[2].start - (6 - 0.3)) < 0.04);
+  const rekl = osUjec(u);
+  assert.ok(Math.abs(rekl[1].start - (3 - 0.45)) < 0.04);
+});
+
+test("przyspiesz: styl z dźwiękiem ujęć (makro-asmr) traktuje ujęcie bez pola dzwiek jak mowę", () => {
+  const u = czteryUjecia();
+  u[1] = wideo("b", 0, 3, { dzwiek: false });
+  const { odrzucone, r } = zastosujStrukture(rolka(u, { montaz: "makro-asmr" }), [{ typ: "przyspiesz", ujecie: 1, tempo: 2 }, { typ: "przyspiesz", ujecie: 2, tempo: 2 }], { dlugoscPliku: pliki });
+  assert.equal(odrzucone.length, 1);
+  assert.equal(odrzucone[0].operacja.ujecie, 1);
+  assert.match(odrzucone[0].powod, /ma mowę/);
+  assert.equal(r.ujecia[1].tempo, 2);
+});
+
+test("operacja na ujęciu o nieznanej długości: powód bez NaN", () => {
+  const u = czteryUjecia();
+  u[2] = { src: "proxy/c.mp4", od: 0 };
+  const { odrzucone } = zastosujStrukture(rolka(u), [{ typ: "przytnij", ujecie: 3, od: 0, do: 2 }, { typ: "przyspiesz", ujecie: 3, tempo: 2 }], { dlugoscPliku: () => NaN });
+  assert.equal(odrzucone.length, 2);
+  for (const o of odrzucone) {
+    assert.equal(o.powod, "nie znam długości nagrania proxy/c.mp4");
+    assert.doesNotMatch(o.powod, /NaN/);
+  }
+});
+
+test("numer spoza listy: powód mówi, ile jest ujęć", () => {
+  const { odrzucone } = zastosujStrukture(rolka(czteryUjecia()), [{ typ: "usun", ujecie: 9 }], { dlugoscPliku: pliki });
+  assert.equal(odrzucone[0].powod, "ujęcie 9 nie istnieje (ujęć jest 4)");
+});
+
+test("przesuwanie: scena po końcu ujęć idzie o zmianę końca, scena kończąca się w ostatnich 0,3 s przypięta", () => {
+  const u = [wideo("a", 0, 4), wideo("b", 0, 4), wideo("c", 0, 4), wideo("d", 0, 4)];
+  const wej = rolka(u, { sceny: [{ szablon: "cta", start: 16, czas: 2 }, { szablon: "napis", start: 15, czas: 0.9 }], znaczniki: [{ t: 17 }] });
+  const { r } = zastosujStrukture(wej, [{ typ: "przytnij", ujecie: 4, od: 0, do: 2 }], { dlugoscPliku: pliki });
+  assert.equal(r.sceny[0].start, 14);
+  assert.equal(r.sceny[1].start, 13.1);
+  assert.equal(r.znaczniki[0].t, 15);
+});
+
+test("przesuwanie: okno napisów (od/do) idzie za ujęciami", () => {
+  const u = [wideo("a", 0, 4), wideo("b", 0, 4), wideo("c", 0, 4), wideo("d", 0, 4)];
+  const wej = rolka(u, { napisy: { plik: "napisy/t.json", od: 5, do: 15 } });
+  const { r } = zastosujStrukture(wej, [{ typ: "przytnij", ujecie: 1, od: 0, do: 3 }, { typ: "przytnij", ujecie: 4, od: 0, do: 2 }], { dlugoscPliku: pliki });
+  assert.equal(r.napisy.od, 4);
+  assert.equal(r.napisy.do, 13);
+  const bez = zastosujStrukture(rolka(u, { napisy: { od: 0 } }), [{ typ: "przytnij", ujecie: 1, od: 0, do: 3 }], { dlugoscPliku: pliki });
+  assert.equal(bez.r.napisy.od, 0);
+  assert.equal(bez.r.napisy.do, undefined);
+});
+
 test("wejście nie jest modyfikowane", () => {
   const wej = rolka(czteryUjecia(), { sceny: [{ start: 6, czas: 1 }], znaczniki: [{ t: 5 }] });
   const przed = structuredClone(wej);

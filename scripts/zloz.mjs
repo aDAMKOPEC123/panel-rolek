@@ -1532,7 +1532,8 @@ fs.writeFileSync(STAN, JSON.stringify({ indexHash: hash(INDEX), data: new Date()
   // Oś ujęć w czasie rolki (scripts/obiekty-auto.mjs: które ujęcie jest na ekranie, gdy pada dane słowo). i = numer w rolka.json od 1.
   ujecia: uj.map((u) => ({ i: u.i, rolka: u.grupa, src: u.zrodlo || null, typ: u.typ, start: u.start, dur: u.dur, od: u.od, tempo: u.tempo, krzywa: !!ujecia[u.i - 1]?.krzywaZ, przebitki: (u.przebitki || []).map((b) => ({ src: b.src, od: Number(b.od) || 0, start: r3(u.start + (Number(b.start) || 0)), czas: Number(b.czas) || 0, tempo: Number(b.tempo) || 1 })) })),
   hookScena: hookSc ? { start: Number(hookSc.start || 0), czas: Number(hookSc.czas || 0), tekst: hookSc.dane?.tekst || "" } : null,
-  slowa: slowaPelne.map((w) => [w.text, w.start, w.end]) }, null, 1));
+  // [tekst, start, koniec] w czasie rolki, potem plik nagrania i czas słowa w nim (audyt: cięcia na granicach słów).
+  slowa: slowaPelne.map((w) => [w.text, w.start, w.end, ...(w.zr ? [w.zr, w.t0, w.t1] : [])]) }, null, 1));
 
 ok(`Złożono ${path.relative(ROOT, INDEX)}`);
 if (NAT) info(`  montaż naturalny (jak vlog): ${NAT.zmiany.length ? NAT.zmiany.join(" · ") : "nic do zmiany"}`);

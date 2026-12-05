@@ -53,17 +53,53 @@ export function stanAudytuAutopilota(proj) {
   try {
     const raport = czytaj(path.join(proj, "kompozycja", nazwaRaportu));
     const jestPlik = /^render\/[^\\/]+\.mp4$/i.test(raport.plik || "") && fs.existsSync(path.join(proj, raport.plik));
-    return { ...raport, kopia: fs.existsSync(plikKopii(proj)), aktualny: jestPlik && raport.podpis === podpisMontazuAutopilota(proj) };
+    const aktualny = jestPlik && raport.podpis === podpisMontazuAutopilota(proj);
+    // Cofnąć można tylko kopię z tego audytu i tylko póki montaż jest tym sprawdzonym.
+    return { ...raport, kopia: raport.kopia === true && fs.existsSync(plikKopii(proj)) && aktualny, aktualny };
   } catch { return null; }
 }
 
 const plikKopii = (p) => path.join(p, "kompozycja", "rolka.przed-audytem.json");
+const plikRaportu = (p) => path.join(p, "kompozycja", nazwaRaportu);
+
+// Po cofnięciu recenzentka nie zmienia ujęć, dopóki prowadząca znowu na to nie pozwoli (flaga w raporcie).
+export const zmianyUjecWylaczone = (poprzedniRaport) => poprzedniRaport?.bezZmianUjec === true;
+
+export function ustawZmianyUjec(proj, wlacz) {
+  const plik = plikRaportu(proj);
+  if (!fs.existsSync(plik)) throw new Error("Brak raportu recenzji montażu.");
+  const raport = czytaj(plik);
+  if (wlacz) delete raport.bezZmianUjec;
+  else raport.bezZmianUjec = true;
+  zapiszDokumentRezyserii(plik, raport);
+}
 
 export function cofnijAudyt(proj) {
   const kopia = plikKopii(proj);
   if (!fs.existsSync(kopia)) throw new Error("Brak kopii sprzed poprawek recenzentki.");
   zapiszDokumentRezyserii(plikRolki(proj), czytaj(kopia));
   fs.rmSync(kopia);
+  // Kolejne „Sprawdź ponownie” nie wprowadzi tych samych cięć jeszcze raz.
+  if (fs.existsSync(plikRaportu(proj))) ustawZmianyUjec(proj, false);
+}
+
+// .zloz.json -> slowa: [tekst, start, koniec, zr, t0, t1] (zr = plik nagrania, t0/t1 = czas w pliku).
+export const slowaDoStruktury = (krotki) => (Array.isArray(krotki) ? krotki : [])
+  .filter((w) => Array.isArray(w) && typeof w[3] === "string" && Number.isFinite(w[4]) && Number.isFinite(w[5]))
+  .map((w) => ({ zr: w[3], t0: w[4], t1: w[5] }));
+
+// .zloz.json -> ujecia (kawałki z polem "rolka" = indeks ujęcia w rolka.json): początek i czas każdego ujęcia w rolce.
+export function czasyUjecWRolce(ujeciaZloz) {
+  const m = new Map();
+  for (const k of Array.isArray(ujeciaZloz) ? ujeciaZloz : []) {
+    if (!Number.isInteger(k?.rolka) || !Number.isFinite(k.start) || !Number.isFinite(k.dur)) continue;
+    const w = m.get(k.rolka);
+    const end = k.start + k.dur;
+    if (!w) m.set(k.rolka, { start: k.start, end });
+    else { w.start = Math.min(w.start, k.start); w.end = Math.max(w.end, end); }
+  }
+  const r2 = (x) => Math.round(x * 100) / 100;
+  return new Map([...m].map(([i, w]) => [i, { start: r2(w.start), dur: r2(w.end - w.start) }]));
 }
 
 function uruchomSkrypt(id, args) {
@@ -76,7 +112,7 @@ function uruchomSkrypt(id, args) {
   return r.stdout;
 }
 
-export function proponowaneZmiany(rolka, audyt, cfg, { slowa = [], dlugoscPliku } = {}) {
+export function proponowaneZmiany(rolka, audyt, cfg, { slowa = [], dlugoscPliku, bezStruktury = false } = {}) {
   const r = structuredClone(rolka), poprawki = [...(audyt.recenzja?.poprawki || [])];
   const napisy = r.napisy?.wlacz !== false && (r.napisy?.plik || Object.keys(r.napisy?.zrodla || {}).length);
   const dol = Number(cfg.safe_zone?.dol ?? 420);
@@ -93,10 +129,10 @@ export function proponowaneZmiany(rolka, audyt, cfg, { slowa = [], dlugoscPliku 
       zmiany.push(`Napisy · ${wartosc} px od dołu`);
     } else if (typ === "glosnosc" && audyt.dzwiek.lufs != null && wartosc >= 0.55 && wartosc <= 1.5 && wartosc !== Number(r.glosnosc ?? 1)) {
       r.glosnosc = wartosc;
-      zmiany.push(`Głośność rolki ×${wartosc}`);
+      zmiany.push(`Głośność rolki ×${zPrzecinkiem(wartosc)}`);
     } else if (typ === "glosnosc_muzyki" && r.muzyka?.src && wartosc >= 0 && wartosc < Number(r.muzyka.glosnosc ?? 0.18)) {
       r.muzyka.glosnosc = wartosc;
-      zmiany.push(`Muzyka · poziom ${wartosc}`);
+      zmiany.push(`Muzyka · poziom ${zPrzecinkiem(wartosc)}`);
     } else if (ruch.includes(typ) && wartosc === 0 && r.efekty?.[typ] === true) {
       r.efekty[typ] = false;
       zmiany.push(`Wyłączony efekt · ${typ}`);
@@ -106,7 +142,7 @@ export function proponowaneZmiany(rolka, audyt, cfg, { slowa = [], dlugoscPliku 
   // Struktura (przycięcie, tempo, kolejność, usunięcie) na rolce już po poprawkach globalnych.
   let odrzucone = [], struktura = false;
   const operacje = audyt.recenzja?.struktura;
-  if (Array.isArray(operacje) && operacje.length) {
+  if (!bezStruktury && Array.isArray(operacje) && operacje.length) {
     const s = zastosujStrukture(r, operacje, { slowa, dlugoscPliku, fps: cfg.rolka?.fps || 30 });
     odrzucone = s.odrzucone;
     if (s.zmiany.length) {
@@ -118,9 +154,11 @@ export function proponowaneZmiany(rolka, audyt, cfg, { slowa = [], dlugoscPliku 
   return { r, zmiany, odrzucone, struktura };
 }
 
-function opisOperacji(o) {
+const zPrzecinkiem = (x) => String(x).replace(".", ",");
+
+export function opisOperacji(o) {
   if (!o || typeof o !== "object") return "operacja struktury";
-  const cel = { przytnij: `przytnij ujęcie ${o.ujecie} (${o.od}–${o.do} s)`, przyspiesz: `przyspiesz ujęcie ${o.ujecie} ×${o.tempo}`,
+  const cel = { przytnij: `przytnij ujęcie ${o.ujecie} (${zPrzecinkiem(o.od)}–${zPrzecinkiem(o.do)} s)`, przyspiesz: `przyspiesz ujęcie ${o.ujecie} ×${zPrzecinkiem(o.tempo)}`,
     przenies: `przenieś ujęcie ${o.ujecie} na pozycję ${o.na}`, usun: `usuń ujęcie ${o.ujecie}` };
   return cel[o.typ] || `operacja „${o.typ}”`;
 }
@@ -139,6 +177,8 @@ export function czyLepszy(stary, nowy, { struktura = false } = {}) {
   if (struktura) {
     // Zmiana struktury zostaje tylko przy wyraźnie wyższej recenzji i bez nowych braków względem scenariusza.
     if (!stary.recenzja || !nowy.recenzja || nowy.recenzja.ocena < stary.recenzja.ocena + 5) return false;
+    // Bez wyniku zgodności po zmianie nie wiadomo, czy nie zgubiła kwestii ze scenariusza.
+    if (stary.zgodnosc && !nowy.zgodnosc) return false;
     const braki = (w) => (w.zgodnosc?.krytyczne ?? 0) + (w.zgodnosc?.wazne ?? 0);
     return braki(nowy) <= braki(stary);
   }
@@ -150,7 +190,7 @@ export function czyLepszy(stary, nowy, { struktura = false } = {}) {
     && Math.abs(nowy.dzwiek.lufs - nowy.dzwiek.cel) + 1 < Math.abs(stary.dzwiek.lufs - stary.dzwiek.cel);
 }
 
-async function recenzuj(proba, proj, r, obraz, dzwiek, D, generuj) {
+async function recenzuj(proba, proj, r, obraz, dzwiek, D, generuj, bezStruktury = false) {
   const kat = path.join(proba, "kontrola");
   const klatki = path.join(kat, "przeglad.jpg");
   const coIle = Math.max(0.25, D / 8);
@@ -162,15 +202,17 @@ async function recenzuj(proba, proj, r, obraz, dzwiek, D, generuj) {
   const sceny = (dokument?.scenariusz || []).slice(0, 24).map((s) => s && [s.od, s.do, s.mowisz, s.co_widac]);
   const brief = kontekstAI({ projekt: proj, dokument, rolka: r, dopasowanie: wczytajDopasowaniaUjec(proj, dokument) });
   const zlozenie = czytaj(path.join(proba, ".zloz.json"));
+  // Gdzie w rolce jest każde ujęcie (start i dur w sekundach rolki), żeby uwagi z czasem dało się przełożyć na numer ujęcia.
+  const czasy = czasyUjecWRolce(zlozenie.ujecia);
   const prompt = `Jesteś niezależną montażystką recenzującą wersję roboczą rolki. Użyj Read i obejrzyj przeglad.jpg (klatki od lewej do prawej, wierszami, w odstępie ok. ${coIle.toFixed(2)} s). W tym katalogu są także miniatury wykrytych problemów. Masz pomiar dźwięku i tekst z czasami, nie możesz usłyszeć miksu.
 Oceń rzeczywisty obraz i zgodność z wypowiedzią: hook i pierwszy kadr, rytm i oddech, przebitki i sens użycia efektów, czytelność, domknięcie. Podaj tylko istotne uwagi z czasem od/do i konkretną zmianą. Uwzględnij cel i dostępny materiał. Nie wymyślaj ujęć, które rzekomo widziałaś. Pomijaj drobiazgi, jeśli nie poprawią odbioru. Zachowaj lektora, ręczny montaż i zatwierdzone zabiegi. Wynik 100 oznacza brak istotnych uwag w sprawdzonym zakresie.
 Autopoprawki tylko: napisy_od_dolu w px (${wczytajConfig().safe_zone?.dol ?? 420}–960), glosnosc (0.55–1.5), glosnosc_muzyki (tylko obniżenie) oraz wyłączenie zbędnego efektu ${ruch.join(", ")} (wartosc 0). To propozycje dopóki analiza wersji po zmianie nie wykaże korzyści. Każdą inną zmianę opisz w uwagach, bez fikcyjnych obietnic.
-${promptStruktury(trybStruktury(r))} Gdy słaby moment poprawi funkcja montażu panelu albo dogranie ujęcia pod nią, w "zalecenie" podaj jej nazwę i co nagrać (lista poniżej). Zwróć JSON.
+${promptStruktury(bezStruktury ? "wylaczone" : trybStruktury(r))} Gdy słaby moment poprawi funkcja montażu panelu albo dogranie ujęcia pod nią, w "zalecenie" podaj jej nazwę i co nagrać (lista poniżej). Zwróć JSON.
 FUNKCJE MONTAŻU PANELU:
 ${katalogDoPromptu()}
 ${promptKontekstuAI(brief)}
-Długość ${D}. Dane: ${JSON.stringify({ sceny, obraz: obraz.problemy.slice(0, 20), dzwiek, hook: zlozenie.hookScena, slowa: zlozenie.slowa?.slice(0, 160),
-    montaz: r.montaz, format: r.format, ujecia: (r.ujecia || []).map((u, i) => ({ nr: i + 1, src: u.src, od: u.od, do: u.do, tempo: u.tempo, dzwiek: u.dzwiek === true, kwestia: u.kwestia, recznie: u.przejscie_recznie === true })), efekty: r.efekty, napisy: r.napisy, muzyka: r.muzyka?.glosnosc })}`;
+Długość ${D}. Dane: ${JSON.stringify({ sceny, obraz: obraz.problemy.slice(0, 20), dzwiek, hook: zlozenie.hookScena, slowa: zlozenie.slowa?.slice(0, 160).map((w) => (Array.isArray(w) ? w.slice(0, 3) : w)),
+    montaz: r.montaz, format: r.format, ujecia: (r.ujecia || []).map((u, i) => ({ nr: i + 1, start: czasy.get(i)?.start, dur: czasy.get(i)?.dur, src: u.src, od: u.od, do: u.do, tempo: u.tempo, dzwiek: u.dzwiek === true, kwestia: u.kwestia, recznie: u.przejscie_recznie === true, krzywa: u.krzywa ? true : undefined })), efekty: r.efekty, napisy: r.napisy, muzyka: r.muzyka?.glosnosc })}`;
   const { dane } = await generuj(prompt, schema, { obrazy: kat, timeout: 3 * 60 * 1000 });
   if (!Number.isInteger(dane?.ocena) || dane.ocena < 0 || dane.ocena > 100 || !Array.isArray(dane.uwagi) || !Array.isArray(dane.poprawki)) {
     throw new Error("Recenzentka zwróciła niepełny raport.");
@@ -183,6 +225,7 @@ Długość ${D}. Dane: ${JSON.stringify({ sceny, obraz: obraz.problemy.slice(0, 
 
 function promptStruktury(tryb) {
   const opis = `Pole "struktura" (najwyżej 4 operacje na ujęciach z listy "ujecia", numery od 1 według tej listy): przytnij {ujecie, od, do} (nowy zakres w sekundach nagrania, w obrębie obecnego), przyspiesz {ujecie, tempo 1.5–3} (tylko ujęcia bez mowy), przenies {ujecie, na} (nowa pozycja od 1), usun {ujecie}. Użyj ich tylko przy wyraźnych dłużyznach, gdy mocny hook jest nie na początku albo ujęcie jest zbędne. Nie ruszaj ujęć z "recznie": true, nie usuwaj jedynego ujęcia z daną kwestią, nie zostawiaj ujęcia krótszego niż 0,6 s, nie skracaj rolki poniżej 7 s ani poniżej 60% obecnej długości. Z powodu schematu nieużywane pola operacji ustaw na 0.`;
+  if (tryb === "wylaczone") return `Struktura montażu tej rolki: zmiany ujęć wyłączone (prowadząca cofnęła poprzednie poprawki recenzentki). Nie podawaj operacji, zostaw "struktura" jako pustą tablicę.`;
   if (tryb === "brak") return `Struktura montażu tej rolki: tryb "brak" (lektor albo brak ujęć). Nie podawaj operacji, zostaw "struktura" jako pustą tablicę.`;
   if (tryb === "przycinanie") return `${opis}\nStruktura montażu tej rolki: tryb "przycinanie" (montaż naturalny). Wolno tylko przytnij i przyspiesz, bez przenies i usun.`;
   return `${opis}\nStruktura montażu tej rolki: tryb "pelny", wolno wszystkie cztery operacje. Gdy nie ma istotnych problemów z rytmem, zostaw "struktura" pustą.`;
@@ -197,6 +240,12 @@ export async function audytAutopilota(proj, generuj = claudeJson) {
   const cfg = wczytajConfig();
   const proby = [], rundy = [];
   let bladAi = "";
+  let poprzedni = null;
+  try { poprzedni = czytaj(raport); } catch { poprzedni = null; }
+  const bezStruktury = zmianyUjecWylaczone(poprzedni);
+  const flagaRaportu = bezStruktury ? { bezZmianUjec: true } : {};
+  const usunKopie = () => { try { fs.rmSync(plikKopii(proj), { force: true }); } catch { /* nic */ } };
+  let kopia = false;
   const audyt = async (r) => {
     const flaga = `--audyt=${crypto.randomBytes(8).toString("hex")}`;
     const proba = katalogProbyMontazu(proj, [flaga]);
@@ -212,7 +261,7 @@ export async function audytAutopilota(proj, generuj = claudeJson) {
     let recenzja = null;
     if (!bladAi) {
       console.log("Niezależna recenzja montażu…");
-      try { recenzja = await recenzuj(proba, proj, r, obraz, dzwiek, D, generuj); }
+      try { recenzja = await recenzuj(proba, proj, r, obraz, dzwiek, D, generuj, bezStruktury); }
       catch (err) { bladAi = err.message.slice(0, 400); console.log("! Recenzja AI: " + bladAi); }
     }
     let zgodnosc = null;
@@ -222,8 +271,15 @@ export async function audytAutopilota(proj, generuj = claudeJson) {
     } catch { zgodnosc = null; }
     return { r, proba, obraz, dzwiek, recenzja, zgodnosc };
   };
+  // Jedno ffprobe na plik w całym audycie.
+  const dlugosci = new Map();
   const dlugoscPliku = (src) => {
-    try { return ffprobe(path.resolve(proj, src)).duration; } catch { return NaN; }
+    if (!dlugosci.has(src)) {
+      let d;
+      try { d = ffprobe(path.resolve(proj, src)).duration; } catch { d = NaN; }
+      dlugosci.set(src, d);
+    }
+    return dlugosci.get(src);
   };
   try {
     if (!oryginal.ujecia?.length) throw new Error("Brak ułożonych ujęć. Najpierw przygotuj montaż.");
@@ -231,8 +287,8 @@ export async function audytAutopilota(proj, generuj = claudeJson) {
     const wynikPoczatkowy = najlepszy.obraz.ocena;
     for (let i = 0; i < limitRund; i++) {
       let slowa = [];
-      try { slowa = czytaj(path.join(najlepszy.proba, ".zloz.json")).slowa || []; } catch { slowa = []; }
-      const { r, zmiany, odrzucone, struktura } = proponowaneZmiany(najlepszy.r, najlepszy, cfg, { slowa, dlugoscPliku });
+      try { slowa = slowaDoStruktury(czytaj(path.join(najlepszy.proba, ".zloz.json")).slowa); } catch { slowa = []; }
+      const { r, zmiany, odrzucone, struktura } = proponowaneZmiany(najlepszy.r, najlepszy, cfg, { slowa, dlugoscPliku, bezStruktury });
       const odrzuconeTekst = odrzucone.map((o) => `${opisOperacji(o.operacja)}: ${o.powod}`);
       if (!zmiany.length) { if (odrzuconeTekst.length) rundy.push({ zmiany, przyjeta: false, odrzucone: odrzuconeTekst, powod: "Żadna operacja nie przeszła sprawdzenia." }); break; }
       let kandydat;
@@ -262,12 +318,12 @@ export async function audytAutopilota(proj, generuj = claudeJson) {
     const stareZnaczniki = czytaj(rj).znaczniki || [];
     const znaczniki = znacznikiKontroli(stareZnaczniki, najlepszy.obraz.problemy);
     const zmienionyMontaz = najlepszy.r !== oryginal;
-    let kopia = false;
+    // Stara kopia z poprzedniego audytu nie może zostać pod przyciskiem cofania.
+    if (zmienionyMontaz) {
+      fs.copyFileSync(rj, plikKopii(proj));
+      kopia = true;
+    } else usunKopie();
     if (zmienionyMontaz || JSON.stringify(znaczniki) !== JSON.stringify(stareZnaczniki)) {
-      if (zmienionyMontaz) {
-        fs.copyFileSync(rj, path.join(komp, "rolka.przed-audytem.json"));
-        kopia = true;
-      }
       zapiszDokumentRezyserii(rj, { ...najlepszy.r, znaczniki });
     }
     ustawWBrief(proj, "status", `wersja robocza v${v} (${jakosc})`);
@@ -285,11 +341,13 @@ export async function audytAutopilota(proj, generuj = claudeJson) {
     catch (e) { console.log("! Zgodność ze scenariuszem: " + e.message); }
     const recenzja = najlepszy.recenzja && { ocena: najlepszy.recenzja.ocena, podsumowanie: najlepszy.recenzja.podsumowanie, uwagi: najlepszy.recenzja.uwagi };
     const wynik = { data: obraz.data, podpis: podpisMontazuAutopilota(proj), plik: `render/${plik}`,
-      poczatkowy: wynikPoczatkowy, obraz, recenzja, zgodnosc, bladAi, rundy, kopia, dzwiek: { ...najlepszy.dzwiek, ...(metryka.hasAudio ? glosnosc(path.join(katRenderu, plik)) : {}) } };
+      poczatkowy: wynikPoczatkowy, obraz, recenzja, zgodnosc, bladAi, rundy, kopia, ...flagaRaportu, dzwiek: { ...najlepszy.dzwiek, ...(metryka.hasAudio ? glosnosc(path.join(katRenderu, plik)) : {}) } };
     zapiszDokumentRezyserii(raport, wynik);
     return wynik;
   } catch (err) {
-    zapiszDokumentRezyserii(raport, { data: new Date().toISOString(), podpis: null, blad: err.message, rundy });
+    // Kopia zostaje tylko, gdy ten audyt zdążył zapisać zmienioną rolkę (inaczej byłaby z poprzedniego audytu).
+    if (!kopia) usunKopie();
+    zapiszDokumentRezyserii(raport, { data: new Date().toISOString(), podpis: null, blad: err.message, rundy, ...(kopia ? { kopia } : {}), ...flagaRaportu });
     throw err;
   } finally {
     for (const p of proby) {

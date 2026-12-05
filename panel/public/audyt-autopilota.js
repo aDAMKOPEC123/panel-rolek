@@ -33,6 +33,7 @@ function kartaAudytuAutopilota(P) {
     <p>${esc(a ? podsumowanieAudytuAutopilota(a) : "Wynik kontroli pojawi się po pierwszej wersji roboczej.")}</p>
     ${a?.plik && a.aktualny ? `<a href="${esc(media(`${P.sciezka}/${a.plik}`))}" class="link" target="_blank" rel="noopener">Obejrzyj sprawdzoną wersję</a>` : ""}
     ${a?.kopia ? `<button class="btn maly jasny" type="button" data-audyt-cofnij data-zadanie>Cofnij poprawki recenzentki</button>` : ""}
+    ${a?.bezZmianUjec ? `<p class="podpowiedz">Zmiany ujęć wyłączone po cofnięciu. <button class="link" type="button" data-audyt-zmiany-ujec data-zadanie>Pozwól znowu zmieniać ujęcia</button></p>` : ""}
     ${a?.bladAi ? `<p class="podpowiedz">${esc(a.bladAi)}</p>` : ""}
     ${a?.dzwiek?.lufs != null ? `<p class="podpowiedz">Miks · ${r1(a.dzwiek.lufs)} LUFS · cel ${r1(a.dzwiek.cel)} LUFS${a.dzwiek.truePeak == null ? "" : ` · szczyt ${r1(a.dzwiek.truePeak)} dBTP`}</p>` : ""}
     ${a?.recenzja?.podsumowanie ? `<p>${esc(a.recenzja.podsumowanie)}</p>` : ""}
@@ -55,12 +56,23 @@ function podepnijAudytAutopilota(el) {
   if (b) b.onclick = () => kontrolujAutopilota().catch(blad);
   const cofnij = $("[data-audyt-cofnij]", el);
   if (cofnij) cofnij.onclick = async () => {
+    if (S.zadanie) return;
     if (!confirm("Przywrócić montaż sprzed poprawek recenzentki?")) return;
     try {
       const P = S.projekt;
       await api(`/api/projekt/${encodeURIComponent(P.nazwa)}/cofnij-audyt`, { method: "POST" });
       if (S.projekt?.nazwa === P.nazwa) await odswiezProjekt();
       toast("Przywrócono montaż sprzed poprawek.");
+    } catch (e) { blad(e); }
+  };
+  const zmianyUjec = $("[data-audyt-zmiany-ujec]", el);
+  if (zmianyUjec) zmianyUjec.onclick = async () => {
+    if (S.zadanie) return;
+    try {
+      const P = S.projekt;
+      await api(`/api/projekt/${encodeURIComponent(P.nazwa)}/audyt-zmiany-ujec`, { method: "POST", body: { wlacz: true } });
+      if (S.projekt?.nazwa === P.nazwa) await odswiezProjekt();
+      toast("Recenzentka znowu może zmieniać ujęcia.");
     } catch (e) { blad(e); }
   };
   el.querySelectorAll("[data-audyt-popraw]").forEach((b) => {
