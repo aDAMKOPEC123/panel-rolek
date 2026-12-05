@@ -140,15 +140,16 @@ export function zgodnoscScenariusza(P, r, { kwestie = null, rozpoznanie = null, 
 }
 
 const czytaj = (p) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; } };
-export function zgodnoscProjektu(proj) {
+// Opcjonalnie { rolka, dlugosc }: sprawdza podany montaż (np. próbkę audytu) zamiast zapisanego rolka.json i .zloz.json.
+export function zgodnoscProjektu(proj, { rolka, dlugosc } = {}) {
   const P = czytaj(path.join(proj, "scenariusz.json"));
   if (!P?.scenariusz?.length) return null;
-  const r = czytaj(path.join(proj, "kompozycja", "rolka.json")) || {};
+  const r = rolka || czytaj(path.join(proj, "kompozycja", "rolka.json")) || {};
   const raw = path.join(proj, "raw");
   const pliki = fs.existsSync(raw) ? fs.readdirSync(raw).filter((n) => !n.startsWith(".") && !/\.md$/i.test(n)) : [];
   const wynik = zgodnoscScenariusza(P, r, {
     kwestie: czytaj(path.join(proj, "napisy", "kwestie.json")), rozpoznanie: czytaj(path.join(proj, "kompozycja", "rozpoznanie.json")),
-    pliki, dlugosc: czytaj(path.join(proj, "kompozycja", ".zloz.json"))?.dlugosc ?? null,
+    pliki, dlugosc: dlugosc !== undefined ? dlugosc : (czytaj(path.join(proj, "kompozycja", ".zloz.json"))?.dlugosc ?? null),
   });
   return { data: new Date().toISOString(), ...wynik };
 }
