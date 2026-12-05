@@ -72,6 +72,7 @@ npm run rozpoznaj -- <projekt> [--przypisz [--mapa '{"raw/a.mov":"M2"}'] [--tylk
 npm run akcja -- <projekt> [--zapisz] [--cofnij]           # cięcia na akcji + przyspieszenie ruchów (kompozycja/akcja.json)
 npm run kontrola-obrazu -- <projekt> [--znaczniki]        # bot ogląda render: twarz, strefy IG, kontrast, jasność (+ odsłuch)
 npm run trendy [-- --force]                          # trendy tygodnia (Claude z wyszukiwarką) -> research/trendy.md
+npm run przeglad-kont -- --dane '{"tekst":"..."}'    # rolki kont z branży (wklejka) -> bank hooków + research/konta.md
 npm run kontrola-dzwieku -- <projekt> [--znaczniki]       # odsłuch: skoki i trzaski na cięciach, muzyka pod głosem, cisza
 npm run ulepsz -- <projekt> proxy/<klip>.mp4 [--szybki] [--sila 50] [--wygladz 50] [--podmien]  # upscaling AI -> proxy/<klip>_hd.mp4 (zdjęcie -> _hd.png)
 npm run ulepsz -- <projekt> --final [--szybki]       # final/<nazwa>_4K.mp4 (2160x3840)

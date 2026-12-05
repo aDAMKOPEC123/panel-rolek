@@ -220,18 +220,44 @@ async function kartaTrendow() {
   const kiedy = !T.jest ? "jeszcze nie było przeglądu" : T.wiek_dni === 0 ? "z dzisiaj" : `sprzed ${T.wiek_dni} dni`;
   box.innerHTML = `<div class="karta"><div class="naglowek"><div><h3>📈 Trendy tygodnia <small class="podpowiedz">${esc(kiedy)}${T.auto ? "" : " · automatyczny przegląd wyłączony"}</small></h3><p class="podpowiedz">Claude raz w tygodniu przegląda internet: formaty, hooki, montaż i nowości Instagrama w rolkach beauty i podologii. Scenarzystka i gotowe pomysły biorą je pod uwagę.${T.koszt_usd ? ` Ostatni przegląd: ${T.koszt_usd} USD.` : ""}</p></div><button class="btn maly" id="trOdswiez" ${T.trwa ? "disabled" : ""}>${T.trwa ? "Przegląd trwa…" : "Odśwież teraz"}</button></div>
     ${T.blad ? `<p class="podpowiedz" style="color:var(--blad)">⚠ Ostatnia próba: ${esc(T.blad)}</p>` : ""}
-    ${T.jest ? `<p>${esc(T.podsumowanie || "")}</p><ul class="pm-ocena-lista">${(T.trendy || []).map((t) => `<li><div><span class="chip">${esc(KAT_TRENDU[t.kategoria] || t.kategoria)}</span> <b>${esc(t.nazwa)}</b><br><small>${esc(t.opis)}</small><br><small>➜ U nas: <b>${esc(t.jak_u_nas)}</b></small>${t.zrodlo ? ` <a href="${esc(t.zrodlo)}" target="_blank" rel="noopener">źródło</a>` : ""}</div></li>`).join("")}</ul>` : ""}</div>`;
+    ${T.jest ? `<p>${esc(T.podsumowanie || "")}</p><ul class="pm-ocena-lista">${(T.trendy || []).map((t) => `<li><div><span class="chip">${esc(KAT_TRENDU[t.kategoria] || t.kategoria)}</span> <b>${esc(t.nazwa)}</b><br><small>${esc(t.opis)}</small><br><small>➜ U nas: <b>${esc(t.jak_u_nas)}</b></small>${t.zrodlo ? ` <a href="${esc(t.zrodlo)}" target="_blank" rel="noopener">źródło</a>` : ""}</div></li>`).join("")}</ul>` : ""}
+    ${htmlKont(T.konta)}</div>`;
   const b = $("#trOdswiez", box);
   if (b) b.onclick = () => uruchom("trendy", ["--force"], { opis: "Przegląd trendów tygodnia", po: kartaTrendow });
+  const bk = $("#kontaWklej", box); if (bk) bk.onclick = () => oknoPrzegladuKont(T.konta);
+  const bu = $("#kontaUstaw", box); if (bu) bu.onclick = oknoTrendow;
+}
+// Przegląd kont z branży (scripts/przeglad-kont.mjs): raz w tygodniu wklejasz rolki, które poszły u obserwowanych kont.
+function htmlKont(K) {
+  if (!K) return "";
+  const p = K.przeglad;
+  const stan = !K.lista.length ? "Wpisz 3-10 kont z branży, które obserwujesz, a co tydzień przypomnę o przeglądzie." : p ? `Ostatni przegląd ${p.wiek_dni === 0 ? "dzisiaj" : `${p.wiek_dni} dni temu`}: ${p.ile} rolek.` : "Jeszcze nie było przeglądu.";
+  return `<div class="ramka info" style="margin-top:12px"><b>👀 Konta z branży${K.lista.length ? `: ${esc(K.lista.join(", "))}` : ""}</b><br><small>${esc(stan)}</small>${K.przypomnij ? " <b>Czas na przegląd tygodnia.</b>" : ""}
+    ${p?.wzorce?.length ? `<ul class="pm-ocena-lista">${p.wzorce.map((w) => `<li><div><small>${esc(w)}</small></div></li>`).join("")}</ul>` : ""}
+    <div class="rzad" style="gap:8px;margin-top:8px"><button class="btn maly" id="kontaWklej">Wklej rolki z tygodnia</button><button class="btn maly jasny" id="kontaUstaw">${K.lista.length ? "Zmień konta" : "Dodaj konta"}</button></div></div>`;
+}
+function oknoPrzegladuKont(K = {}) {
+  const m = modal(`<h2>👀 Przegląd kont z branży</h2><p class="podpowiedz">Wejdź na konta${K.lista?.length ? ` (${esc(K.lista.join(", "))})` : ""} i wypisz rolki, które w tym tygodniu poszły wyraźnie lepiej niż zwykle. Jedna rolka na linię, w dowolnej kolejności: konto, link, tekst z ekranu albo pierwsze zdanie, co widać, wyświetlenia i ile konto ma zwykle. Claude rozpisze budowę każdej (hook, środek, nagroda, CTA), napisze Twoją wersję i dorzuci je do banku hooków. Tylko tekst i linki, cudze nagrania nie są pobierane.</p>
+    <label class="pole"><span>Rolki z tygodnia</span><textarea id="pkTekst" rows="9" placeholder="@konto https://www.instagram.com/reel/... „Przestań tak nakładać krem” zbliżenie na dłoń, 120 tys. (zwykle 8 tys.)"></textarea></label>
+    <div class="rzad"><button class="btn" id="pkTak">Przeanalizuj (ok. 1 min)</button><button class="btn jasny" id="pkNie">Anuluj</button></div>`);
+  $("#pkNie", m).onclick = zamknijModal;
+  $("#pkTak", m).onclick = () => {
+    const tekst = $("#pkTekst", m).value.trim();
+    if (tekst.length < 10) return toast("Wklej co najmniej jedną rolkę: konto i tekst hooka");
+    zamknijModal();
+    uruchom("przeglad-kont", ["--dane", JSON.stringify({ tekst })], { opis: "Przegląd kont z branży", po: () => { kartaTrendow(); kartaBanku(); } });
+  };
 }
 async function oknoTrendow() {
   const T = await api("/api/trendy").catch(() => ({ auto: true }));
   const m = modal(`<h2>📈 Trendy tygodnia</h2><p class="podpowiedz">Raz na 7 dni, przy starcie panelu, Claude z wyszukiwarką przegląda trendy w rolkach beauty (ok. 0,3-0,5 USD na tydzień, widać w 💰 Koszty AI). Wynik: karta na Starcie i 03_BIBLIOTEKA/research/trendy.md.</p>
     <label class="rzad" style="gap:8px;margin:12px 0"><input type="checkbox" id="trAuto" ${T.auto ? "checked" : ""}> Sam co tydzień przy starcie panelu</label>
+    <label class="pole"><span>👀 Konta z branży do przeglądu (3-10, np. @konto, oddziel spacją albo przecinkiem)</span><textarea id="trKonta" rows="3" placeholder="@konto1, @konto2">${esc((T.konta?.lista || []).join(", "))}</textarea></label>
+    <p class="podpowiedz">Co tydzień na Starcie przypomnę, żeby wkleić rolki, które u nich poszły. Instagram nie pozwala czytać ich automatycznie.</p>
     <div class="rzad" style="justify-content:flex-end"><button class="btn jasny" id="trAnuluj">Anuluj</button><button class="btn" id="trZapisz">Zapisz</button></div>`);
   $("#trAnuluj", m).onclick = zamknijModal;
   $("#trZapisz", m).onclick = async () => {
-    try { await api("/api/trendy/ustawienia", { method: "POST", body: { auto: $("#trAuto", m).checked } }); toast("Zapisane"); zamknijModal(); kartaTrendow(); } catch (e) { blad(e); }
+    try { await api("/api/trendy/ustawienia", { method: "POST", body: { auto: $("#trAuto", m).checked, konta: $("#trKonta", m).value } }); toast("Zapisane"); zamknijModal(); kartaTrendow(); } catch (e) { blad(e); }
   };
 }
 // Bank hooków z researchu (scripts/bank-hookow.mjs, research-hook.mjs): tylko tekst i linki, nigdy cudze nagrania.

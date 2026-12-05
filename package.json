@@ -50,6 +50,7 @@
     "kontrola-hooka": "node scripts/kontrola-hooka.mjs",
     "research-hook": "node scripts/research-hook.mjs",
     "trendy": "node scripts/trendy.mjs",
+    "przeglad-kont": "node scripts/przeglad-kont.mjs",
     "styl": "node scripts/style-marki.mjs",
     "plan": "node scripts/plan-tygodnia.mjs",
     "pomysly": "node scripts/szybkie-pomysly.mjs",

@@ -45,6 +45,7 @@ import { zapiszKoszt, podsumowanieKosztow } from "../scripts/koszty-ai.mjs";
 import { modelClaude, ustawieniaModeli, MODELE_DO_WYBORU } from "../scripts/modele-claude.mjs";
 import { LOOKI, OCHRONA_DOMYSLNA, plikLooku, filtrLooku } from "../scripts/look-marki.mjs";
 import { wczytajTrendy, wiekDni, czyPora, przegladTrendow, CO_ILE_DNI } from "../scripts/trendy.mjs";
+import { wczytajPrzeglad, wiekDni as wiekKont, kontaZTekstu, czyPrzypomniec } from "../scripts/przeglad-kont.mjs";
 import { stanDlaPanelu } from "../scripts/plan-krokowy.mjs";
 import { roznicaRolki } from "../scripts/zmiany-rolki.mjs";
 import { stanPodpowiedzi } from "../scripts/stan-podpowiedzi.mjs";
@@ -312,7 +313,7 @@ function biblioteka() {
 }
 
 // ---------- zadania w tle (SSE) ----------
-const SKRYPTY = new Set(["plan-tygodnia", "plan-krokowy", "szybkie-pomysly", "nowa-rolka", "inbox", "normalizuj", "transkrybuj", "wytnij-tlo", "zloz", "render", "okladka", "sprawdz", "archiwizuj", "podglad", "dopasuj-kwestie", "lektor", "warianty-hooka", "vlog", "vlog-naturalny", "stabilizuj", "sledz", "ulepsz", "zwolnij", "usun-przedmiot", "wydluz", "trendy", "bity", "kolor", "wzor", "przejscia-ai", "recenzent", "turniej-hookow", "turniej-scenariuszy", "dopracuj", "kontrola-hooka", "research-hook", "twarz", "obiekt", "rozpoznaj", "akcja", "kontrola-obrazu", "obiekty-auto", "gesty-auto", "modele", "aktualizacje"]);
+const SKRYPTY = new Set(["plan-tygodnia", "plan-krokowy", "szybkie-pomysly", "nowa-rolka", "inbox", "normalizuj", "transkrybuj", "wytnij-tlo", "zloz", "render", "okladka", "sprawdz", "archiwizuj", "podglad", "dopasuj-kwestie", "lektor", "warianty-hooka", "vlog", "vlog-naturalny", "stabilizuj", "sledz", "ulepsz", "zwolnij", "usun-przedmiot", "wydluz", "trendy", "przeglad-kont", "bity", "kolor", "wzor", "przejscia-ai", "recenzent", "turniej-hookow", "turniej-scenariuszy", "dopracuj", "kontrola-hooka", "research-hook", "twarz", "obiekt", "rozpoznaj", "akcja", "kontrola-obrazu", "obiekty-auto", "gesty-auto", "modele", "aktualizacje"]);
 const zadania = new Map();
 const czysc = (s) => s.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "");
 function noweZadanie(opis, cmd, args, opts = {}) {
@@ -987,13 +988,16 @@ trasa("POST", /^\/api\/modele-claude$/, async (m, req) => {
 // Trendy tygodnia (scripts/trendy.mjs, docs/PANEL.md „Trendy tygodnia”): karta na Starcie, wyłącznik w ⚙ Opcje.
 trasa("GET", /^\/api\/trendy$/, () => {
   const w = wczytajTrendy(), cfg = wczytajConfig();
-  return { ...(w || {}), jest: !!w, wiek_dni: w ? Math.floor(wiekDni(w)) : null, co_ile: CO_ILE_DNI, auto: cfg.trendy?.auto !== false, trwa: przegladTrendowTrwa, blad: bladTrendow };
+  // przegląd kont z branży (scripts/przeglad-kont.mjs): konta z ustawień, ostatni przegląd, przypomnienie co 7 dni
+  const pk = wczytajPrzeglad();
+  const konta = { lista: kontaZTekstu(cfg.trendy?.konta), przeglad: pk ? { data: pk.data, ile: pk.ile, wzorce: pk.wzorce, wiek_dni: Math.floor(wiekKont(pk)) } : null, przypomnij: czyPrzypomniec(cfg, pk) };
+  return { ...(w || {}), jest: !!w, wiek_dni: w ? Math.floor(wiekDni(w)) : null, co_ile: CO_ILE_DNI, auto: cfg.trendy?.auto !== false, trwa: przegladTrendowTrwa, blad: bladTrendow, konta };
 });
 trasa("POST", /^\/api\/trendy\/ustawienia$/, async (m, req) => {
   const b = await body(req), cfg = JSON.parse(fs.readFileSync(path.join(DANE, "config.json"), "utf8"));
-  cfg.trendy = { ...(cfg.trendy || {}), auto: b.auto !== false };
+  cfg.trendy = { ...(cfg.trendy || {}), auto: b.auto !== false, ...(b.konta !== undefined ? { konta: kontaZTekstu(b.konta) } : {}) };
   fs.writeFileSync(path.join(DANE, "config.json"), JSON.stringify(cfg, null, 2) + "\n");
-  return { auto: cfg.trendy.auto };
+  return { auto: cfg.trendy.auto, konta: cfg.trendy.konta || [] };
 });
 // Look marki (scripts/look-marki.mjs, config.json -> obraz.grading, obraz.ochrona_skory): wybór i podgląd przed/po.
 trasa("GET", /^\/api\/look$/, () => {
