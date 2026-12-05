@@ -51,6 +51,7 @@ npm run firmy [-- wybierz <id> | dodaj "Nazwa" | migruj [--proba]]  # gabinety; 
 npm run inbox                                        # lista plików w 00_INBOX
 npm run nowa-rolka -- <kategoria> "temat" [--z-inbox] [--data RRRR-MM-DD] [--vlog [rodzaj]]
 npm run normalizuj -- <projekt> [--cisza]            # raw -> proxy (1080x1920, 30 fps, -14 LUFS)
+npm run rozdziel-dzwiek -- <projekt> [raw/<plik>]       # czy w nagraniach gra muzyka z gabinetu (usuwa ją normalizuj; npm run instaluj-demucs)
 npm run transkrybuj -- <projekt> proxy/<klip>.mp4    # napisy/transcript.json + .srt (pl)
 npm run dopasuj-kwestie -- <projekt>                 # kwestie z teleprompera -> najlepsze podejście (napisy/kwestie.json)
 npm run montuj -- <projekt> [--bez-ai] [--force]     # rolka ze scenariuszem: normalizuj, rozpoznaj, kwestie, ujęcia, karta, zgodność (kompozycja/przebieg.json)
@@ -108,6 +109,7 @@ Spis `docs/MONTAZ.md`:
 - Cięcia na akcji i tempo
 - Kontrola obrazu po renderze
 - Kontrola dźwięku po renderze
+- Rozdzielanie dźwięku: muzyka z gabinetu
 - Audyt autopilota: poprawki struktury
 - Edytor osi czasu
 - Montaż premium

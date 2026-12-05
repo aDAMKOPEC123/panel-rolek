@@ -10,6 +10,8 @@
 //   każdego klipu (proxy/.obraz.json, ostrzeżenia w panelu) + łagodne rozjaśnienie zbyt ciemnych ujęć.
 //   Nigdy nie podbijamy nasycenia ani nie wygładzamy skóry.
 // Grading marki (config.json -> obraz.grading, --bez-gradingu wyłącza): stały look po skalowaniu, patrz GRADINGI.
+// Muzyka z gabinetu (scripts/rozdziel-dzwiek.mjs, Demucs): gdy w nagraniu grała muzyka, dalej idzie sam głos.
+//   config.audio.usun_muzyke auto | zawsze | nie, efekty.usun_muzyke: false, --zostaw-muzyke.
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -18,6 +20,7 @@ import {
   ROZSZ_WIDEO, ROZSZ_AUDIO, ROZSZ_OBRAZ,
 } from "./lib.mjs";
 import { GLOS, GLOS_AI, pythonOdszumiania, odszumAI } from "./czysty-glos.mjs";
+import { muzykaZGabinetu, pythonDemucs, trybUsuwania, wpisMuzyki } from "./rozdziel-dzwiek.mjs";
 
 const cfg = wczytajConfig();
 const args = process.argv.slice(2);
@@ -43,6 +46,8 @@ const nazwaGradingu = args.includes("--bez-gradingu") || rolkaEf.grading === fal
 const GRADING = nazwaGradingu ? GRADINGI[nazwaGradingu] || null : null;
 if (nazwaGradingu && !GRADING) uwaga(`Nieznany grading "${nazwaGradingu}". Dostępne: ${Object.keys(GRADINGI).join(", ")}.`);
 const ODSZUM_AI = pythonOdszumiania({ args, cfg, rolkaEf });
+const TRYB_MUZYKI = bezGlosnosci ? "nie" : trybUsuwania({ args, cfg, rolkaEf });
+const DEMUCS = TRYB_MUZYKI !== "nie" ? pythonDemucs() : null;
 const OBRAZ_JSON = path.join(proj, "proxy", ".obraz.json");
 const obrazy = (() => { try { return JSON.parse(fs.readFileSync(OBRAZ_JSON, "utf8")); } catch { return {}; } })();
 // Pomiar obrazu (co 0,5 s, miniatura): jasność, przepalenia, cienie, odcień (U/V wokół 128).
@@ -128,13 +133,19 @@ for (const n of pliki) {
   const rotSrc = wejscie !== src ? ffprobe(src).rotation : 0;
   const rotArgs = rotSrc && rotSrc !== m.rotation ? ["-display_rotation", String(rotSrc)] : [];
   if (rotArgs.length) m.rotation = rotSrc;
-  const ln0 = !bezGlosnosci && m.hasAudio ? pomiarLoudnorm(wejscie) : null;
+  // Muzyka z gabinetu: Demucs rozdziela nagranie; gdy grała muzyka, dalej (czysty głos, loudnorm) idzie sam głos.
+  let audioWe = wejscie, audioAI = false, muzyka = null;
+  if (m.hasAudio && DEMUCS) {
+    muzyka = muzykaZGabinetu({ py: DEMUCS, tryb: TRYB_MUZYKI, src, wejscie, katalog: path.join(proj, "audio", ".stemy", base), ustawienia: cisza ? `cisza ${PROG} ${MARGINES}` : "" });
+    if (muzyka.usunieta) { audioWe = muzyka.glos; info(szary(`  ${n}: muzyka z gabinetu usunięta (${muzyka.wykryta ? muzyka.powod : "tryb zawsze"}), zostaje sam głos.`)); }
+    else if (!muzyka.wynik) uwaga(`  ${n}: rozdzielanie dźwięku nie wyszło (${muzyka.powod}), zostawiam dźwięk jak był.`);
+  }
+  const ln0 = !bezGlosnosci && m.hasAudio ? pomiarLoudnorm(audioWe) : null;
   // Odszumianie AI (ClearerVoice, scripts/odszum.py w osobnym środowisku) zamiast afftdn, gdy jest mowa.
   // Bez środowiska albo przy błędzie zostaje łańcuch ffmpeg.
-  let audioWe = wejscie, audioAI = false;
   if (ln0 && czystyGlos && ODSZUM_AI) {
     const wavIn = path.join(os.tmpdir(), `cv_in_${Date.now()}_${base}.wav`), wavOut = wavIn.replace("cv_in_", "cv_out_");
-    const r = odszumAI(ODSZUM_AI, wejscie, wavIn, wavOut);
+    const r = odszumAI(ODSZUM_AI, audioWe, wavIn, wavOut);
     tmp.push(wavIn, wavOut);
     if (r.ok) { audioWe = wavOut; audioAI = true; }
     else uwaga(`  ${n}: odszumianie AI nie wyszło (${r.powod}), czyszczę filtrami ffmpeg.`);
@@ -184,17 +195,17 @@ for (const n of pliki) {
     const out = path.join(proj, "proxy", `${base}.mp4`);
     const audioArgs = m.hasAudio ? ["-af", af, "-c:a", "aac", "-b:a", "192k", "-ar", "48000"] : ["-an"];
     if (niska) uwaga(`  ${n}: tylko ${m.width}x${m.height} px. Powiększam z wyostrzeniem, ale najlepiej wgraj oryginał z telefonu (jako plik/dokument, nie przez komunikator).`);
-    ff([...rotArgs, "-i", wejscie, ...(audioAI ? ["-i", audioWe, "-map", "0:v:0", "-map", "1:a:0"] : []), "-vf", vf, "-fps_mode", "cfr", "-r", String(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", niska ? "15" : "18",
+    ff([...rotArgs, "-i", wejscie, ...(audioWe !== wejscie ? ["-i", audioWe, "-map", "0:v:0", "-map", "1:a:0"] : []), "-vf", vf, "-fps_mode", "cfr", "-r", String(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", niska ? "15" : "18",
       "-g", String(FPS), "-keyint_min", String(FPS), "-movflags", "+faststart", ...audioArgs, out], n);
     const wyn = ffprobe(out);
     const pomPo = pomiarObrazu(out);
     if (pomPo) {
-      obrazy[`proxy/${base}.mp4`] = { ...pomPo, korekta: korekta ? korekta.replace(/,$/, "") : null, glos: !!glos, ...(kadrAuto ? { kadr: kadrAuto } : {}) };
+      obrazy[`proxy/${base}.mp4`] = { ...pomPo, korekta: korekta ? korekta.replace(/,$/, "") : null, glos: !!glos, ...(kadrAuto ? { kadr: kadrAuto } : {}), ...(wpisMuzyki(muzyka) ? { muzyka: wpisMuzyki(muzyka) } : {}) };
       fs.writeFileSync(OBRAZ_JSON, JSON.stringify(obrazy, null, 1) + "\n", "utf8");
       if (pomPo.uwagi.length) uwaga(`  ${base}: ${pomPo.uwagi.join(", ")}${korekta ? " (rozjaśniłam łagodnie)" : ""}. Jeśli to ważne ujęcie, nagraj przy świetle z okna albo lampie.`);
     }
     const pion = dh >= dw;
-    ok(`proxy/${base}.mp4  ${m.width}x${m.height}@${m.fps.toFixed(1)} -> 1080x1920@${FPS}, ${wyn.duration.toFixed(1)} s${hdr ? ", HDR->SDR" : ""}${ln ? `, ${LUFS} LUFS` : m.hasAudio ? "" : ", bez dźwięku"}${glos ? (audioAI ? ", czysty głos (AI)" : ", czysty głos") : ""}${korekta ? ", rozjaśnione" : ""}${GRADING ? `, grading ${nazwaGradingu}` : ""}`);
+    ok(`proxy/${base}.mp4  ${m.width}x${m.height}@${m.fps.toFixed(1)} -> 1080x1920@${FPS}, ${wyn.duration.toFixed(1)} s${hdr ? ", HDR->SDR" : ""}${ln ? `, ${LUFS} LUFS` : m.hasAudio ? "" : ", bez dźwięku"}${muzyka?.usunieta ? ", bez muzyki z gabinetu" : ""}${glos ? (audioAI ? ", czysty głos (AI)" : ", czysty głos") : ""}${korekta ? ", rozjaśnione" : ""}${GRADING ? `, grading ${nazwaGradingu}` : ""}`);
     if (!pion) uwaga(kadrAuto && kadrAuto.zrodlo !== "srodek"
       ? `  ${n} był nagrany POZIOMO: kadr pionu ustawiłam na ${kadrAuto.zrodlo === "twarz" ? "twarz" : "miejsce z ruchem"} (${Math.round(kadrAuto.x * 100)}% szerokości). Sprawdź podgląd; cięcie środkiem: --srodek.`
       : `  ${n} był nagrany POZIOMO: przycięłam środek kadru do pionu (nie znalazłam twarzy ani wyraźnego ruchu). Sprawdź, czy nic ważnego nie uciekło.`);

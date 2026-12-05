@@ -1331,12 +1331,20 @@ if (NAT && ef.tlo_z_nagran) {
     } else uwaga("Tło z nagrań: za mało ciszy w nagraniach (potrzeba co najmniej 2 s). Daję szum gabinetu.");
   } catch (e) { uwaga(`Tło z nagrań nie wyszło (${String(e.message).slice(0, 160)}). Daję szum gabinetu.`); }
 }
+// Muzyka z gabinetu usunięta przy normalizacji (proxy/.obraz.json -> muzyka.usunieta): z muzyką zniknęło też
+// prawdziwe tło pomieszczenia, więc pod rolką gra szum gabinetu (chyba że efekty.ambient: false).
+const bezMuzykiGabinetu = ef.ambient !== false && (() => {
+  try {
+    const ob = JSON.parse(fs.readFileSync(path.join(proj, "proxy", ".obraz.json"), "utf8"));
+    return uj.some((u) => u.typ === "wideo" && u.zrodlo && ob[String(u.zrodlo).replace(/\\/g, "/")]?.muzyka?.usunieta);
+  } catch { return false; }
+})();
 // gdy gra własne tło z nagrań, ambient (choćby odziedziczony ze starej rolki) nie dubluje go na ścieżce 65
-if (!tloWlasne && (ef.ambient || (NAT && ef.tlo_z_nagran))) {
+if (!tloWlasne && (ef.ambient || (NAT && ef.tlo_z_nagran) || bezMuzykiGabinetu)) {
   // cichy szum pomieszczenia (różowy szum, bez basu i sykliwych góry) + bardzo cichy „pokój” 120 Hz
   const src = sfxPlik("ambient_gabinet_wlasny.wav", ["-f", "lavfi", "-i", "anoisesrc=d=120:c=pink:a=0.5:r=48000:seed=7", "-f", "lavfi", "-i", "sine=f=120:d=120:r=48000", "-filter_complex", "[0]highpass=f=180,lowpass=f=3500,volume=0.5[n];[1]volume=0.015[h];[n][h]amix=inputs=2:normalize=0"]);
   efektyHtml.push(`<audio id="ambient" class="clip" src="${src}" data-start="0" data-duration="${r3(Math.min(D, 120))}" data-track-index="65" data-volume="${vol(Number(ef.ambient_glosnosc ?? 0.06))}"></audio>`);
-  efektyOpis.push("ambient gabinetu");
+  efektyOpis.push(bezMuzykiGabinetu && !ef.ambient ? "ambient gabinetu (zamiast tła z muzyką, usuniętą z nagrań)" : "ambient gabinetu");
 }
 // Muzyka cichnie pod głosem i wraca w pauzach (automatyka głośności mnoży data-volume).
 const muz = audio.find((a) => a.id === "muzyka");

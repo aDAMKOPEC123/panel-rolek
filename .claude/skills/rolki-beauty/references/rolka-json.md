@@ -73,7 +73,7 @@ Kotwice twarzy: brwi, brew_lewa/prawa_poczatek/luk/koniec/srodek, oczy, rzesy_le
 
 ## Efekty (`efekty`)
 
-wytnij_cisze, zajawka, bodziec, punch_in, emoji, dzwieki, wycisz_muzyke, pasek_postepu, zapetlenie, operator (wirtualny operator kamery), rozmycie_ruchu, ambient (+ `ambient_glosnosc`), `tlo_z_nagran` (tylko montaż naturalny: ciągłe tło pomieszczenia z najcichszych miejsc własnych nagrań, brak ciszy = zwykły ambient; ustawia `vlog-naturalny`), czysty_glos, korekta_obrazu, kadr_auto, odszumianie_ai, grading.
+wytnij_cisze, zajawka, bodziec, punch_in, emoji, dzwieki, wycisz_muzyke, pasek_postepu, zapetlenie, operator (wirtualny operator kamery), rozmycie_ruchu, ambient (+ `ambient_glosnosc`), `tlo_z_nagran` (tylko montaż naturalny: ciągłe tło pomieszczenia z najcichszych miejsc własnych nagrań, brak ciszy = zwykły ambient; ustawia `vlog-naturalny`), czysty_glos, korekta_obrazu, kadr_auto, odszumianie_ai, `usun_muzyke` (false = zostaw muzykę, która grała w gabinecie w nagraniu; domyślnie normalizuj ją wycina, `docs/MONTAZ.md` > Rozdzielanie dźwięku), grading.
 
 ## Przykład
 

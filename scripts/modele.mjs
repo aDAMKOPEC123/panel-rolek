@@ -60,6 +60,8 @@ export const MODELE = [
     komenda: "npm run instaluj-sam" },
   { id: "clearvoice", nazwa: "Odszumianie głosu AI (ClearerVoice)", po_co: "czysty głos przy normalizacji (bez niego: filtry FFmpeg)", licencja: "Apache-2.0", dostep: "srodowisko", wersja: 1,
     sprawdz: [IS_WIN ? "clearvoice-env/Scripts/python.exe" : "clearvoice-env/bin/python"], komenda: "npm run instaluj-clearvoice", uwaga: "ok. 0,5 GB (PyTorch na procesor) + model 212 MB, który instalator pobiera przy teście" },
+  { id: "demucs", nazwa: "Rozdzielanie dźwięku (Demucs)", po_co: "usuwa muzykę, która grała w gabinecie w czasie nagrania (zostaje głos)", licencja: "MIT", dostep: "srodowisko", wersja: 1,
+    sprawdz: [], komenda: "npm run instaluj-demucs", uwaga: "do środowiska odszumiania (najpierw ClearerVoice), pakiety kilka MB + model ok. 80 MB" },
   { id: "siglip2", nazwa: "Wyszukiwarka kadrów (SigLIP 2)", po_co: "„znajdź ujęcie” opisem, dopasowanie ujęć do scen", licencja: "Apache-2.0", dostep: "sam", wersja: "auto",
     sprawdz: ["siglip2"], uwaga: "pobiera się sama przy pierwszym wyszukiwaniu (ok. 400 MB)" },
 ];
@@ -82,6 +84,13 @@ export function stanModeli() {
       const plik = path.join(N, env, IS_WIN ? "Scripts/python.exe" : "bin/python");
       const wer = Number(czytaj(path.join(N, env, ".wersja.json"), {})?.wersja || (fs.existsSync(plik) ? 1 : 0));
       stan = !fs.existsSync(plik) ? "brak" : wer < m.wersja ? "nowsza" : "jest";
+    } else if (m.id === "demucs") {
+      // pakiet w clearvoice-env (scripts/instaluj-demucs.mjs zapisuje wersję w .demucs.json)
+      const env = path.join(N, "clearvoice-env");
+      const sp = IS_WIN ? [path.join(env, "Lib", "site-packages")] : (() => { try { return fs.readdirSync(path.join(env, "lib")).map((d) => path.join(env, "lib", d, "site-packages")); } catch { return []; } })();
+      const jest = sp.some((d) => fs.existsSync(path.join(d, "demucs", "apply.py")));
+      const wer = Number(czytaj(path.join(env, ".demucs.json"), {})?.wersja || (jest ? 1 : 0));
+      stan = !jest ? "brak" : wer < m.wersja ? "nowsza" : "jest";
     } else {
       const jest = (m.sprawdz || []).every((s) => fs.existsSync(path.join(N, s)));
       if (!jest) stan = m.dostep === "publiczny" && !pl ? "niedostepny" : "brak";

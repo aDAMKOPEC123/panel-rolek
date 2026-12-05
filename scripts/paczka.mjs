@@ -75,6 +75,7 @@ Dodatki (opcjonalnie, do wybranych efektów): w PowerShell
      npx hyperframes skills update
      npm run instaluj-sam      (SAM 3: przedmioty słowem; z kartą NVIDIA dużo szybciej)
      npm run instaluj-clearvoice   (odszumianie głosu AI; Python 3.10-3.12)
+     npm run instaluj-demucs   (usuwanie muzyki z gabinetu z nagrań; po instaluj-clearvoice)
 
 MAC
 ---
@@ -105,6 +106,7 @@ Dodatki (opcjonalnie): w Terminalu
      npx hyperframes skills update
      npm run instaluj-sam      (SAM 3; Mac z Intelem najpierw: brew install python@3.12)
      npm run instaluj-clearvoice   (odszumianie głosu AI; też potrzebuje python@3.12)
+     npm run instaluj-demucs   (usuwanie muzyki z gabinetu z nagrań; po instaluj-clearvoice)
    Upscaling AI (Final w 4K, „Ulepsz jakość”) i płynne slow motion RIFE potrzebują programów
    w wersji dla Maca w folderze narzedzia/. Bez nich slow motion działa prostszą metodą,
    a „Ulepsz jakość” ma tryb szybki bez AI.

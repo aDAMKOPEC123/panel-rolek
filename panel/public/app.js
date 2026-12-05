@@ -1603,6 +1603,8 @@ function braki(k) {
     dodaj(P.pliki.raw.length, "Nagrania są w rolce");
     const zle = Object.entries(P.obraz || {}).filter(([, o]) => o.uwagi?.length);
     if (Object.keys(P.obraz || {}).length) dodaj(!zle.length, zle.length ? `Obraz do poprawy: ${zle.map(([f, o]) => `${f.split("/").pop()} (${o.uwagi[0]})`).join(", ")}` : "Obraz nagrań OK (jasność, przepalenia, odcień)");
+    const bezMuz = Object.entries(P.obraz || {}).filter(([, o]) => o.muzyka?.usunieta);
+    if (bezMuz.length) dodaj(true, `Muzyka z gabinetu usunięta (zostaje głos, pod rolką szum gabinetu): ${bezMuz.map(([f]) => f.split("/").pop()).join(", ")}`);
     dodaj(P.pliki.proxy.some((f) => f.typ === "wideo"), "Nagrania przygotowane");
     dodaj(r.ujecia.length, "Ułożone ujęcia");
     const dlugie = czasy.filter((c) => c.czas > 5).length;
