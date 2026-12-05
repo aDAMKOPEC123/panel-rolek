@@ -63,6 +63,8 @@
     "instaluj-clearvoice": "node scripts/instaluj-clearvoice.mjs",
     "instaluj-demucs": "node scripts/instaluj-demucs.mjs",
     "rozdziel-dzwiek": "node scripts/rozdziel-dzwiek.mjs",
+    "usun-przedmiot": "node scripts/usun-przedmiot.mjs",
+    "wydluz": "node scripts/wydluz.mjs",
     "modele": "node scripts/modele.mjs",
     "mapa-przedmiotow": "node scripts/mapa-przedmiotow.mjs",
     "gesty-auto": "node scripts/gesty-auto.mjs",

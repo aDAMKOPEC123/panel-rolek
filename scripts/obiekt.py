@@ -5,6 +5,7 @@
 # Śledzi od klatki kliknięcia do przodu i (na odwróconym fragmencie) do tyłu, więc klik może być w dowolnym miejscu.
 # Wynik: wyjście.webm = obiekt z przezroczystym tłem (VP9 yuva420p, te same klatki co źródło od --od),
 #        wyjście.json = { od, do, fps, klatki: [{t, ok, x, y, pole, box}] } (środek obiektu = śledzenie punktu).
+# --tylko-maski: wyjście = .npz z maskami (np.packbits każdej klatki), dla scripts/usun_przedmiot.py.
 # Model: narzedzia/sam2/sam2.1_t.pt (Ultralytics assets v8.3.0, Apache-2.0, pobrany 2026-11-20, 78 MB).
 import json
 import os
@@ -67,6 +68,10 @@ def _maski(klip, x, y, imgsz):
 
 
 def main():
+    global TYLKO_MASKI
+    TYLKO_MASKI = "--tylko-maski" in sys.argv  # wyjście .npz zamiast .webm (scripts/usun_przedmiot.py)
+    if TYLKO_MASKI:
+        sys.argv.remove("--tylko-maski")
     x, y, t = arg("--x", None), arg("--y", None), arg("--t", 0.0)
     od, do, imgsz = arg("--od", 0.0), arg("--do", None), arg("--imgsz", 512)
     if len(sys.argv) < 4 or x is None or y is None:
@@ -92,6 +97,17 @@ def main():
             ffmpeg("-ss", f"{od:.3f}", "-to", f"{t + 0.5 / fps:.3f}", "-i", wej, "-an", "-vf", "reverse", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "16", tyl)
             m_tyl = maski(tyl, x, y, imgsz)[1:][::-1]   # bez klatki kliknięcia (jest w przodzie), w kolejności czasu
         wszystkie = m_tyl + m_przod
+        if TYLKO_MASKI:
+            # dla usun_przedmiot.py: maski spakowane bitowo (npz), bez wycięcia webm
+            puste = [i for i, m in enumerate(wszystkie) if m is None]
+            pak = np.stack([np.packbits(m if m is not None else np.zeros((H, W), np.uint8), axis=None) for m in wszystkie])
+            np.savez_compressed(wyj, maski=pak, puste=np.array(puste, np.int32), od=od, fps=fps, w=W, h=H)
+            ok_n = len(wszystkie) - len(puste)
+            with open(wyj_json, "w", encoding="utf-8") as fh:
+                json.dump({"od": od, "do": round(od + len(wszystkie) / fps, 3), "fps": fps, "klik": {"x": x, "y": y, "t": t},
+                           "pokrycie": round(ok_n / max(1, len(wszystkie)), 3)}, fh)
+            print(json.dumps({"klatek": len(wszystkie), "z_obiektem": ok_n}))
+            return
         # klatki źródła od --od, RGBA z miękką krawędzią (1,5 px), puste klatki = całkiem przezroczyste
         cap = cv2.VideoCapture(wej)
         cap.set(cv2.CAP_PROP_POS_MSEC, od * 1000)

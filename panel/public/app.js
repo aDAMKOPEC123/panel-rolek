@@ -675,6 +675,8 @@ function narzedziaUjecia(i, u, vid, box) {
         <div class="rzad" style="margin-top:6px" title="Mapa przedmiotów (SAM 3) wie, gdzie przedmiot jest w kadrze. Zoom: najazd w chwili z odtwarzacza. Kadr: przedmiot w środku przez całe ujęcie. Operator: kamera prowadzi przedmiot (włącza Wirtualnego operatora). Siła dobiera się sama do wielkości przedmiotu."><b style="font-weight:600">🎯 Kamera na przedmiot</b><input type="text" id="nPrzCo" placeholder="wkładka, stopa, dłoń…" value="${esc(u.zoom_na?.przedmiot || u.kadr?.przedmiot || u.operator_na || "")}" style="max-width:160px"><button class="btn maly jasny" id="nPrzZoom">🔍 zoom</button><button class="btn maly jasny" id="nPrzKadr">🖼️ kadr</button><button class="btn maly jasny" id="nPrzOp">🎥 operator</button></div>
         ${u.kadr?.przedmiot || u.operator_na ? `<div class="chipy" style="margin-top:6px">${u.kadr?.przedmiot ? `<span class="chip ok">🖼️ kadr na ${esc(u.kadr.przedmiot)} <button class="x" id="nPrzKadrUsun" title="Usuń">✕</button></span>` : ""}${u.operator_na ? `<span class="chip ok">🎥 operator na ${esc(u.operator_na)} <button class="x" id="nPrzOpUsun" title="Usuń">✕</button></span>` : ""}</div>` : ""}
         ${(u.obiekty || []).length ? `<div class="chipy" style="margin-top:6px">${u.obiekty.map((o, k) => `<span class="chip">${{ reflektor: "🔦 reflektor", poswiata: "✨ poświata", tekst_za: "🅰️ tekst za" }[o.efekt] || o.efekt}${o.tekst ? ` „${esc(o.tekst)}”` : ""} <button class="x" data-usun-ob="${k}" title="Usuń">✕</button></span>`).join("")}</div>` : ""}</div>` : ""}
+      ${u.src && !/.(jpe?g|png|webp)$/i.test(u.src) ? `<div class="narz-twarz"><b>🧽 Porządek w kadrze</b><p class="podpowiedz">Usuń przedmiot: kliknij w kadrze w środek rzeczy, która przeszkadza (butelka, kabel, chusteczki). SAM 2 śledzi ją przez całe nagranie, a LaMa zamalowuje tłem. Ze statywu wychodzi czysto, z ręki tło może lekko migotać. Ok. 1 min na 1 s nagrania z ręki, ze statywu szybciej.<br>Wydłuż koniec: spokojna końcówka płynnie zwalnia (RIFE), przy dużym ruchu ostatnia klatka zatrzymuje się z powolnym najazdem.</p>
+        <div class="rzad"><button class="btn maly" id="nUsunP" data-zadanie>Usuń przedmiot</button><label class="rzad">wydłuż koniec o <input type="number" id="nDlO" min="0.3" max="3" step="0.1" value="1.5" style="width:70px"> s</label><button class="btn maly jasny" id="nDl" data-zadanie>Wydłuż</button></div></div>` : ""}
     </div>
     <div id="nTryb" class="ramka info ukryte">Kliknij w kadrze odtwarzacza w punkt, który ma być śledzony. <a href="#" id="nAnuluj">Anuluj</a></div>`;
   box.appendChild(div);
@@ -731,6 +733,8 @@ function narzedziaUjecia(i, u, vid, box) {
   $("#nAnuluj", div).onclick = (e) => { e.preventDefault(); koniec(); };
   $("#nSledz", div).onclick = () => wskaz("sledz");
   $("#nZoom", div).onclick = () => wskaz("zoom");
+  const usB = $("#nUsunP", div); if (usB) usB.onclick = () => wskaz("usun");
+  const dlB = $("#nDl", div); if (dlB) dlB.onclick = () => uruchom("wydluz", [P.nazwa, u.src, "--o", String(Number($("#nDlO", div).value) || 1.5), "--podmien"], { opis: "Wydłużanie ujęcia", po: async ({ kod }) => { if (!kod) { await odswiezProjekt(); toast("Ujęcie wydłużone"); } } });
   const obB = $("#nOb", div); if (obB) obB.onclick = () => { if ($("#nObEfekt", div).value === "tekst_za" && !$("#nObTekst", div).value.trim()) return toast("Wpisz tekst, który ma być za obiektem"); wskaz("obiekt"); };
   div.querySelectorAll("[data-usun-ob]").forEach((b) => (b.onclick = () => { u.obiekty.splice(Number(b.dataset.usunOb), 1); if (!u.obiekty.length) delete u.obiekty; odswiezUj(); }));
   // Wycięcie obiektu: punkt z kliknięcia albo słowo (SAM 3 wskazuje, SAM 2 śledzi). y = wysokość tekstu „za obiektem”.
@@ -768,6 +772,7 @@ function narzedziaUjecia(i, u, vid, box) {
     const co = tryb; koniec();
     if (co === "zoom") { u.zoom_na = { x, y, skala: Number($("#nZoomSila", div).value) || 1.35, start: r1(Math.max(0, t - Number(u.od || 0))), czas: 0.5 }; odswiezUj(); toast("Zoom na punkt ustawiony"); return; }
     if (co === "obiekt") return wytnijObiekt(["--x", String(x), "--y", String(y)], t, y);
+    if (co === "usun") return uruchom("usun-przedmiot", [P.nazwa, u.src, "--x", String(x), "--y", String(y), "--t", String(r1(t)), "--id", `p${Date.now().toString(36)}`, "--podmien"], { opis: "Usuwanie przedmiotu (SAM 2 + LaMa)", po: async ({ kod, tekst }) => { if (!kod) { await odswiezProjekt(); toast(/migotać/.test(tekst || "") ? "Przedmiot usunięty. Kamera była w ruchu: sprawdź podgląd, czy tło nie migocze." : "Przedmiot usunięty", 5000); } } });
     const id = `${u.src.split("/").pop().replace(/\.[^.]+$/, "")}_${Date.now().toString(36)}`;
     const element = $("#nElement", div).value, tekst = $("#nTekst", div).value.trim();
     uruchom("sledz", [P.nazwa, u.src, "--x", String(x), "--y", String(y), "--od", String(r1(t)), "--do", String(u.do ?? vid.duration), "--id", id], { opis: "Śledzenie punktu", po: ({ kod }) => {

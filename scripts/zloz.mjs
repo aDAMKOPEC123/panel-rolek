@@ -208,6 +208,8 @@ ujecia.forEach((u, i) => {
       if (dzwiekUjecia == null && STYL_MONTAZU?.dzwiekUjec && !rolka.voiceover?.src) dzwiekUjecia = info0.hasAudio;
       const od = Number(u.od || 0);
       const doo = u.do != null ? Math.min(Number(u.do), info0.duration) : info0.duration;
+      // "do" dalej niż koniec nagrania: ujęcie wychodzi krótsze, podpowiedź wydłużenia (scripts/wydluz.mjs)
+      if (u.do != null && Number(u.do) > info0.duration + 0.2) uwaga(`Ujęcie ${i + 1}: nagranie ${u.src} kończy się ${(Number(u.do) - info0.duration).toFixed(1)} s przed "do". Wydłuż je: npm run wydluz -- <projekt> ${u.src} --o ${Math.min(3, Math.ceil((Number(u.do) - info0.duration) * 10) / 10)} --podmien`);
       if (doo <= od) blad(`Ujęcie ${i + 1}: "do" (${doo}) musi być większe niż "od" (${od}).`, "Popraw czasy w rolka.json.");
       czas = (doo - od) / tempoU;
       if (info0.width !== W || info0.height !== H) uwaga(`Ujęcie ${i + 1} (${u.src}) ma ${info0.width}x${info0.height}. Użyj klipu z proxy/ (npm run normalizuj).`);

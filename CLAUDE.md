@@ -65,6 +65,8 @@ npm run stabilizuj -- <projekt> proxy/<klip>.mp4 [--sila 10] [--podmien]   # vid
 npm run sledz -- <projekt> proxy/<klip>.mp4 --x 540 --y 900 --od 1.2 [--do 4] [--id s1]  # kompozycja/sledzenie/<id>.json
 npm run twarz -- <projekt> proxy/<klip>.mp4 | --wszystkie [--force]   # mapa twarzy -> kompozycja/twarz/*.json
 npm run obiekt -- <projekt> proxy/<klip>.mp4 --x 540 --y 900 --t 1.2 [--od 0] [--do 5] [--id o1]  # SAM 2: wyciete/<klip>__<id>.webm + obiekty/<id>.json
+npm run usun-przedmiot -- <projekt> proxy/<klip>.mp4 --x 540 --y 900 --t 1.2 [--podmien]  # SAM 2 + LaMa: przedmiot znika z kadru -> proxy/<klip>_bez_<id>.mp4
+npm run wydluz -- <projekt> proxy/<klip>.mp4 [--o 1.5] [--podmien]  # +1-2 s: RIFE zwalnia spokojną końcówkę albo zatrzymanie z najazdem -> _dl.mp4
 npm run rozpoznaj -- <projekt> [--przypisz [--mapa '{"raw/a.mov":"M2"}'] [--tylko raw/a.mov]] [--cofnij]  # co jest w raw/ -> kompozycja/rozpoznanie.json
 npm run akcja -- <projekt> [--zapisz] [--cofnij]           # cięcia na akcji + przyspieszenie ruchów (kompozycja/akcja.json)
 npm run kontrola-obrazu -- <projekt> [--znaczniki]        # bot ogląda render: twarz, strefy IG, kontrast, jasność (+ odsłuch)
@@ -110,6 +112,8 @@ Spis `docs/MONTAZ.md`:
 - Kontrola obrazu po renderze
 - Kontrola dźwięku po renderze
 - Rozdzielanie dźwięku: muzyka z gabinetu
+- Usuwanie przedmiotu z kadru
+- Wydłużanie ujęcia
 - Audyt autopilota: poprawki struktury
 - Edytor osi czasu
 - Montaż premium
