@@ -189,6 +189,7 @@ async function ekranStart(el) {
     <div id="algorytmKarta"></div>
     <div id="kalibracjaKarta"></div>
     <div id="bankHookow"></div>
+    <div id="trendyKarta"></div>
     <div class="zakladki"><div class="przelacznik"><button class="wybrany" data-z="rolki">Rolki w trakcie</button><button data-z="archiwum">Archiwum i wyniki</button></div></div>
     <div id="lista"></div>`;
   $("#nowaBtn").onclick = nowaRolka;
@@ -201,9 +202,33 @@ async function ekranStart(el) {
   kartaAlgorytmu();
   kartaKalibracji();
   kartaBanku();
+  kartaTrendow();
   $("#poprzednieBtn").onclick = () => $("#lista").scrollIntoView({ behavior: "smooth" });
   el.querySelectorAll("[data-z]").forEach((b) => (b.onclick = () => { el.querySelectorAll("[data-z]").forEach((x) => x.classList.toggle("wybrany", x === b)); b.dataset.z === "rolki" ? listaRolek() : listaArchiwum(); }));
   listaRolek();
+}
+// Trendy tygodnia (scripts/trendy.mjs, /api/trendy): przegląd Claude z wyszukiwarką raz na 7 dni, sam przy starcie panelu.
+const KAT_TRENDU = { format: "format", hook: "hook", montaz: "montaż", dzwiek: "dźwięk", instagram: "Instagram/TikTok", temat: "temat" };
+async function kartaTrendow() {
+  const box = $("#trendyKarta"); if (!box) return;
+  const T = await api("/api/trendy").catch(() => null);
+  if (!T) return (box.innerHTML = "");
+  const kiedy = !T.jest ? "jeszcze nie było przeglądu" : T.wiek_dni === 0 ? "z dzisiaj" : `sprzed ${T.wiek_dni} dni`;
+  box.innerHTML = `<div class="karta"><div class="naglowek"><div><h3>📈 Trendy tygodnia <small class="podpowiedz">${esc(kiedy)}${T.auto ? "" : " · automatyczny przegląd wyłączony"}</small></h3><p class="podpowiedz">Claude raz w tygodniu przegląda internet: formaty, hooki, montaż i nowości Instagrama w rolkach beauty i podologii. Scenarzystka i gotowe pomysły biorą je pod uwagę.${T.koszt_usd ? ` Ostatni przegląd: ${T.koszt_usd} USD.` : ""}</p></div><button class="btn maly" id="trOdswiez" ${T.trwa ? "disabled" : ""}>${T.trwa ? "Przegląd trwa…" : "Odśwież teraz"}</button></div>
+    ${T.blad ? `<p class="podpowiedz" style="color:var(--blad)">⚠ Ostatnia próba: ${esc(T.blad)}</p>` : ""}
+    ${T.jest ? `<p>${esc(T.podsumowanie || "")}</p><ul class="pm-ocena-lista">${(T.trendy || []).map((t) => `<li><div><span class="chip">${esc(KAT_TRENDU[t.kategoria] || t.kategoria)}</span> <b>${esc(t.nazwa)}</b><br><small>${esc(t.opis)}</small><br><small>➜ U nas: <b>${esc(t.jak_u_nas)}</b></small>${t.zrodlo ? ` <a href="${esc(t.zrodlo)}" target="_blank" rel="noopener">źródło</a>` : ""}</div></li>`).join("")}</ul>` : ""}</div>`;
+  const b = $("#trOdswiez", box);
+  if (b) b.onclick = () => uruchom("trendy", ["--force"], { opis: "Przegląd trendów tygodnia", po: kartaTrendow });
+}
+async function oknoTrendow() {
+  const T = await api("/api/trendy").catch(() => ({ auto: true }));
+  const m = modal(`<h2>📈 Trendy tygodnia</h2><p class="podpowiedz">Raz na 7 dni, przy starcie panelu, Claude z wyszukiwarką przegląda trendy w rolkach beauty (ok. 0,3-0,5 USD na tydzień, widać w 💰 Koszty AI). Wynik: karta na Starcie i 03_BIBLIOTEKA/research/trendy.md.</p>
+    <label class="rzad" style="gap:8px;margin:12px 0"><input type="checkbox" id="trAuto" ${T.auto ? "checked" : ""}> Sam co tydzień przy starcie panelu</label>
+    <div class="rzad" style="justify-content:flex-end"><button class="btn jasny" id="trAnuluj">Anuluj</button><button class="btn" id="trZapisz">Zapisz</button></div>`);
+  $("#trAnuluj", m).onclick = zamknijModal;
+  $("#trZapisz", m).onclick = async () => {
+    try { await api("/api/trendy/ustawienia", { method: "POST", body: { auto: $("#trAuto", m).checked } }); toast("Zapisane"); zamknijModal(); kartaTrendow(); } catch (e) { blad(e); }
+  };
 }
 // Bank hooków z researchu (scripts/bank-hookow.mjs, research-hook.mjs): tylko tekst i linki, nigdy cudze nagrania.
 async function kartaBanku() {
@@ -1535,8 +1560,10 @@ $("#opcjeBtn").onclick = () => {
   const m = modal(`<h2>Opcje panelu</h2><p class="podpowiedz" style="margin-bottom:14px">Pomoce w panelu. Każdą włączasz albo wyłączasz: Tak albo Nie. Wybór zapamiętuje ta przeglądarka.</p>
     <div class="efekty" id="opcjeLista">${OPCJE_PANELU.map(([k, ik, n, o]) => `<div class="efekt ${opcja(k) ? "wlaczony" : ""}" data-ef="${k}"><span class="efekt-ikona">${ik}</span><div class="efekt-opis"><b>${n}</b><p>${o}</p></div>${takNie(k, opcja(k))}</div>`).join("")}</div>
     ${S.projekt ? `<p class="podpowiedz">Efekty montażu (zbliżenia, emoji, dźwięki, pasek postępu) włączasz w kroku <a href="#" id="doStylu">Styl</a>.</p>` : ""}
-    <div class="rzad" style="justify-content:space-between;margin-top:12px"><button class="btn jasny" id="opcjeGabinet">⚙ Ustawienia gabinetu (kreator)</button><button class="btn jasny" id="opcjeIG">📸 Instagram</button><button class="btn jasny" id="opcjeModele">🧠 Modele AI</button><button class="btn jasny" id="opcjeWersja">🔄 Wersja panelu</button><button class="btn jasny" id="opcjeKoszty">💰 Koszty AI</button><button class="btn jasny" id="opcjeClaude">🤖 Modele Claude</button><button class="btn" id="opcjeOk">Gotowe</button></div>`);
+    <div class="rzad" style="justify-content:space-between;margin-top:12px"><button class="btn jasny" id="opcjeGabinet">⚙ Ustawienia gabinetu (kreator)</button><button class="btn jasny" id="opcjeIG">📸 Instagram</button><button class="btn jasny" id="opcjeModele">🧠 Modele AI</button><button class="btn jasny" id="opcjeWersja">🔄 Wersja panelu</button><button class="btn jasny" id="opcjeKoszty">💰 Koszty AI</button><button class="btn jasny" id="opcjeClaude">🤖 Modele Claude</button><button class="btn jasny" id="opcjeLook">🎨 Look marki</button><button class="btn jasny" id="opcjeTrendy">📈 Trendy tygodnia</button><button class="btn" id="opcjeOk">Gotowe</button></div>`);
   $("#opcjeClaude", m).onclick = () => oknoModeliClaude();
+  $("#opcjeLook", m).onclick = () => oknoLooku();
+  $("#opcjeTrendy", m).onclick = () => oknoTrendow();
   $("#opcjeGabinet", m).onclick = () => { zamknijModal(); otworzKreator(0); };
   $("#opcjeIG", m).onclick = () => { zamknijModal(); oknoInstagrama(); };
   $("#opcjeModele", m).onclick = () => window.oknoModeli?.();
@@ -1547,6 +1574,27 @@ $("#opcjeBtn").onclick = () => {
   const ds = $("#doStylu", m); if (ds) ds.onclick = (e) => { e.preventDefault(); zamknijModal(); idz(3); };
 };
 
+// Look marki (scripts/look-marki.mjs, /api/look): tabela kolorów przy normalizacji, skóra chroniona. Podgląd: oryginał | look.
+async function oknoLooku() {
+  let u; try { u = await api("/api/look"); } catch (e) { return blad(e); }
+  const m = modal(`<h2>🎨 Look marki</h2><p class="podpowiedz" style="margin-bottom:10px">Jeden wygląd kolorów dla wszystkich rolek gabinetu. Nakłada się przy „Przygotuj nagrania” (nowe nagrania; stare po ponownym przygotowaniu). Skóra zostaje naturalna: dostaje jasność jak reszta kadru, ale odcień i nasycenie z nagrania. Nasycenia nigdy nie podbijamy.</p>
+    <label style="display:block;margin-bottom:8px"><b>Look</b><br><select id="lkLook"><option value="">Bez looku (kolory z nagrania)</option>${u.looki.map((l) => `<option value="${l.id}" ${u.wybrany === l.id ? "selected" : ""}>${esc(l.nazwa)}: ${esc(l.opis)}</option>`).join("")}</select></label>
+    <label class="rzad" style="margin-bottom:10px"><b>Ochrona skóry</b> <input type="range" id="lkOchr" min="0" max="1" step="0.05" value="${u.ochrona}" style="width:160px"> <span id="lkOchrW">${Math.round(u.ochrona * 100)}%</span></label>
+    <div id="lkPodglad" class="podpowiedz" style="min-height:120px">Ładuję podgląd…</div>
+    <div class="rzad" style="justify-content:flex-end;margin-top:10px"><button class="btn" id="lkZapisz">Zapisz</button></div>`);
+  const podglad = debounce(async () => {
+    const look = $("#lkLook", m).value, o = $("#lkOchr", m).value;
+    $("#lkOchrW", m).textContent = `${Math.round(o * 100)}%`;
+    try {
+      const r = await api(`/api/look/podglad?look=${encodeURIComponent(look)}&ochrona=${o}${S.projekt ? `&projekt=${encodeURIComponent(S.projekt.nazwa)}` : ""}`);
+      $("#lkPodglad", m).innerHTML = r.obraz ? `<img src="${r.obraz}" alt="" style="width:100%;border-radius:8px"><small>Z lewej nagranie, z prawej z lookiem (${esc(r.plik)}).</small>` : esc(r.powod || "");
+    } catch (e) { $("#lkPodglad", m).textContent = e.message; }
+  }, 250);
+  $("#lkLook", m).onchange = podglad; $("#lkOchr", m).oninput = podglad; podglad();
+  $("#lkZapisz", m).onclick = async () => {
+    try { await api("/api/look", { method: "POST", body: { grading: $("#lkLook", m).value || null, ochrona: Number($("#lkOchr", m).value) } }); toast("Zapisane. Nowy look dostaną nagrania przy „Przygotuj nagrania”.", 3500); zamknijModal(); } catch (e) { blad(e); }
+  };
+}
 // Który model Claude do czego (scripts/modele-claude.mjs, /api/modele-claude): tańszy do scenariuszy, mocny do montażu.
 const NAZWY_MODELI = { opus: "Opus (najmocniejszy, najdroższy)", sonnet: "Sonnet (dobry i wyraźnie tańszy niż Opus)", haiku: "Haiku (najtańszy, słabszy w pisaniu)", "": "Domyślny z Claude Code" };
 const GRUPY_MODELI = [

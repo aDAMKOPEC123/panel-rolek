@@ -1,5 +1,5 @@
 // Wspólny kontekst gabinetu dla Claude przy wymyślaniu rolek (plan tygodnia, 3 gotowe pomysły):
-// pora roku, okazje, usługi, grafik zabiegów, pytania klientek, ostatnie rolki, formaty, przepis z wyników, wnioski, bank hooków.
+// pora roku, okazje, usługi, grafik zabiegów, pytania klientek, ostatnie rolki, formaty, przepis z wyników, wnioski, bank hooków, trendy tygodnia.
 // Tu też bank pytań klientek (03_BIBLIOTEKA/research/pytania.json) i grafik zabiegów (01_PROJEKTY/_plan/grafik.json).
 import fs from "node:fs";
 import path from "node:path";
@@ -10,6 +10,7 @@ import { policz, przepisDlaClaude } from "./algorytm.mjs";
 import { PROGI, ZASADY_SCENARIUSZA, WIEDZA_INSTAGRAMA } from "./ocena-scenariusza.mjs";
 import { zarzutyDoPromptu } from "./zarzuty-recenzentki.mjs";
 import { profilDoPromptu } from "./gabinet.mjs";
+import { trendyDoPromptu } from "./trendy.mjs";
 import { kontekstAI, promptKontekstuAI } from "./kontekst-ai.mjs";
 
 export const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -116,7 +117,7 @@ PORA ROKU: ${PORY[od.getMonth()]}.
 OKAZJE W NAJBLIŻSZYCH TYGODNIACH (rolka o okazji wychodzi 2-10 dni PRZED nią, nie po): ${ok.length ? ok.map((o) => `${o.data} ${o.okazja}`).join("; ") : "brak, graj porą roku i potrzebami klientek"}.
 ${grafik.length ? `GRAFIK ZABIEGÓW (to faktycznie dzieje się w gabinecie, więc to da się nagrać; buduj rolki pod te wizyty):\n${grafik.join("\n")}\n` : ""}${pyt.length ? `PYTANIA KLIENTEK (z komentarzy, DM i gabinetu; najlepsze źródło tematów: odpowiedź na prawdziwe pytanie = „to o mnie”):\n${pyt.map((p) => `- „${p.tekst}”${p.zrodlo ? ` (${p.zrodlo})` : ""}`).join("\n")}\n` : ""}OSTATNIE ROLKI (nie powtarzaj tematów): ${ostatnieRolki().join("; ") || "brak"}.
 FORMATY (pole "format", nazwa bez numeru): ${formaty().join("; ")}.
-${przepis ? `PRZEPIS Z WYNIKÓW KONTA:\n${przepis}\n` : ""}${wnioski ? `WNIOSKI Z WYNIKÓW (ważniejsze niż ogólne zasady):\n${wnioski}\n` : ""}${bank ? `HOOKI Z RESEARCHU (bierz MECHANIZM, nigdy słowa):\n${bank}\n` : ""}`;
+${przepis ? `PRZEPIS Z WYNIKÓW KONTA:\n${przepis}\n` : ""}${wnioski ? `WNIOSKI Z WYNIKÓW (ważniejsze niż ogólne zasady):\n${wnioski}\n` : ""}${bank ? `HOOKI Z RESEARCHU (bierz MECHANIZM, nigdy słowa):\n${bank}\n` : ""}${trendyDoPromptu()}`;
 }
 
 /** Zasady scenariusza z progami twardej oceny (scripts/ocena-scenariusza.mjs), żeby od razu przechodził. */

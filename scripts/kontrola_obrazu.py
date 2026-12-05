@@ -7,6 +7,8 @@
 #   strefa_ig  nakładka w strefach UI Instagrama (góra 220 px, dół 420 px, prawy pas 140 px), bez paska postępu
 #   przepalenie / ciemno / czarna  jasność klatki, którą widzi widz
 #   skok       skok jasności > 40 między próbkami bez cięcia (migotanie, błysk)
+#   skora      odcień skóry na policzkach (MediaPipe, raz na sekundę, czysta klatka): różowa, żółta/zielonkawa,
+#              pomarańczowa (przesycona) albo szara; progi SKORA_* (kąt i chroma w płaszczyźnie CbCr, BT.709)
 # Klatki, gdzie nakładka zajmuje > 60% kadru (pełnoekranowa scena, plansza), pomijają testy twarzy i strefy.
 # Wynik (stdout): {"klatek": n, "problemy": [{typ, od, do, opis, ile, obraz}]}
 import json
@@ -22,6 +24,47 @@ MODEL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "narzedzi
 # rdzeń twarzy: oczy, brwi, nos, usta (otoczka tych punktów)
 OCZY = [70, 63, 105, 66, 107, 336, 296, 334, 293, 300, 33, 133, 263, 362, 159, 145, 386, 374]
 USTA = [1, 4, 98, 327, 61, 291, 0, 17, 13, 14, 129, 358]
+POLICZKI = [50, 280]  # środki policzków (bez makijażu ust i oczu)
+# Skóra w nagraniach z gabinetu: kąt CbCr ok. 119-134°, chroma 0,10-0,14. Poza tym zakresem coś przesunęło kolor
+# (światło LED, balans bieli, look). Te same osie co ochrona skóry w scripts/look-marki.mjs.
+SKORA_KAT = (108, 145)
+SKORA_CHROMA = (0.045, 0.17)
+
+
+def odcien_skory(img, pts):
+    """Średni kolor policzków -> (kąt CbCr w stopniach, chroma) albo None. img BGR, pts punkty twarzy w px."""
+    wys = pts[:, 1].max() - pts[:, 1].min()
+    r = max(4, int(wys * 0.05))
+    probki = []
+    for k in POLICZKI:
+        x, y = int(pts[k][0]), int(pts[k][1])
+        p = img[max(0, y - r):y + r, max(0, x - r):x + r].reshape(-1, 3).astype(np.float32) / 255.0
+        if len(p):
+            probki.append(p)
+    if not probki:
+        return None
+    p = np.concatenate(probki)
+    yy = 0.0722 * p[:, 0] + 0.7152 * p[:, 1] + 0.2126 * p[:, 2]
+    p = p[(yy > 0.12) & (yy < 0.95)]  # bez cieni i odblasków
+    if len(p) < 20:
+        return None
+    b, g, rr = p[:, 0].mean(), p[:, 1].mean(), p[:, 2].mean()
+    y = 0.2126 * rr + 0.7152 * g + 0.0722 * b
+    cb, cr = (b - y) / 1.8556, (rr - y) / 1.5748
+    return float(np.degrees(np.arctan2(cr, cb))), float(np.hypot(cb, cr))
+
+
+def ocena_skory(kat, chroma):
+    """Opis problemu z odcieniem skóry albo None."""
+    if chroma < SKORA_CHROMA[0]:
+        return "Skóra szara, bez koloru"
+    if chroma > SKORA_CHROMA[1]:
+        return "Skóra pomarańczowa, przesycona"
+    if kat < SKORA_KAT[0]:
+        return "Skóra różowa, czerwonawa"
+    if kat > SKORA_KAT[1]:
+        return "Skóra żółta, zielonkawa"
+    return None
 
 
 def klatki(p):
@@ -74,6 +117,7 @@ def main():
                 x0, y0, x1, y1 = [p // 4 for p in ramka]
                 cv2.rectangle(img, (x0, y0), (x1, y1), (0, 220, 255), 2)
             zdarzenia.append({"t": t, "typ": typ, "opis": opis, "ile": round(ile, 3), "img": img})
+        r = None
         if udzial < 0.6:
             if det is not None and M.any():
                 import mediapipe as mp
@@ -98,6 +142,21 @@ def main():
                 ys, xs = np.nonzero(w_strefie)
                 gdzie = "u góry" if ys.mean() < sz["gora"] + 40 else "na dole" if ys.mean() > H - sz["dol"] - 40 else "przy prawej krawędzi"
                 zd("strefa_ig", f"Napis lub grafika {gdzie}, pod przyciskami albo opisem Instagrama", float(w_strefie.sum()) / (W * H), w_strefie)
+        # odcień skóry raz na sekundę (czysta klatka = bez napisów), tylko wyraźne twarze
+        if det is not None and i % max(1, int(fps)) == 0:
+            if r is None:
+                import mediapipe as mp
+                r = det.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(cv2.cvtColor(b, cv2.COLOR_BGR2RGB))))
+            for lm in r.face_landmarks or []:
+                pts = np.array([[p.x * W, p.y * H] for p in lm], np.float32)
+                if pts[:, 1].max() - pts[:, 1].min() < H * 0.12:
+                    continue
+                o = odcien_skory(b, pts)
+                opis = ocena_skory(*o) if o else None
+                if opis:
+                    x0, y0 = pts.min(axis=0).astype(int)
+                    x1, y1 = pts.max(axis=0).astype(int)
+                    zd("skora", f"{opis} (odcień {round(o[0])}°, kolor {o[1]:.2f})", abs(o[0] - 127) / 20 + abs(o[1] - 0.12) * 5, None, (x0, y0, x1, y1))
         if jas < 8:
             zd("czarna", "Czarna klatka", jas)
         elif jas < 35:

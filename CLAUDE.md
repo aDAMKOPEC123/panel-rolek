@@ -42,6 +42,7 @@ Kilka gabinetów: dane każdego (`config.json`, `00_INBOX`, `01_PROJEKTY`, `02_B
 - Vlog naturalny i nagrywanie lektora
 - Planowanie dzień po dniu
 - Wiele gabinetów
+- Trendy tygodnia
 
 ## Komendy (z katalogu głównego)
 ```bash
@@ -70,6 +71,7 @@ npm run wydluz -- <projekt> proxy/<klip>.mp4 [--o 1.5] [--podmien]  # +1-2 s: RI
 npm run rozpoznaj -- <projekt> [--przypisz [--mapa '{"raw/a.mov":"M2"}'] [--tylko raw/a.mov]] [--cofnij]  # co jest w raw/ -> kompozycja/rozpoznanie.json
 npm run akcja -- <projekt> [--zapisz] [--cofnij]           # cięcia na akcji + przyspieszenie ruchów (kompozycja/akcja.json)
 npm run kontrola-obrazu -- <projekt> [--znaczniki]        # bot ogląda render: twarz, strefy IG, kontrast, jasność (+ odsłuch)
+npm run trendy [-- --force]                          # trendy tygodnia (Claude z wyszukiwarką) -> research/trendy.md
 npm run kontrola-dzwieku -- <projekt> [--znaczniki]       # odsłuch: skoki i trzaski na cięciach, muzyka pod głosem, cisza
 npm run ulepsz -- <projekt> proxy/<klip>.mp4 [--szybki] [--sila 50] [--wygladz 50] [--podmien]  # upscaling AI -> proxy/<klip>_hd.mp4 (zdjęcie -> _hd.png)
 npm run ulepsz -- <projekt> --final [--szybki]       # final/<nazwa>_4K.mp4 (2160x3840)
@@ -110,6 +112,7 @@ Spis `docs/MONTAZ.md`:
 - Rozpoznawanie nagrań
 - Cięcia na akcji i tempo
 - Kontrola obrazu po renderze
+- Look marki z ochroną skóry
 - Kontrola dźwięku po renderze
 - Rozdzielanie dźwięku: muzyka z gabinetu
 - Usuwanie przedmiotu z kadru

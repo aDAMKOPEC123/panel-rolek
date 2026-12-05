@@ -9,7 +9,8 @@
 // Obraz (efekty.korekta_obrazu, domyślnie tak; --bez-korekty wyłącza): pomiar jasności, przepaleń i odcienia
 //   każdego klipu (proxy/.obraz.json, ostrzeżenia w panelu) + łagodne rozjaśnienie zbyt ciemnych ujęć.
 //   Nigdy nie podbijamy nasycenia ani nie wygładzamy skóry.
-// Grading marki (config.json -> obraz.grading, --bez-gradingu wyłącza): stały look po skalowaniu, patrz GRADINGI.
+// Look marki (config.json -> obraz.grading, --bez-gradingu wyłącza): tabela kolorów LUT 3D z ochroną skóry
+//   (scripts/look-marki.mjs, config.obraz.ochrona_skory 0-1), nakładana po skalowaniu.
 // Muzyka z gabinetu (scripts/rozdziel-dzwiek.mjs, Demucs): gdy w nagraniu grała muzyka, dalej idzie sam głos.
 //   config.audio.usun_muzyke auto | zawsze | nie, efekty.usun_muzyke: false, --zostaw-muzyke.
 import fs from "node:fs";
@@ -20,6 +21,7 @@ import {
   ROZSZ_WIDEO, ROZSZ_AUDIO, ROZSZ_OBRAZ,
 } from "./lib.mjs";
 import { GLOS, GLOS_AI, pythonOdszumiania, odszumAI } from "./czysty-glos.mjs";
+import { LOOKI, plikLooku, filtrLooku } from "./look-marki.mjs";
 import { muzykaZGabinetu, pythonDemucs, trybUsuwania, wpisMuzyki } from "./rozdziel-dzwiek.mjs";
 
 const cfg = wczytajConfig();
@@ -37,14 +39,12 @@ const czystyGlos = !args.includes("--surowy-dzwiek") && rolkaEf.czysty_glos !== 
 // Mądre kadrowanie poziomych nagrań (scripts/kadr_pion.py: twarz, inaczej środek ruchu). --srodek albo efekty.kadr_auto: false = cięcie środkiem.
 const kadrAutoWl = !args.includes("--srodek") && rolkaEf.kadr_auto !== false && cfg.obraz?.kadr_auto !== false;
 const korektaObrazu =!args.includes("--bez-korekty") && rolkaEf.korekta_obrazu !== false;
-// Grading marki (config.json -> obraz.grading, rolka.json -> efekty.grading: false wyłącza, nazwa podmienia).
-// "jasny-premium": podbite światła, podniesiona czerń (bez crushu), niski kontrast, lekko ciepło, odrobinę mniej koloru.
-const GRADINGI = {
-  "jasny-premium": "curves=all='0/0.045 0.25/0.29 0.6/0.65 1/0.98',eq=contrast=0.95:saturation=0.93,colorbalance=rm=0.015:bm=-0.015:rh=0.01:bh=-0.012",
-};
+// Look marki (config.json -> obraz.grading, rolka.json -> efekty.grading: false wyłącza, nazwa podmienia).
+// Tabela kolorów z ochroną skóry: barwy skóry dostają jasność looku, ale odcień i nasycenie z nagrania.
 const nazwaGradingu = args.includes("--bez-gradingu") || rolkaEf.grading === false ? null : (typeof rolkaEf.grading === "string" ? rolkaEf.grading : cfg.obraz?.grading || null);
-const GRADING = nazwaGradingu ? GRADINGI[nazwaGradingu] || null : null;
-if (nazwaGradingu && !GRADING) uwaga(`Nieznany grading "${nazwaGradingu}". Dostępne: ${Object.keys(GRADINGI).join(", ")}.`);
+const LUT = nazwaGradingu ? plikLooku(nazwaGradingu, cfg, { root: ROOT }) : null;
+const GRADING = filtrLooku(LUT);
+if (nazwaGradingu && !GRADING) uwaga(`Nieznany look "${nazwaGradingu}". Dostępne: ${Object.keys(LOOKI).join(", ")}.`);
 const ODSZUM_AI = pythonOdszumiania({ args, cfg, rolkaEf });
 const TRYB_MUZYKI = bezGlosnosci ? "nie" : trybUsuwania({ args, cfg, rolkaEf });
 const DEMUCS = TRYB_MUZYKI !== "nie" ? pythonDemucs() : null;
@@ -205,7 +205,7 @@ for (const n of pliki) {
       if (pomPo.uwagi.length) uwaga(`  ${base}: ${pomPo.uwagi.join(", ")}${korekta ? " (rozjaśniłam łagodnie)" : ""}. Jeśli to ważne ujęcie, nagraj przy świetle z okna albo lampie.`);
     }
     const pion = dh >= dw;
-    ok(`proxy/${base}.mp4  ${m.width}x${m.height}@${m.fps.toFixed(1)} -> 1080x1920@${FPS}, ${wyn.duration.toFixed(1)} s${hdr ? ", HDR->SDR" : ""}${ln ? `, ${LUFS} LUFS` : m.hasAudio ? "" : ", bez dźwięku"}${muzyka?.usunieta ? ", bez muzyki z gabinetu" : ""}${glos ? (audioAI ? ", czysty głos (AI)" : ", czysty głos") : ""}${korekta ? ", rozjaśnione" : ""}${GRADING ? `, grading ${nazwaGradingu}` : ""}`);
+    ok(`proxy/${base}.mp4  ${m.width}x${m.height}@${m.fps.toFixed(1)} -> 1080x1920@${FPS}, ${wyn.duration.toFixed(1)} s${hdr ? ", HDR->SDR" : ""}${ln ? `, ${LUFS} LUFS` : m.hasAudio ? "" : ", bez dźwięku"}${muzyka?.usunieta ? ", bez muzyki z gabinetu" : ""}${glos ? (audioAI ? ", czysty głos (AI)" : ", czysty głos") : ""}${korekta ? ", rozjaśnione" : ""}${GRADING ? `, look ${nazwaGradingu}${LUT.ochrona ? " (skóra chroniona)" : ""}` : ""}`);
     if (!pion) uwaga(kadrAuto && kadrAuto.zrodlo !== "srodek"
       ? `  ${n} był nagrany POZIOMO: kadr pionu ustawiłam na ${kadrAuto.zrodlo === "twarz" ? "twarz" : "miejsce z ruchem"} (${Math.round(kadrAuto.x * 100)}% szerokości). Sprawdź podgląd; cięcie środkiem: --srodek.`
       : `  ${n} był nagrany POZIOMO: przycięłam środek kadru do pionu (nie znalazłam twarzy ani wyraźnego ruchu). Sprawdź, czy nic ważnego nie uciekło.`);

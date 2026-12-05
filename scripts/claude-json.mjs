@@ -22,8 +22,9 @@ export function claudeBin() {
 // Ustawienia kosztu: config.json -> claude_ocena { model, effort, budzet_usd } albo zmienne CLAUDE_OCENA_MODEL / _EFFORT.
 // obrazy: katalog z obrazkami do obejrzenia; wtedy Claude dostaje tylko narzędzie Read i pracuje w tym katalogu
 // (rozpoznawanie ujęć). Bez niego: zero narzędzi, katalog tymczasowy systemu.
+// narzedzia: lista narzędzi Claude Code (np. ["WebSearch", "WebFetch"] dla przeglądu trendów), system: własny prompt systemowy.
 // rodzaj: nazwa do dziennika kosztów (01_PROJEKTY/_koszty-ai.jsonl), domyślnie nazwa skryptu, który woła (recenzent, turniej-hookow…).
-export function claudeJson(prompt, schemat, { timeout = 6 * 60 * 1000, model, effort, budzet, obrazy, rodzaj } = {}) {
+export function claudeJson(prompt, schemat, { timeout = 6 * 60 * 1000, model, effort, budzet, obrazy, rodzaj, narzedzia, system } = {}) {
   const b = claudeBin();
   if (!b) return Promise.reject(new Error("Komenda claude nie jest zainstalowana. Zainstaluj i zaloguj Claude Code w terminalu."));
   const t0 = Date.now();
@@ -32,8 +33,8 @@ export function claudeJson(prompt, schemat, { timeout = 6 * 60 * 1000, model, ef
   if (model === undefined) model = modelClaude(rodzaj) || undefined;
   return new Promise((res, rej) => {
     const opcje = [...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...(budzet ? ["--max-budget-usd", String(budzet)] : [])];
-    const narz = obrazy ? ["--tools", "Read", "--allowedTools", "Read"] : ["--tools", ""];
-    const p = spawn(b, ["-p", "--output-format", "json", ...narz, "--no-session-persistence", "--strict-mcp-config", "--disable-slash-commands", "--system-prompt", SYSTEM, ...opcje, "--json-schema", JSON.stringify(schemat)], { cwd: obrazy || os.tmpdir(), shell: /\.cmd$/i.test(b), windowsHide: true });
+    const narz = narzedzia?.length ? ["--tools", narzedzia.join(","), "--allowedTools", narzedzia.join(",")] : obrazy ? ["--tools", "Read", "--allowedTools", "Read"] : ["--tools", ""];
+    const p = spawn(b, ["-p", "--output-format", "json", ...narz, "--no-session-persistence", "--strict-mcp-config", "--disable-slash-commands", "--system-prompt", system || SYSTEM, ...opcje, "--json-schema", JSON.stringify(schemat)], { cwd: obrazy || os.tmpdir(), shell: /\.cmd$/i.test(b), windowsHide: true });
     let out = "", err = "";
     const czas = setTimeout(() => { p.kill(); rej(new Error("Claude nie odpowiedział w czasie.")); }, timeout);
     p.stdout.on("data", (d) => (out += d));

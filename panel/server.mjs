@@ -43,6 +43,8 @@ import { stanModeli } from "../scripts/modele.mjs";
 import { sprawdzAktualizacje, oznaczWidziane } from "../scripts/aktualizacje.mjs";
 import { zapiszKoszt, podsumowanieKosztow } from "../scripts/koszty-ai.mjs";
 import { modelClaude, ustawieniaModeli, MODELE_DO_WYBORU } from "../scripts/modele-claude.mjs";
+import { LOOKI, OCHRONA_DOMYSLNA, plikLooku, filtrLooku } from "../scripts/look-marki.mjs";
+import { wczytajTrendy, wiekDni, czyPora, przegladTrendow, CO_ILE_DNI } from "../scripts/trendy.mjs";
 import { stanDlaPanelu } from "../scripts/plan-krokowy.mjs";
 import { roznicaRolki } from "../scripts/zmiany-rolki.mjs";
 import { stanPodpowiedzi } from "../scripts/stan-podpowiedzi.mjs";
@@ -310,7 +312,7 @@ function biblioteka() {
 }
 
 // ---------- zadania w tle (SSE) ----------
-const SKRYPTY = new Set(["plan-tygodnia", "plan-krokowy", "szybkie-pomysly", "nowa-rolka", "inbox", "normalizuj", "transkrybuj", "wytnij-tlo", "zloz", "render", "okladka", "sprawdz", "archiwizuj", "podglad", "dopasuj-kwestie", "lektor", "warianty-hooka", "vlog", "vlog-naturalny", "stabilizuj", "sledz", "ulepsz", "zwolnij", "usun-przedmiot", "wydluz", "bity", "kolor", "wzor", "przejscia-ai", "recenzent", "turniej-hookow", "turniej-scenariuszy", "dopracuj", "kontrola-hooka", "research-hook", "twarz", "obiekt", "rozpoznaj", "akcja", "kontrola-obrazu", "obiekty-auto", "gesty-auto", "modele", "aktualizacje"]);
+const SKRYPTY = new Set(["plan-tygodnia", "plan-krokowy", "szybkie-pomysly", "nowa-rolka", "inbox", "normalizuj", "transkrybuj", "wytnij-tlo", "zloz", "render", "okladka", "sprawdz", "archiwizuj", "podglad", "dopasuj-kwestie", "lektor", "warianty-hooka", "vlog", "vlog-naturalny", "stabilizuj", "sledz", "ulepsz", "zwolnij", "usun-przedmiot", "wydluz", "trendy", "bity", "kolor", "wzor", "przejscia-ai", "recenzent", "turniej-hookow", "turniej-scenariuszy", "dopracuj", "kontrola-hooka", "research-hook", "twarz", "obiekt", "rozpoznaj", "akcja", "kontrola-obrazu", "obiekty-auto", "gesty-auto", "modele", "aktualizacje"]);
 const zadania = new Map();
 const czysc = (s) => s.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "");
 function noweZadanie(opis, cmd, args, opts = {}) {
@@ -619,10 +621,11 @@ trasa("GET", /^\/api\/start$/, () => {
 });
 // Wiele gabinetów (scripts/firmy.mjs, docs/PANEL.md „Wiele gabinetów”): lista, dodanie, przełączenie bez restartu.
 // Przełączenie czeka, aż skończą się zadania (skrypty, Claude, synchronizacja Instagrama), żeby nic nie zapisało się do złej firmy.
-let synchronizacjaIG = false;
+let synchronizacjaIG = false, przegladTrendowTrwa = false, bladTrendow = null;
 function cosPracuje() {
   const trwa = [...zadania.values()].filter((z) => !z.koniec).map((z) => z.opis);
   if (synchronizacjaIG) trwa.push("synchronizacja Instagrama");
+  if (przegladTrendowTrwa) trwa.push("przegląd trendów");
   return trwa;
 }
 function przelaczFirme(id) {
@@ -980,6 +983,48 @@ trasa("POST", /^\/api\/modele-claude$/, async (m, req) => {
   cfg.claude_modele = nowe;
   fs.writeFileSync(p, JSON.stringify(cfg, null, 2) + "\n");
   return nowe;
+});
+// Trendy tygodnia (scripts/trendy.mjs, docs/PANEL.md „Trendy tygodnia”): karta na Starcie, wyłącznik w ⚙ Opcje.
+trasa("GET", /^\/api\/trendy$/, () => {
+  const w = wczytajTrendy(), cfg = wczytajConfig();
+  return { ...(w || {}), jest: !!w, wiek_dni: w ? Math.floor(wiekDni(w)) : null, co_ile: CO_ILE_DNI, auto: cfg.trendy?.auto !== false, trwa: przegladTrendowTrwa, blad: bladTrendow };
+});
+trasa("POST", /^\/api\/trendy\/ustawienia$/, async (m, req) => {
+  const b = await body(req), cfg = JSON.parse(fs.readFileSync(path.join(DANE, "config.json"), "utf8"));
+  cfg.trendy = { ...(cfg.trendy || {}), auto: b.auto !== false };
+  fs.writeFileSync(path.join(DANE, "config.json"), JSON.stringify(cfg, null, 2) + "\n");
+  return { auto: cfg.trendy.auto };
+});
+// Look marki (scripts/look-marki.mjs, config.json -> obraz.grading, obraz.ochrona_skory): wybór i podgląd przed/po.
+trasa("GET", /^\/api\/look$/, () => {
+  const o = wczytajConfig().obraz || {};
+  return { wybrany: o.grading ?? null, ochrona: Number(o.ochrona_skory ?? OCHRONA_DOMYSLNA), looki: Object.entries(LOOKI).map(([id, l]) => ({ id, nazwa: l.nazwa, opis: l.opis })) };
+});
+trasa("POST", /^\/api\/look$/, async (m, req) => {
+  const b = await body(req);
+  if (b.grading != null && !LOOKI[b.grading]) throw blad400(`Nieznany look: ${b.grading}`);
+  const p = path.join(DANE, "config.json");
+  const cfg = JSON.parse(fs.readFileSync(p, "utf8"));
+  cfg.obraz = { ...(cfg.obraz || {}), grading: b.grading ?? null };
+  if (b.ochrona != null) cfg.obraz.ochrona_skory = Math.min(1, Math.max(0, Number(b.ochrona) || 0));
+  fs.writeFileSync(p, JSON.stringify(cfg, null, 2) + "\n");
+  return { ok: true };
+});
+// Podgląd: klatka z nagrania (raw/ wskazanej rolki albo najnowszej z nagraniami), oryginał | look, jako data URL.
+trasa("GET", /^\/api\/look\/podglad$/, (m, req, url) => {
+  const look = url.searchParams.get("look"), ochrona = Number(url.searchParams.get("ochrona"));
+  const lut = look ? plikLooku(look, wczytajConfig(), { root: ROOT, ochrona: url.searchParams.has("ochrona") && isFinite(ochrona) ? ochrona : undefined }) : null;
+  if (look && !lut) throw blad400("Nieznany look.");
+  const wideo = (n) => { const d = path.join(PROJEKTY, n, "raw"); try { return fs.readdirSync(d).filter((f) => /\.(mp4|mov|m4v)$/i.test(f)).map((f) => path.join(d, f)); } catch { return []; } };
+  const proj = url.searchParams.get("projekt");
+  const kand = [...(proj && !/[\\/]|\.\./.test(proj) ? wideo(proj) : []), ...fs.readdirSync(PROJEKTY).filter((n) => !n.startsWith("_")).sort().reverse().flatMap(wideo)];
+  const src = kand[0];
+  if (!src) return { obraz: null, powod: "Brak nagrań w rolkach. Podgląd pokaże się po wgraniu pierwszych nagrań." };
+  const t = Math.max(0, (ffprobe(src).duration || 3) / 3);
+  const vf = `scale=405:720:force_original_aspect_ratio=increase,crop=405:720,split[a][b];[b]${lut ? filtrLooku(lut) : "null"}[c];[a][c]hstack,format=yuvj420p`;
+  const r = spawnSync("ffmpeg", ["-v", "error", "-ss", String(t), "-i", src, "-frames:v", "1", "-filter_complex", vf, "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "3", "-"], { cwd: ROOT, maxBuffer: 20e6 });
+  if (r.status !== 0 || !r.stdout?.length) throw blad400("Podgląd się nie udał: " + String(r.stderr || "").slice(-200));
+  return { obraz: `data:image/jpeg;base64,${r.stdout.toString("base64")}`, plik: path.basename(src) };
 });
 trasa("GET", /^\/api\/koszty$/,(m, req, url) => podsumowanieKosztow(/^\d{4}-\d{2}$/.test(url.searchParams.get("m") || "") ? url.searchParams.get("m") : undefined));
 trasa("GET", /^\/api\/modele$/, () => ({ modele: stanModeli(), system: process.platform }));
@@ -1649,6 +1694,14 @@ const syncIGcicho = () => {
   synchronizujIG().then((w) => console.log(`Instagram: ${w.rolki} rolek, ${w.dopasowane} dopasowanych`)).catch((e) => console.error("Instagram:", e.message)).finally(() => { synchronizacjaIG = false; });
 };
 setTimeout(syncIGcicho, 30e3).unref();
+// Trendy tygodnia: 90 s po starcie i potem co 12 h sprawdza, czy ostatni przegląd ma ponad 7 dni (config.trendy.auto)
+const trendyCicho = () => {
+  if (przegladTrendowTrwa || !maLicencje() || !claudeDostepny() || !czyPora(wczytajConfig(), wczytajTrendy())) return;
+  przegladTrendowTrwa = true; bladTrendow = null;
+  przegladTrendow().then((w) => console.log(`Trendy tygodnia: ${w.trendy.length} (koszt ${w.koszt_usd} USD)`)).catch((e) => { bladTrendow = e.message; console.error("Trendy:", e.message); }).finally(() => { przegladTrendowTrwa = false; });
+};
+setTimeout(trendyCicho, 90e3).unref();
+setInterval(trendyCicho, 12 * 3600e3).unref();
 setInterval(syncIGcicho, 6 * 3600e3).unref();
 serwer.listen(PORT, HOST, () => {
   const adres = `http://localhost:${PORT}`;

@@ -3,7 +3,7 @@
 // Jak: dwa szybkie rendery w 4 fps (draft): pełny i czysty (index.qa.html bez napisów, scen i ozdób; znak wodny
 // zostaje). Różnica = dokładna mapa nakładek. scripts/kontrola_obrazu.py liczy na klatkę: nakładka na twarzy
 // (rdzeń: oczy, brwi, nos, usta), nakładka w strefach UI Instagrama, czarna / ciemna / przepalona klatka, skok
-// jasności bez cięcia. Gdy pada nazwa przedmiotu: czy nakładka go nie zasłania (SAM 3 na czystej klatce, karta graficzna
+// jasności bez cięcia, odcień skóry na policzkach (różowa, żółta, pomarańczowa, szara). Gdy pada nazwa przedmiotu: czy nakładka go nie zasłania (SAM 3 na czystej klatce, karta graficzna
 // kilkanaście sekund). Do tego hyperframes check (kontrast WCAG tekstu, tekst poza kadrem, błędy w przeglądarce).
 // Wynik: kompozycja/kontrola-obrazu.json + miniatury kompozycja/kontrola/*.jpg (problem zaznaczony na czerwono).
 // --znaczniki: każdy problem jako znacznik w rolka.json (autor "kontrola") do „✦ Claude: popraw znaczniki”.
@@ -150,7 +150,7 @@ for (const [k, typ] of Object.entries(NAZWY)) {
 }
 
 // --- zapis, znaczniki ---
-const WAGA = { przedmiot: "wazne", usta: "wazne", twarz: "krytyczne", czarna: "krytyczne", blad: "krytyczne", strefa_ig: "wazne", kontrast: "wazne", uklad: "wazne", przepalenie: "wazne", ciemno: "kosmetyka", skok: "kosmetyka" };
+const WAGA = { przedmiot: "wazne", usta: "wazne", twarz: "krytyczne", czarna: "krytyczne", blad: "krytyczne", strefa_ig: "wazne", kontrast: "wazne", uklad: "wazne", przepalenie: "wazne", ciemno: "kosmetyka", skok: "kosmetyka", skora: "kosmetyka" };
 const PROPOZYCJA = {
   przedmiot: "Przesuń napis albo scenę, żeby nie zasłaniała przedmiotu, o którym mówisz (napisy.od_dolu, pozycja / y sceny), albo przesuń scenę o sekundę; jeśli przykrycie jest celowe, daj efekt na przedmiocie (obiekty, napisy_na).",
   twarz: "Przesuń napis albo scenę wyżej lub niżej, żeby nie zasłaniała oczu i ust (napisy: napisy.od_dolu, sceny: pozycja / y).",
@@ -163,6 +163,7 @@ const PROPOZYCJA = {
   kontrast: "Daj tekstowi tło (pigułka) albo cień, albo zmień kolor na jaśniejszy / ciemniejszy.",
   uklad: "Skróć tekst albo zmniejsz czcionkę, żeby mieścił się w kadrze.",
   blad: "Popraw błąd w scenie (szczegóły w opisie).",
+  skora: "Sprawdź światło (kolorowe lampy LED, żarówka) i balans bieli: npm run kolor wyrówna ujęcie; look marki chroni skórę (config.obraz.ochrona_skory). Skóry nie wygładzamy i nie podbijamy nasycenia.",
 };
 for (const p of wynik.problemy) { p.waga = WAGA[p.typ] || "wazne"; p.propozycja = PROPOZYCJA[p.typ] || ""; }
 wynik.problemy.sort((a, b) => a.od - b.od);
