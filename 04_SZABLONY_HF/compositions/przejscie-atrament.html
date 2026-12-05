@@ -1,0 +1,69 @@
+<!doctype html>
+<!--
+  przejscie-atrament: plamy w kolorze akcentu rozlewają się i zlewają, aż zakryją kadr, potem kurczą się i odsłaniają
+  następne ujęcie. Kładź jako scenę na cięciu: start = cięcie − czas/2 (w połowie kadr jest cały zakryty).
+  Mechanika z bloku katalogu HyperFrames ink-bleed-reveal (npx hyperframes add ink-bleed-reveal): plamy łączą się
+  przez rozmycie i próg kanału alfa (filtr „gooey”), więc brzegi są płynne jak atrament.
+  Zmiany: pion 1080x1920, kolor marki, zakrycie w połowie i odsłonięcie (przejście, nie odsłona), zmienne.
+  Zmienne: kolor (akcent|nude|granat)
+-->
+<html
+  lang="pl"
+  data-composition-id="przejscie-atrament"
+  data-composition-duration="1.2"
+  data-composition-variables='[
+    {"id":"kolor","type":"enum","label":"Kolor","default":"akcent","options":[{"value":"akcent","label":"Akcent"},{"value":"nude","label":"Nude"},{"value":"granat","label":"Granat"}]}
+  ]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Przejście: atrament</title>
+  </head>
+  <body>
+    <template>
+      <div id="root" data-composition-id="przejscie-atrament" data-duration="1.2" data-fps="30">
+        <style>
+          #root { position: absolute; inset: 0; pointer-events: none; }
+          .pa-clip { position: absolute; inset: 0; }
+          .pa-svg { position: absolute; inset: 0; width: 1080px; height: 1920px; }
+        </style>
+        <div id="przejscie-atrament-clip" class="clip pa-clip" data-start="0" data-duration="1.2" data-track-index="0">
+          <svg id="przejscie-atrament-svg" class="pa-svg" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <filter id="przejscie-atrament-gooey" x="-10%" y="-10%" width="120%" height="120%">
+                <feGaussianBlur in="SourceGraphic" stdDeviation="28" result="b" />
+                <feColorMatrix in="b" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 36 -14" />
+              </filter>
+            </defs>
+            <g id="przejscie-atrament-plamy" filter="url(#przejscie-atrament-gooey)"></g>
+          </svg>
+        </div>
+        <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+        <script>
+          (function () {
+            var ID = "przejscie-atrament";
+            var $ = function (s) { return document.getElementById(ID + "-" + s); };
+            var D = parseFloat($("clip").getAttribute("data-duration")) || 1.2;
+            var v = window.__hyperframes && window.__hyperframes.getVariables ? window.__hyperframes.getVariables() : {};
+            var kolor = { nude: "var(--nude, #f0e2db)", granat: "var(--granat, #0b4178)" }[v.kolor] || "var(--akcent, #b07a6e)";
+            // stałe położenia plam (bez losowania: render musi być powtarzalny)
+            var P = [[180, 300], [820, 240], [520, 620], [140, 980], [900, 900], [480, 1250], [200, 1650], [860, 1600], [560, 1880], [600, 60]];
+            var NS = "http://www.w3.org/2000/svg", g = $("plamy");
+            P.forEach(function (p) { var c = document.createElementNS(NS, "circle"); c.setAttribute("cx", p[0]); c.setAttribute("cy", p[1]); c.setAttribute("r", "520"); c.style.fill = kolor; g.appendChild(c); });
+            var C = Array.prototype.slice.call(g.children);
+            var RUCH = (function () { var cs = getComputedStyle(document.documentElement), g = function (n, d) { var v = (cs.getPropertyValue(n) || "").trim().replace(/^["']|["']$/g, ""); return v || d; }; return { we: g("--ruch-wejscie", "power2.out"), wy: g("--ruch-wyjscie", "power2.in"), ak: g("--ruch-akcent", "back.out(2)"), pl: g("--ruch-plynny", "power2.inOut") }; })(); // styl ruchu marki (zloz: --ruch-*)
+            var tl = gsap.timeline({ paused: true });
+            var pol = D / 2;
+            C.forEach(function (c, i) {
+              var opozn = (i % 5) * 0.035 * D;
+              tl.fromTo(c, { scale: 0, transformOrigin: "50% 50%" }, { scale: 1, duration: pol - opozn, ease: "power2.in" }, opozn);
+              tl.to(c, { scale: 0, duration: pol - opozn, ease: "power2.out" }, pol + opozn * 0.6);
+            });
+            window.__timelines = window.__timelines || {};
+            window.__timelines[ID] = tl;
+          })();
+        </script>
+      </div>
+    </template>
+  </body>
+</html>

@@ -1,0 +1,70 @@
+<!doctype html>
+<!--
+  stopklatka-kolaz: błysk aparatu, papierowa ramka jak zdjęcie z albumu i dwa paski taśmy przyklejają stopklatkę,
+  pod spodem odręczny podpis. Kładź razem ze stopklatką ujęcia (rolka.json: stopklatka) albo na zdjęciu.
+  Mechanika z bloku katalogu HyperFrames freeze-frame-dressing (npx hyperframes add freeze-frame-dressing):
+  błysk, papier, taśma wskakują na osi czasu.
+  Zmiany: pion 1080x1920, kolory i fonty marki (papier w odcieniu nude zamiast żółto-czerwonego), podpis w safe zone,
+  polskie teksty, zmienne. Obrazu pod spodem nie zmienia (bez filtrów na skórze).
+  Zmienne: podpis (może być pusty), blysk (true|false)
+-->
+<html
+  lang="pl"
+  data-composition-id="stopklatka-kolaz"
+  data-composition-duration="2"
+  data-composition-variables='[
+    {"id":"podpis","type":"string","label":"Podpis pod zdjęciem","default":"ten moment"},
+    {"id":"blysk","type":"boolean","label":"Błysk aparatu","default":true}
+  ]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Stopklatka z kolażem</title>
+  </head>
+  <body>
+    <template>
+      <div id="root" data-composition-id="stopklatka-kolaz" data-duration="2" data-fps="30">
+        <style>
+          #root { position: absolute; inset: 0; pointer-events: none; }
+          .sk-clip { position: absolute; inset: 0; }
+          /* ramka: papier wokół kadru, dół szerszy jak w zdjęciu z albumu (podpis nad strefą UI) */
+          .sk-ramka { position: absolute; inset: 0; border-style: solid; border-color: var(--tlo-jasne, #f6efe9); border-width: 150px 70px 470px 70px; box-shadow: inset 0 0 0 3px rgba(0, 0, 0, 0.08), inset 0 10px 30px rgba(0, 0, 0, 0.18); }
+          .sk-tasma { position: absolute; width: 230px; height: 64px; background: rgba(215, 189, 137, 0.72); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15); }
+          .sk-ta { top: 112px; left: 120px; transform: rotate(-9deg); }
+          .sk-tb { top: 1420px; right: 120px; transform: rotate(7deg); }
+          .sk-podpis { position: absolute; left: 60px; right: 140px; top: 1475px; text-align: center; font-family: var(--font-naglowki, "Playfair Display"), serif; font-style: italic; font-weight: 700; font-size: 62px; color: var(--tekst, #2b2321); }
+          .sk-blysk { position: absolute; inset: 0; background: #fff; opacity: 0; }
+        </style>
+        <div id="stopklatka-kolaz-clip" class="clip sk-clip" data-start="0" data-duration="2" data-track-index="0">
+          <div id="stopklatka-kolaz-ramka" class="sk-ramka"></div>
+          <div id="stopklatka-kolaz-ta" class="sk-tasma sk-ta"></div>
+          <div id="stopklatka-kolaz-tb" class="sk-tasma sk-tb"></div>
+          <div id="stopklatka-kolaz-podpis" class="sk-podpis"></div>
+          <div id="stopklatka-kolaz-blysk" class="sk-blysk"></div>
+        </div>
+        <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+        <script>
+          (function () {
+            var ID = "stopklatka-kolaz";
+            var $ = function (s) { return document.getElementById(ID + "-" + s); };
+            var D = parseFloat($("clip").getAttribute("data-duration")) || 2;
+            var v = window.__hyperframes && window.__hyperframes.getVariables ? window.__hyperframes.getVariables() : {};
+            $("podpis").textContent = v.podpis == null ? "ten moment" : String(v.podpis);
+            var blysk = !(v.blysk === false || v.blysk === "false");
+            var RUCH = (function () { var cs = getComputedStyle(document.documentElement), g = function (n, d) { var v = (cs.getPropertyValue(n) || "").trim().replace(/^["']|["']$/g, ""); return v || d; }; return { we: g("--ruch-wejscie", "power2.out"), wy: g("--ruch-wyjscie", "power2.in"), ak: g("--ruch-akcent", "back.out(2)"), pl: g("--ruch-plynny", "power2.inOut") }; })(); // styl ruchu marki (zloz: --ruch-*)
+            var tl = gsap.timeline({ paused: true });
+            if (blysk) tl.fromTo($("blysk"), { opacity: 0.85 }, { opacity: 0, duration: 0.3, ease: "power2.out" }, 0);
+            tl.fromTo($("ramka"), { opacity: 0, scale: 1.06 }, { opacity: 1, scale: 1, duration: 0.3, ease: RUCH.we }, 0.05);
+            tl.fromTo($("ta"), { opacity: 0, scale: 1.4 }, { opacity: 1, scale: 1, duration: 0.22, ease: RUCH.ak }, 0.25);
+            tl.fromTo($("tb"), { opacity: 0, scale: 1.4 }, { opacity: 1, scale: 1, duration: 0.22, ease: RUCH.ak }, 0.35);
+            tl.fromTo($("podpis"), { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.3, ease: RUCH.we }, 0.45);
+            var out = Math.max(0.9, D - 0.25);
+            tl.to([$("ramka"), $("ta"), $("tb"), $("podpis")], { opacity: 0, duration: 0.22, ease: RUCH.wy }, out);
+            window.__timelines = window.__timelines || {};
+            window.__timelines[ID] = tl;
+          })();
+        </script>
+      </div>
+    </template>
+  </body>
+</html>

@@ -1,0 +1,111 @@
+<!doctype html>
+<!--
+  zaznacz-detal: odręczne kółko, strzałka albo podkreślenie rysuje się w punkcie kadru (jak flamastrem po ekranie),
+  z krótkim podpisem. Do pokazania detalu: łuk brwi, końcówka rzęsy, zgrubienie na pięcie, linia wkładki.
+  Mechanika z bloków katalogu HyperFrames hw-callout-circle, hw-arrow i hw-underline (npx hyperframes add …):
+  lekko drżąca linia rysowana kreską (stroke-dashoffset), kółko zachodzi na siebie jak przy rysowaniu ręką.
+  Zmiany: pion 1080x1920, kolory i fonty marki, podpis trzymany w safe zone, polskie teksty, zmienne.
+  Inny wygląd niż efekt-ae (ramka i strzałka czyste, techniczne): tu styl odręczny.
+  Zmienne: ksztalt (kolko|strzalka|podkreslenie), x, y (środek detalu w px kadru 1080x1920), szerokosc (px),
+           tekst (podpis, może być pusty), kolor (akcent|bialy|zloto)
+-->
+<html
+  lang="pl"
+  data-composition-id="zaznacz-detal"
+  data-composition-duration="3"
+  data-composition-variables='[
+    {"id":"ksztalt","type":"enum","label":"Kształt","default":"kolko","options":[{"value":"kolko","label":"Kółko"},{"value":"strzalka","label":"Strzałka"},{"value":"podkreslenie","label":"Podkreślenie"}]},
+    {"id":"x","type":"number","label":"Detal: x (px)","default":540,"min":0,"max":1080,"step":1},
+    {"id":"y","type":"number","label":"Detal: y (px)","default":900,"min":0,"max":1920,"step":1},
+    {"id":"szerokosc","type":"number","label":"Szerokość (px)","default":320,"min":80,"max":900,"step":10},
+    {"id":"tekst","type":"string","label":"Podpis","default":"tu jest różnica"},
+    {"id":"kolor","type":"enum","label":"Kolor","default":"bialy","options":[{"value":"akcent","label":"Akcent"},{"value":"bialy","label":"Biały"},{"value":"zloto","label":"Złoto"}]}
+  ]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Zaznacz detal</title>
+  </head>
+  <body>
+    <template>
+      <div id="root" data-composition-id="zaznacz-detal" data-duration="3" data-fps="30">
+        <style>
+          #root { position: absolute; inset: 0; pointer-events: none; }
+          .zd-clip { position: absolute; inset: 0; }
+          .zd-svg { position: absolute; inset: 0; width: 1080px; height: 1920px; overflow: visible; }
+          .zd-linia { fill: none; stroke-width: 12; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.35)); }
+          .zd-podpis { position: absolute; font-family: var(--font-naglowki, "Playfair Display"), serif; font-style: italic; font-weight: 700; font-size: 54px; line-height: 1.1; white-space: nowrap; text-shadow: 0 3px 12px rgba(0, 0, 0, 0.45); }
+        </style>
+        <div id="zaznacz-detal-clip" class="clip zd-clip" data-start="0" data-duration="3" data-track-index="0">
+          <svg id="zaznacz-detal-svg" class="zd-svg" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg">
+            <path id="zaznacz-detal-linia" class="zd-linia" d="M0 0" />
+            <path id="zaznacz-detal-grot" class="zd-linia" d="M0 0" />
+          </svg>
+          <div id="zaznacz-detal-podpis" class="zd-podpis"></div>
+        </div>
+        <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+        <script>
+          (function () {
+            var ID = "zaznacz-detal";
+            var $ = function (s) { return document.getElementById(ID + "-" + s); };
+            var D = parseFloat($("clip").getAttribute("data-duration")) || 3;
+            var v = window.__hyperframes && window.__hyperframes.getVariables ? window.__hyperframes.getVariables() : {};
+            var num = function (x, d) { x = Number(x); return isFinite(x) ? x : d; };
+            var X = num(v.x, 540), Y = num(v.y, 900), W = Math.max(80, num(v.szerokosc, 320));
+            var ksztalt = v.ksztalt || "kolko";
+            var kolor = { akcent: "var(--akcent, #b07a6e)", zloto: "var(--zloto-jasne, #d7bd89)" }[v.kolor] || "var(--bialy, #fff)";
+            $("linia").style.stroke = kolor; $("grot").style.stroke = kolor; $("podpis").style.color = kolor;
+            // drżenie ręki: stałe (deterministyczne) wychylenia z sinusów
+            var drz = function (i) { return Math.sin(i * 1.7) * 3 + Math.sin(i * 0.53) * 4; };
+            var d = "", grot = "";
+            if (ksztalt === "strzalka") {
+              // strzałka przychodzi z góry z boku i kończy tuż przy detalu
+              var bok = X > 540 ? -1 : 1, sx = X + bok * W * 0.9, sy = Y - W * 0.75, ex = X + bok * 26, ey = Y - 30;
+              var cx = (sx + ex) / 2 + bok * W * 0.25, cy = sy + (ey - sy) * 0.15;
+              d = "M" + sx + " " + sy + " Q" + cx + " " + cy + " " + ex + " " + ey;
+              var kat = Math.atan2(ey - cy, ex - cx), L = 44;
+              grot = "M" + (ex - L * Math.cos(kat - 0.5)) + " " + (ey - L * Math.sin(kat - 0.5)) + " L" + ex + " " + ey + " L" + (ex - L * Math.cos(kat + 0.5)) + " " + (ey - L * Math.sin(kat + 0.5));
+              var px = sx, py = sy - 70;
+            } else if (ksztalt === "podkreslenie") {
+              var n = 28, x0 = X - W / 2;
+              for (var i = 0; i <= n; i++) { var t = i / n; d += (i ? " L" : "M") + (x0 + t * W).toFixed(1) + " " + (Y + Math.sin(t * Math.PI * 3) * 9 + drz(i) * 0.6).toFixed(1); }
+              var px = X - W / 2, py = Y + 40;
+            } else {
+              // kółko: elipsa z drżeniem, 1,12 obrotu (koniec zachodzi na początek)
+              var rx = W / 2, ry = W * 0.36, n = 64;
+              for (var i = 0; i <= n; i++) {
+                var a = -2.2 + (i / n) * Math.PI * 2 * 1.12, r = 1 + drz(i) / 120 + (i / n) * 0.06;
+                d += (i ? " L" : "M") + (X + Math.cos(a) * rx * r).toFixed(1) + " " + (Y + Math.sin(a) * ry * r).toFixed(1);
+              }
+              var px = X - W / 2, py = Y - ry - 130;
+            }
+            $("linia").setAttribute("d", d);
+            $("grot").setAttribute("d", grot || "M0 0");
+            if (!grot) $("grot").style.display = "none";
+            var tekst = v.tekst == null ? "tu jest różnica" : String(v.tekst);
+            $("podpis").textContent = tekst;
+            // podpis w safe zone: 220 px góra, 420 px dół, 140 px prawo, 60 px lewo
+            var szer = Math.min(880, tekst.length * 27);
+            px = Math.max(60, Math.min(1080 - 140 - szer, px));
+            py = Math.max(220, Math.min(1920 - 420 - 70, py));
+            $("podpis").style.left = px + "px"; $("podpis").style.top = py + "px";
+            var RUCH = (function () { var cs = getComputedStyle(document.documentElement), g = function (n, d) { var v = (cs.getPropertyValue(n) || "").trim().replace(/^["']|["']$/g, ""); return v || d; }; return { we: g("--ruch-wejscie", "power2.out"), wy: g("--ruch-wyjscie", "power2.in"), ak: g("--ruch-akcent", "back.out(2)"), pl: g("--ruch-plynny", "power2.inOut") }; })(); // styl ruchu marki (zloz: --ruch-*)
+            var tl = gsap.timeline({ paused: true });
+            var dl = $("linia").getTotalLength ? $("linia").getTotalLength() : 2000;
+            tl.fromTo($("linia"), { strokeDasharray: dl, strokeDashoffset: dl }, { strokeDashoffset: 0, duration: Math.min(0.8, D * 0.35), ease: RUCH.pl }, 0.1);
+            if (grot) {
+              var dg = $("grot").getTotalLength ? $("grot").getTotalLength() : 120;
+              tl.fromTo($("grot"), { strokeDasharray: dg, strokeDashoffset: dg }, { strokeDashoffset: 0, duration: 0.2, ease: RUCH.we }, 0.1 + Math.min(0.8, D * 0.35));
+            }
+            tl.fromTo($("podpis"), { opacity: 0, y: 12 }, { opacity: tekst ? 1 : 0, y: 0, duration: 0.35, ease: RUCH.we }, 0.55);
+            var out = Math.max(1.2, D - 0.35);
+            tl.to([$("svg"), $("podpis")], { opacity: 0, duration: 0.3, ease: RUCH.wy }, out);
+            tl.set([$("svg"), $("podpis")], { visibility: "hidden" }, Math.min(D - 0.01, out + 0.31));
+            window.__timelines = window.__timelines || {};
+            window.__timelines[ID] = tl;
+          })();
+        </script>
+      </div>
+    </template>
+  </body>
+</html>

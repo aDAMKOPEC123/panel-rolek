@@ -67,6 +67,50 @@ export const FUNKCJE = [
     daje: "gdy nagrasz poziomo, pion sam ustawi się na twarzy albo akcji", nagraj: "najlepiej pion; poziomo tylko szeroki plan gabinetu", pole: "normalizuj (kadr_pion)" },
 ];
 
+// Sceny z szablonów przerobionych z bloków rejestru HyperFrames (04_SZABLONY_HF/compositions, oryginały w _katalog).
+// Nic nie trzeba nagrywać: to sceny w rolka.json -> sceny[] {szablon, start, czas, dane}. Nie są w FUNKCJE (enum pod_funkcje).
+// Nowy szablon z rejestru: dopisz go tu (rola, kiedy, dane, czas), wtedy agenci zaczną go proponować.
+export const SZABLONY_SCEN = [
+  { szablon: "pytanie-dm", nazwa: "Pytanie z wiadomości", rola: "hook", czas: "4-5 s",
+    kiedy: "rolka odpowiada na pytanie, które klientki naprawdę zadają; pytanie w DM zatrzymuje kciuk lepiej niż sam tytuł",
+    dane: "nadawca, wiadomosci (k:pytanie|j:odpowiedź), pozycja gora|srodek" },
+  { szablon: "hook-podmiana", nazwa: "Hook z podmienianym słowem", rola: "hook", czas: "2,5-3 s",
+    kiedy: "hook typu „mit czy fakt”, „to nie jest X, to Y”: jedno słowo przewija się, ostatnie zostaje",
+    dane: "tekst ({} = miejsce na słowo, | = nowa linia), slowa (oddziel |, ostatnie zostaje), pozycja, tlo pigulka|brak" },
+  { szablon: "liczba-kontekst", nazwa: "Liczba, potem wyjaśnienie", rola: "wartosc", czas: "3-4 s",
+    kiedy: "pada konkretna liczba (ile trzyma, ile trwa, po ilu zabiegach); najpierw sama liczba, potem zdanie; bez obietnic, pisz „zwykle”, „u większości”",
+    dane: "liczba, jednostka, tekst, tlo karta|plansza" },
+  { szablon: "notatka-telefon", nazwa: "Notatka w telefonie", rola: "wartosc", czas: "4-6 s",
+    kiedy: "zalecenia po zabiegu, co zabrać, krótka ściąga; tekst pisze się jak w notatkach",
+    dane: "tytul, tekst (| = nowa linia, do 6), pozycja gora|srodek" },
+  { szablon: "lista-ptaszki", nazwa: "Lista z ptaszkami na kartce", rola: "wartosc", czas: "4-6 s",
+    kiedy: "przygotowanie do wizyty, „3 znaki, że…”; luźniejsza, notesowa odmiana lista-krokow",
+    dane: "tytul, punkty (oddziel |, do 5), pozycja gora|srodek" },
+  { szablon: "opinia-klientki", nazwa: "Opinia klientki z gwiazdkami", rola: "dowod", czas: "3-4 s",
+    kiedy: "przed CTA albo po efekcie, TYLKO z prawdziwą opinią (Booksy, Google, wiadomość) za zgodą autorki, dosłownie i bez nazwiska",
+    dane: "cytat, podpis, gwiazdki 1-5, zrodlo, pozycja gora|srodek" },
+  { szablon: "zaznacz-detal", nazwa: "Odręczne zaznaczenie detalu", rola: "czytelnosc", czas: "2-3 s",
+    kiedy: "trzeba pokazać mały detal na spokojnym kadrze (łuk brwi, końcówka rzęsy, linia wkładki); styl odręczny, efekt-ae ramka/strzalka to wersja czysta",
+    dane: "ksztalt kolko|strzalka|podkreslenie, x, y (px kadru 1080x1920), szerokosc, tekst, kolor akcent|bialy|zloto" },
+  { szablon: "dymek", nazwa: "Dymek z myślą", rola: "akcent", czas: "2-3 s",
+    kiedy: "żartobliwa myśl klientki albo wtrącony komentarz przy osobie w kadrze; najwyżej raz na rolkę",
+    dane: "tekst (krótko, *słowo* = akcent), x, y (środek dymka), ogonek lewo|prawo|dol" },
+  { szablon: "stopklatka-kolaz", nazwa: "Stopklatka jak zdjęcie z albumu", rola: "akcent", czas: "1,5-2 s",
+    kiedy: "razem ze stopklatką ujęcia (stopklatka) albo na zdjęciu efektu: błysk, papierowa ramka, taśma, podpis",
+    dane: "podpis, blysk true|false" },
+  { szablon: "przejscie-atrament", nazwa: "Przejście: atrament", rola: "przejscie", czas: "1-1,4 s",
+    kiedy: "między etapami albo przed odsłonięciem efektu; scena na cięciu, start = cięcie − czas/2",
+    dane: "kolor akcent|nude|granat" },
+  { szablon: "przejscie-kreski", nazwa: "Przejście: pociągnięcia pędzla", rola: "przejscie", czas: "1-1,4 s",
+    kiedy: "lżejsze, „ręczne” przejście między częściami rolki; scena na cięciu, start = cięcie − czas/2",
+    dane: "kolor akcent|nude|granat" },
+];
+
+/** Ściąga szablonów scen do promptów (role: hook, wartosc, dowod, czytelnosc, akcent, przejscie). */
+export function szablonyDoPromptu() {
+  return SZABLONY_SCEN.map((s) => `- ${s.szablon} (${s.nazwa}; rola: ${s.rola}; ${s.czas}): ${s.kiedy}. DANE: ${s.dane}.`).join("\n");
+}
+
 // Przedmioty z gabinetu, które SAM 3 umie znaleźć po angielskiej nazwie. Klucz = początek polskiego słowa (łapie odmianę:
 // wkładka, wkładki, wkładkę), wartość = pojęcie dla SAM 3. Części ciała celowo pominięte (twarz i brwi robi mapa twarzy).
 export const PRZEDMIOTY = [
@@ -123,7 +167,8 @@ export const funkcjaPanelu = (id) => MAPA[id] || NARZEDZIA_PANELU.find((f) => f.
 
 /** Krótka ściąga do promptów agentów (scenarzystka, reżyseria, autopilot, recenzentka). */
 export function katalogDoPromptu() {
-  return FUNKCJE.map((f) => `- ${f.id} (${f.nazwa}; podnosi: ${f.poprawia.join(", ")}): ${f.daje}. NAGRAJ: ${f.nagraj}.`).join("\n");
+  return FUNKCJE.map((f) => `- ${f.id} (${f.nazwa}; podnosi: ${f.poprawia.join(", ")}): ${f.daje}. NAGRAJ: ${f.nagraj}.`).join("\n")
+    + `\nSCENY Z SZABLONÓW (bez nagrywania, rolka.json -> sceny[] {szablon, start, czas, dane}; to nie są funkcje do pod_funkcje):\n${szablonyDoPromptu()}`;
 }
 
 const zawiera = (t, re) => re.test(String(t || "").toLowerCase());

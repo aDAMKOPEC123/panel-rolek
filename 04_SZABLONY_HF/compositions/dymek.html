@@ -1,0 +1,94 @@
+<!doctype html>
+<!--
+  dymek: odręczny dymek z myślą albo komentarzem przy postaci (obrys rysuje się, wypełnienie pojawia się, tekst wskakuje).
+  Dobre na „co myśli klientka”, żartobliwy komentarz, szybką wtrąconą uwagę. Mechanika z bloku katalogu HyperFrames
+  hw-text-cloud (npx hyperframes add hw-text-cloud): obrys rysowany kreską, papierowe wypełnienie, ogonek w stronę osoby.
+  Zmiany: pion 1080x1920, kolory i fonty marki, dymek trzymany w safe zone, polskie teksty, zmienne.
+  Zmienne: tekst (krótko, do ok. 40 znaków; | = nowa linia), x, y (środek dymka w px), ogonek (lewo|prawo|dol)
+-->
+<html
+  lang="pl"
+  data-composition-id="dymek"
+  data-composition-duration="3"
+  data-composition-variables='[
+    {"id":"tekst","type":"string","label":"Tekst w dymku","default":"serio, tylko 20 minut?"},
+    {"id":"x","type":"number","label":"Środek dymka: x (px)","default":560,"min":0,"max":1080,"step":1},
+    {"id":"y","type":"number","label":"Środek dymka: y (px)","default":520,"min":0,"max":1920,"step":1},
+    {"id":"ogonek","type":"enum","label":"Ogonek","default":"dol","options":[{"value":"lewo","label":"W lewo w dół"},{"value":"prawo","label":"W prawo w dół"},{"value":"dol","label":"W dół"}]}
+  ]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Dymek</title>
+  </head>
+  <body>
+    <template>
+      <div id="root" data-composition-id="dymek" data-duration="3" data-fps="30">
+        <style>
+          #root { position: absolute; inset: 0; pointer-events: none; }
+          .dy-clip { position: absolute; inset: 0; }
+          .dy-wrap { position: absolute; width: 620px; height: 330px; }
+          .dy-svg { position: absolute; inset: 0; width: 620px; height: 330px; overflow: visible; filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.25)); }
+          .dy-wyp { fill: var(--bialy, #fff); }
+          .dy-obrys { fill: none; stroke: var(--tekst, #2b2321); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+          .dy-tekst { position: absolute; left: 50px; right: 50px; top: 46px; height: 190px; display: flex; align-items: center; justify-content: center; text-align: center;
+            font-family: var(--font-naglowki, "Playfair Display"), serif; font-weight: 700; font-size: 50px; line-height: 1.15; color: var(--tekst, #2b2321); }
+          .dy-tekst em { font-style: normal; color: var(--akcent, #b07a6e); }
+        </style>
+        <div id="dymek-clip" class="clip dy-clip" data-start="0" data-duration="3" data-track-index="0">
+          <div id="dymek-wrap" class="dy-wrap">
+            <svg id="dymek-svg" class="dy-svg" viewBox="0 0 620 330" xmlns="http://www.w3.org/2000/svg">
+              <path id="dymek-wyp" class="dy-wyp" d="M0 0" />
+              <path id="dymek-obrys" class="dy-obrys" d="M0 0" />
+            </svg>
+            <div id="dymek-tekst" class="dy-tekst"></div>
+          </div>
+        </div>
+        <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+        <script>
+          (function () {
+            var ID = "dymek";
+            var $ = function (s) { return document.getElementById(ID + "-" + s); };
+            var D = parseFloat($("clip").getAttribute("data-duration")) || 3;
+            var v = window.__hyperframes && window.__hyperframes.getVariables ? window.__hyperframes.getVariables() : {};
+            var esc = function (t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
+            var num = function (x, d) { x = Number(x); return isFinite(x) ? x : d; };
+            var tekst = v.tekst == null ? "serio, tylko 20 minut?" : String(v.tekst);
+            $("tekst").innerHTML = esc(tekst).replace(/\*([^*]+)\*/g, "<em>$1</em>").replace(/\|/g, "<br>");
+            // dymek 620x330 w safe zone (góra 220, dół 420, prawo 140, lewo 60)
+            var X = num(v.x, 560), Y = num(v.y, 520);
+            var L = Math.max(60, Math.min(1080 - 140 - 620, X - 310)), T = Math.max(220, Math.min(1920 - 420 - 330, Y - 165));
+            $("wrap").style.left = L + "px"; $("wrap").style.top = T + "px";
+            // kształt: zaokrąglony owal z lekkim drżeniem + ogonek
+            var og = v.ogonek || "dol", cx = 310, cy = 140, rx = 290, ry = 120, n = 72, pkt = [];
+            var ogA = og === "lewo" ? 2.2 : og === "prawo" ? 0.95 : 1.57;
+            for (var i = 0; i < n; i++) {
+              var a = (i / n) * Math.PI * 2, r = 1 + Math.sin(i * 1.3) * 0.008 + Math.sin(i * 0.4) * 0.012;
+              var dA = Math.abs(Math.atan2(Math.sin(a - ogA), Math.cos(a - ogA)));
+              if (dA < 0.13) {
+                // ogonek: szpic wychodzący z owalu w stronę osoby
+                if (!pkt.ogonek) { pkt.ogonek = true; var tx = cx + Math.cos(ogA) * rx * 1.05 + (og === "lewo" ? -70 : og === "prawo" ? 70 : 0), ty = cy + Math.sin(ogA) * ry + 85; pkt.push([tx, ty]); }
+                continue;
+              }
+              pkt.push([cx + Math.cos(a) * rx * r, cy + Math.sin(a) * ry * r]);
+            }
+            var d = pkt.map(function (p, i) { return (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1); }).join(" ") + " Z";
+            $("wyp").setAttribute("d", d); $("obrys").setAttribute("d", d);
+            var RUCH = (function () { var cs = getComputedStyle(document.documentElement), g = function (n, d) { var v = (cs.getPropertyValue(n) || "").trim().replace(/^["']|["']$/g, ""); return v || d; }; return { we: g("--ruch-wejscie", "power2.out"), wy: g("--ruch-wyjscie", "power2.in"), ak: g("--ruch-akcent", "back.out(2)"), pl: g("--ruch-plynny", "power2.inOut") }; })(); // styl ruchu marki (zloz: --ruch-*)
+            var tl = gsap.timeline({ paused: true });
+            var dl = $("obrys").getTotalLength ? $("obrys").getTotalLength() : 1800;
+            tl.fromTo($("wrap"), { scale: 0.7, opacity: 0, transformOrigin: "50% 100%" }, { scale: 1, opacity: 1, duration: 0.4, ease: RUCH.ak }, 0);
+            tl.fromTo($("obrys"), { strokeDasharray: dl, strokeDashoffset: dl }, { strokeDashoffset: 0, duration: 0.55, ease: RUCH.pl }, 0.05);
+            tl.fromTo($("wyp"), { opacity: 0 }, { opacity: 1, duration: 0.3, ease: RUCH.we }, 0.25);
+            tl.fromTo($("tekst"), { opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1, duration: 0.3, ease: RUCH.ak }, 0.45);
+            var out = Math.max(1.2, D - 0.35);
+            tl.to($("wrap"), { scale: 0.85, opacity: 0, duration: 0.3, ease: RUCH.wy }, out);
+            tl.set($("wrap"), { visibility: "hidden" }, Math.min(D - 0.01, out + 0.31));
+            window.__timelines = window.__timelines || {};
+            window.__timelines[ID] = tl;
+          })();
+        </script>
+      </div>
+    </template>
+  </body>
+</html>

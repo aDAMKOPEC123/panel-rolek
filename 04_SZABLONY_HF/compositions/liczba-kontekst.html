@@ -1,0 +1,90 @@
+<!doctype html>
+<!--
+  liczba-kontekst: najpierw sama liczba na cały ekran („6 tygodni”, „20 minut”), potem kamera odjeżdża, liczba maleje
+  i pojawia się zdanie, które ją wyjaśnia. Dobre na „ile trzyma”, „ile trwa”, „po ilu zabiegach”.
+  Bez obietnic: pisz „u większości klientek”, „zwykle”, nie „gwarantuję”.
+  Mechanika z bloku katalogu HyperFrames pull-back-reveal (npx hyperframes add pull-back-reveal): ciasny detal liczby,
+  potem jedno płynne oddalenie odsłania nagłówek.
+  Zmiany: pion 1080x1920, kolory i fonty marki, tekst w safe zone, polskie teksty, zmienne; liczba odlicza od zera.
+  Zmienne: liczba (np. „6”), jednostka (np. „tygodni”), tekst (zdanie pod spodem), tlo (plansza|karta)
+-->
+<html
+  lang="pl"
+  data-composition-id="liczba-kontekst"
+  data-composition-duration="3.5"
+  data-composition-variables='[
+    {"id":"liczba","type":"string","label":"Liczba","default":"6"},
+    {"id":"jednostka","type":"string","label":"Jednostka","default":"tygodni"},
+    {"id":"tekst","type":"string","label":"Zdanie pod liczbą","default":"tyle zwykle trzyma laminacja brwi"},
+    {"id":"tlo","type":"enum","label":"Tło","default":"karta","options":[{"value":"karta","label":"Karta na nagraniu"},{"value":"plansza","label":"Pełna plansza"}]}
+  ]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Liczba z kontekstem</title>
+  </head>
+  <body>
+    <template>
+      <div id="root" data-composition-id="liczba-kontekst" data-duration="3.5" data-fps="30">
+        <style>
+          #root { position: absolute; inset: 0; pointer-events: none; }
+          .lk-clip { position: absolute; inset: 0; }
+          .lk-plansza { position: absolute; inset: 0; background: var(--tlo-jasne, #f9f5f3); }
+          .lk-karta { position: absolute; left: 110px; width: 760px; top: 560px; height: 760px; border-radius: 48px; background: var(--bialy, #fff); box-shadow: 0 22px 60px rgba(20, 16, 14, 0.24); }
+          .lk-tresc { position: absolute; left: 110px; width: 760px; top: 560px; height: 760px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 50px; }
+          .lk-liczba { font-family: var(--font-naglowki, "Playfair Display"), serif; font-weight: 700; font-size: 300px; line-height: 0.95; color: var(--akcent, #b07a6e); }
+          .lk-jedn { font-family: var(--font-naglowki, "Playfair Display"), serif; font-weight: 700; font-size: 84px; color: var(--tekst, #2b2321); margin-top: 6px; }
+          .lk-kreska { width: 110px; height: 5px; border-radius: 3px; background: var(--akcent, #b07a6e); margin: 34px 0 30px; }
+          .lk-tekst { font-family: var(--font-tekst, "Montserrat"), sans-serif; font-weight: 500; font-size: 44px; line-height: 1.3; color: var(--tekst, #2b2321); }
+        </style>
+        <div id="liczba-kontekst-clip" class="clip lk-clip" data-start="0" data-duration="3.5" data-track-index="0">
+          <div id="liczba-kontekst-tlo" class="lk-karta"></div>
+          <div id="liczba-kontekst-tresc" class="lk-tresc">
+            <div id="liczba-kontekst-liczba" class="lk-liczba"></div>
+            <div id="liczba-kontekst-jedn" class="lk-jedn"></div>
+            <div id="liczba-kontekst-kreska" class="lk-kreska"></div>
+            <div id="liczba-kontekst-tekst" class="lk-tekst"></div>
+          </div>
+        </div>
+        <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+        <script>
+          (function () {
+            var ID = "liczba-kontekst";
+            var $ = function (s) { return document.getElementById(ID + "-" + s); };
+            var D = parseFloat($("clip").getAttribute("data-duration")) || 3.5;
+            var v = window.__hyperframes && window.__hyperframes.getVariables ? window.__hyperframes.getVariables() : {};
+            var liczba = v.liczba == null ? "6" : String(v.liczba);
+            $("jedn").textContent = v.jednostka == null ? "tygodni" : String(v.jednostka);
+            $("tekst").textContent = v.tekst == null ? "tyle zwykle trzyma laminacja brwi" : String(v.tekst);
+            if (v.tlo === "plansza") $("tlo").className = "lk-plansza";
+            $("liczba").textContent = liczba;
+            var m = liczba.match(/^(\D*)(\d+(?:[.,]\d+)?)(.*)$/);
+            var RUCH = (function () { var cs = getComputedStyle(document.documentElement), g = function (n, d) { var v = (cs.getPropertyValue(n) || "").trim().replace(/^["']|["']$/g, ""); return v || d; }; return { we: g("--ruch-wejscie", "power2.out"), wy: g("--ruch-wyjscie", "power2.in"), ak: g("--ruch-akcent", "back.out(2)"), pl: g("--ruch-plynny", "power2.inOut") }; })(); // styl ruchu marki (zloz: --ruch-*)
+            var tl = gsap.timeline({ paused: true });
+            tl.fromTo($("tlo"), { opacity: 0 }, { opacity: 1, duration: 0.3, ease: RUCH.we }, 0);
+            // 1) ciasno: sama liczba, duża, odlicza od zera
+            tl.fromTo($("tresc"), { scale: 1.9, y: 330 }, { scale: 1.9, y: 330, duration: 0.01 }, 0);
+            tl.fromTo([$("jedn"), $("kreska"), $("tekst")], { opacity: 0 }, { opacity: 0, duration: 0.01 }, 0);
+            tl.fromTo($("liczba"), { opacity: 0 }, { opacity: 1, duration: 0.25, ease: RUCH.we }, 0.1);
+            if (m) {
+              var cel = parseFloat(m[2].replace(",", ".")), dziesietne = (m[2].split(/[.,]/)[1] || "").length, o = { n: 0 };
+              tl.to(o, { n: cel, duration: Math.min(0.9, D * 0.28), ease: "power2.out", onUpdate: function () {
+                $("liczba").textContent = m[1] + (dziesietne ? o.n.toFixed(dziesietne).replace(".", m[2].indexOf(",") >= 0 ? "," : ".") : Math.round(o.n)) + m[3];
+              } }, 0.1);
+            }
+            // 2) oddalenie: liczba maleje, wchodzi jednostka i zdanie
+            var odjazd = Math.min(1.1, D * 0.32);
+            tl.to($("tresc"), { scale: 1, y: 0, duration: 0.7, ease: RUCH.pl }, odjazd);
+            tl.to($("jedn"), { opacity: 1, duration: 0.35, ease: RUCH.we }, odjazd + 0.3);
+            tl.fromTo($("kreska"), { scaleX: 0 }, { opacity: 1, scaleX: 1, duration: 0.35, ease: RUCH.pl, immediateRender: false }, odjazd + 0.45);
+            tl.fromTo($("tekst"), { y: 14 }, { opacity: 1, y: 0, duration: 0.4, ease: RUCH.we, immediateRender: false }, odjazd + 0.55);
+            var out = Math.max(odjazd + 1.1, D - 0.35);
+            tl.to([$("tlo"), $("tresc")], { opacity: 0, duration: 0.3, ease: RUCH.wy }, out);
+            window.__timelines = window.__timelines || {};
+            window.__timelines[ID] = tl;
+          })();
+        </script>
+      </div>
+    </template>
+  </body>
+</html>

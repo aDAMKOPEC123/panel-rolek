@@ -1,0 +1,66 @@
+<!doctype html>
+<!--
+  przejscie-kreski: grube, odręczne pociągnięcia pędzla zamalowują kadr jedno po drugim, a potem znikają w tej samej
+  kolejności i odsłaniają następne ujęcie. Kładź jako scenę na cięciu: start = cięcie − czas/2.
+  Mechanika z bloku katalogu HyperFrames hw-scribble-transition (npx hyperframes add hw-scribble-transition):
+  pasy bazgrołów narastają do pełnego zakrycia, potem ustępują.
+  Zmiany: pion 1080x1920, kolory marki, zakrycie w połowie, zmienne.
+  Zmienne: kolor (akcent|nude|granat)
+-->
+<html
+  lang="pl"
+  data-composition-id="przejscie-kreski"
+  data-composition-duration="1.2"
+  data-composition-variables='[
+    {"id":"kolor","type":"enum","label":"Kolor","default":"nude","options":[{"value":"akcent","label":"Akcent"},{"value":"nude","label":"Nude"},{"value":"granat","label":"Granat"}]}
+  ]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Przejście: kreski</title>
+  </head>
+  <body>
+    <template>
+      <div id="root" data-composition-id="przejscie-kreski" data-duration="1.2" data-fps="30">
+        <style>
+          #root { position: absolute; inset: 0; pointer-events: none; }
+          .pk-clip { position: absolute; inset: 0; }
+          .pk-svg { position: absolute; inset: 0; width: 1080px; height: 1920px; }
+          .pk-svg path { fill: none; stroke-width: 400; stroke-linecap: round; }
+        </style>
+        <div id="przejscie-kreski-clip" class="clip pk-clip" data-start="0" data-duration="1.2" data-track-index="0">
+          <svg id="przejscie-kreski-svg" class="pk-svg" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg"></svg>
+        </div>
+        <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+        <script>
+          (function () {
+            var ID = "przejscie-kreski";
+            var $ = function (s) { return document.getElementById(ID + "-" + s); };
+            var D = parseFloat($("clip").getAttribute("data-duration")) || 1.2;
+            var v = window.__hyperframes && window.__hyperframes.getVariables ? window.__hyperframes.getVariables() : {};
+            var k = { akcent: ["var(--akcent, #b07a6e)", "var(--akcent-2, #8c6b5d)"], granat: ["var(--granat, #0b4178)", "var(--tekst, #2b2321)"] }[v.kolor] || ["var(--nude, #f0e2db)", "var(--tlo-jasne, #f9f5f3)"];
+            // 8 ukośnych pasów od góry do dołu, każdy lekko falisty (stałe wartości: render powtarzalny)
+            var NS = "http://www.w3.org/2000/svg", svg = $("svg"), n = 8;
+            for (var i = 0; i < n; i++) {
+              var y = -120 + i * 300, w = i % 2 ? -1 : 1;
+              var p = document.createElementNS(NS, "path");
+              p.setAttribute("d", "M" + (w > 0 ? -250 : 1330) + " " + (y + 160) + " C " + (w > 0 ? 300 : 780) + " " + (y - 60) + ", " + (w > 0 ? 700 : 380) + " " + (y + 320) + ", " + (w > 0 ? 1330 : -250) + " " + (y + 80));
+              p.style.stroke = k[i % 2];
+              svg.appendChild(p);
+            }
+            var L = Array.prototype.slice.call(svg.children);
+            var RUCH = (function () { var cs = getComputedStyle(document.documentElement), g = function (n, d) { var v = (cs.getPropertyValue(n) || "").trim().replace(/^["']|["']$/g, ""); return v || d; }; return { we: g("--ruch-wejscie", "power2.out"), wy: g("--ruch-wyjscie", "power2.in"), ak: g("--ruch-akcent", "back.out(2)"), pl: g("--ruch-plynny", "power2.inOut") }; })(); // styl ruchu marki (zloz: --ruch-*)
+            var tl = gsap.timeline({ paused: true });
+            var pol = D / 2, krok = pol * 0.5 / n, dl = 1900;
+            L.forEach(function (p, i) {
+              tl.fromTo(p, { strokeDasharray: dl, strokeDashoffset: dl }, { strokeDashoffset: 0, duration: pol - i * krok, ease: "power2.in" }, i * krok);
+              tl.to(p, { strokeDashoffset: -dl, duration: pol - i * krok, ease: "power2.out" }, pol + i * krok * 0.5);
+            });
+            window.__timelines = window.__timelines || {};
+            window.__timelines[ID] = tl;
+          })();
+        </script>
+      </div>
+    </template>
+  </body>
+</html>

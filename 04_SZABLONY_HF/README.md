@@ -40,6 +40,17 @@ npm run podglad-szablonow      # z katalogu głównego: pełny podgląd przez ge
 | `moj-*` | własne animacje z panelu („✦ Animacja z opisu”): Claude pisze je według opisu, `<title>` = nazwa w panelu | zależnie od animacji | | Claude |
 | `ozdobniki` | cienkie złote łuki w rogach (+ akwarelowe plamy), bez tekstu | `rogi` ukos/wszystkie/gora, `akwarela`, `krycie` | | własny |
 | `kino` | kinowe otwarcie (czarne pasy 2.39:1 rozsuwają się w pełny kadr) + delikatne ziarno taśmy na całą rolkę, bez tekstu; scena od 0 na całą długość | `pasy_czas` (s, 0 = bez), `ziarno` (krycie, 0 = bez) | | własny |
+| `pytanie-dm` | pytanie klientki w DM i Twoja odpowiedź (hook) | `nadawca`, `wiadomosci` (`k:`/`j:`, oddziel `|`), `pozycja` gora/srodek | | message-thread-reveal z katalogu |
+| `hook-podmiana` | hook z jednym podmienianym słowem, ostatnie zostaje w akcencie | `tekst` (`{}` = słowo, `|` nowa linia), `slowa` (oddziel `|`), `pozycja`, `tlo` pigulka/brak | | kinetic-type-swap z katalogu |
+| `liczba-kontekst` | liczba na cały ekran, potem oddalenie i zdanie (bez obietnic) | `liczba`, `jednostka`, `tekst`, `tlo` karta/plansza | | pull-back-reveal z katalogu |
+| `notatka-telefon` | notatka jak w telefonie, pisanie z kursorem (zalecenia, ściąga) | `tytul`, `tekst` (`|` nowa linia), `pozycja` | | notes-reveal z katalogu |
+| `lista-ptaszki` | kartka z listą, ptaszki rysowane po kolei | `tytul`, `punkty` (oddziel `|`), `pozycja` | | marker-checklist-card z katalogu |
+| `opinia-klientki` | karta z gwiazdkami, cytatem i podpisem, TYLKO prawdziwe opinie za zgodą | `cytat`, `podpis`, `gwiazdki` 1-5, `zrodlo`, `pozycja` | | social-proof-card z katalogu |
+| `zaznacz-detal` | odręczne kółko, strzałka albo podkreślenie w punkcie kadru + podpis | `ksztalt` kolko/strzalka/podkreslenie, `x`, `y`, `szerokosc`, `tekst`, `kolor` akcent/bialy/zloto | | hw-callout-circle, hw-arrow, hw-underline z katalogu |
+| `dymek` | odręczny dymek z myślą przy osobie | `tekst` (`*akcent*`, `|`), `x`, `y`, `ogonek` lewo/prawo/dol | | hw-text-cloud z katalogu |
+| `stopklatka-kolaz` | błysk, papierowa ramka i taśma przy stopklatce + podpis | `podpis`, `blysk` | | freeze-frame-dressing z katalogu |
+| `przejscie-atrament` | plamy w kolorze marki zakrywają i odsłaniają kadr (scena na cięciu, start = cięcie − czas/2) | `kolor` akcent/nude/granat | | ink-bleed-reveal z katalogu |
+| `przejscie-kreski` | pociągnięcia pędzla zamalowują i odsłaniają kadr (scena na cięciu) | `kolor` akcent/nude/granat | | hw-scribble-transition z katalogu |
 | `watermark` | znak w rogu (dodawany automatycznie) | `tryb` tekst/obraz, `handle`, `krycie` | `znak` | własny |
 | `przejscie-swiatlo` | ciepły light leak na cięciu | | | organic-light-leak-overlay z katalogu |
 | `przejscie-flash` | miękki błysk na cięciu | | | editorial-flash-overlay z katalogu |

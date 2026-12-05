@@ -1,0 +1,86 @@
+<!doctype html>
+<!--
+  lista-ptaszki: kartka z odręczną listą; przy każdym punkcie rysuje się ptaszek. Luźniejsza, „notesowa” odmiana
+  lista-krokow: dobra na „co musisz wiedzieć przed zabiegiem”, „3 znaki, że…”, przygotowanie do wizyty.
+  Mechanika z bloku katalogu HyperFrames marker-checklist-card (npx hyperframes add marker-checklist-card):
+  papierowa karta lekko przekrzywiona, nagłówek z podkreśleniem markerem, ptaszki rysowane kreską po kolei.
+  Zmiany: pion 1080x1920, kolory i fonty marki, karta w safe zone, polskie teksty, zmienne.
+  Zmienne: tytul, punkty (oddziel |, do 5), pozycja (gora|srodek)
+-->
+<html
+  lang="pl"
+  data-composition-id="lista-ptaszki"
+  data-composition-duration="5"
+  data-composition-variables='[
+    {"id":"tytul","type":"string","label":"Tytuł","default":"Przed laminacją"},
+    {"id":"punkty","type":"string","label":"Punkty (oddziel |)","default":"bez henny 2 tygodnie|brwi nie depilowane|przyjdź bez makijażu"},
+    {"id":"pozycja","type":"enum","label":"Pozycja","default":"gora","options":[{"value":"gora","label":"Góra"},{"value":"srodek","label":"Środek"}]}
+  ]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Lista z ptaszkami</title>
+  </head>
+  <body>
+    <template>
+      <div id="root" data-composition-id="lista-ptaszki" data-duration="5" data-fps="30">
+        <style>
+          #root { position: absolute; inset: 0; pointer-events: none; font-family: var(--font-tekst, "Montserrat"), sans-serif; }
+          .lp-clip { position: absolute; inset: 0; }
+          .lp-karta { position: absolute; left: 110px; width: 760px; padding: 50px 54px 46px; border-radius: 18px; background: #fffaf0;
+            background-image: repeating-linear-gradient(transparent 0 78px, rgba(0, 0, 0, 0.05) 78px 80px); box-shadow: 0 22px 60px rgba(20, 16, 14, 0.26); transform: rotate(-2deg); }
+          .lp-gora { top: 250px; }
+          .lp-srodek { top: 560px; }
+          .lp-tytul { position: relative; display: inline-block; font-family: var(--font-naglowki, "Playfair Display"), serif; font-weight: 700; font-size: 60px; color: var(--tekst, #2b2321); margin-bottom: 30px; }
+          .lp-podkr { position: absolute; left: -6px; right: -6px; bottom: -10px; height: 24px; overflow: visible; }
+          .lp-podkr path { fill: none; stroke: var(--akcent, #b07a6e); stroke-width: 8; stroke-linecap: round; opacity: 0.85; }
+          .lp-pkt { display: flex; align-items: center; gap: 24px; min-height: 80px; font-size: 40px; font-weight: 500; color: var(--tekst, #2b2321); }
+          .lp-ramka { width: 50px; height: 50px; flex-shrink: 0; position: relative; }
+          .lp-ramka rect { fill: none; stroke: var(--tekst-2, #6a7a8b); stroke-width: 4; }
+          .lp-ramka path { fill: none; stroke: var(--akcent, #b07a6e); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+        </style>
+        <div id="lista-ptaszki-clip" class="clip lp-clip" data-start="0" data-duration="5" data-track-index="0">
+          <div id="lista-ptaszki-karta" class="lp-karta lp-gora">
+            <div class="lp-tytul"><span id="lista-ptaszki-tytul"></span>
+              <svg class="lp-podkr" viewBox="0 0 400 24" preserveAspectRatio="none"><path id="lista-ptaszki-podkr" d="M4 14 C 90 6, 200 20, 396 10" /></svg>
+            </div>
+            <div id="lista-ptaszki-lista"></div>
+          </div>
+        </div>
+        <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+        <script>
+          (function () {
+            var ID = "lista-ptaszki";
+            var $ = function (s) { return document.getElementById(ID + "-" + s); };
+            var D = parseFloat($("clip").getAttribute("data-duration")) || 5;
+            var v = window.__hyperframes && window.__hyperframes.getVariables ? window.__hyperframes.getVariables() : {};
+            var esc = function (t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
+            $("tytul").textContent = v.tytul == null ? "Przed laminacją" : String(v.tytul);
+            if (v.pozycja === "srodek") $("karta").className = "lp-karta lp-srodek";
+            var pkt = (v.punkty == null ? "bez henny 2 tygodnie|brwi nie depilowane|przyjdź bez makijażu" : String(v.punkty)).split("|").map(function (s) { return s.trim(); }).filter(Boolean).slice(0, 5);
+            $("lista").innerHTML = pkt.map(function (p, i) {
+              return '<div class="lp-pkt" id="' + ID + "-w" + i + '"><svg class="lp-ramka" viewBox="0 0 50 50"><rect x="3" y="3" width="44" height="44" rx="8"/>' +
+                '<path id="' + ID + "-p" + i + '" d="M10 26 L21 37 L42 9"/></svg><span>' + esc(p) + "</span></div>";
+            }).join("");
+            var RUCH = (function () { var cs = getComputedStyle(document.documentElement), g = function (n, d) { var v = (cs.getPropertyValue(n) || "").trim().replace(/^["']|["']$/g, ""); return v || d; }; return { we: g("--ruch-wejscie", "power2.out"), wy: g("--ruch-wyjscie", "power2.in"), ak: g("--ruch-akcent", "back.out(2)"), pl: g("--ruch-plynny", "power2.inOut") }; })(); // styl ruchu marki (zloz: --ruch-*)
+            var tl = gsap.timeline({ paused: true });
+            tl.fromTo($("karta"), { opacity: 0, y: 50, rotation: -6 }, { opacity: 1, y: 0, rotation: -2, duration: 0.5, ease: RUCH.we }, 0);
+            var dp = 420;
+            tl.fromTo($("podkr"), { strokeDasharray: dp, strokeDashoffset: dp }, { strokeDashoffset: 0, duration: 0.45, ease: RUCH.pl }, 0.35);
+            var okno = Math.max(0.45, (D - 1.5) / Math.max(1, pkt.length));
+            pkt.forEach(function (p, i) {
+              var t = 0.7 + i * okno;
+              tl.fromTo($("w" + i), { opacity: 0, x: -16 }, { opacity: 1, x: 0, duration: 0.3, ease: RUCH.we }, t);
+              tl.fromTo($("p" + i), { strokeDasharray: 50, strokeDashoffset: 50 }, { strokeDashoffset: 0, duration: 0.25, ease: RUCH.we }, t + 0.2);
+            });
+            var out = Math.max(1.6, D - 0.4);
+            tl.to($("karta"), { opacity: 0, y: -30, duration: 0.3, ease: RUCH.wy }, out);
+            tl.set($("karta"), { visibility: "hidden" }, Math.min(D - 0.01, out + 0.31));
+            window.__timelines = window.__timelines || {};
+            window.__timelines[ID] = tl;
+          })();
+        </script>
+      </div>
+    </template>
+  </body>
+</html>

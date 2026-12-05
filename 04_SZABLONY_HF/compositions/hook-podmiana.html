@@ -1,0 +1,89 @@
+<!doctype html>
+<!--
+  hook-podmiana: hook, w którym jedno słowo się podmienia (przewija w okienku), a reszta zdania stoi.
+  „Laminacja brwi to [mit / ściema / hit]”. Ostatnie słowo zostaje w kolorze akcentu.
+  Mechanika z bloku katalogu HyperFrames kinetic-type-swap (npx hyperframes add kinetic-type-swap):
+  stały tekst, w maskowanym okienku słowa przewijają się w górę, okienko dopasowuje szerokość.
+  Zmiany: pion 1080x1920, kolory i fonty marki, tekst w safe zone, polskie teksty, zmienne.
+  Zmienne: tekst ({} = miejsce na podmieniane słowo, | = nowa linia), slowa (oddziel |, ostatnie zostaje),
+           pozycja (gora|srodek), tlo (pigulka|brak)
+-->
+<html
+  lang="pl"
+  data-composition-id="hook-podmiana"
+  data-composition-duration="2.8"
+  data-composition-variables='[
+    {"id":"tekst","type":"string","label":"Tekst ({} = podmieniane słowo)","default":"Laminacja brwi|to {}"},
+    {"id":"slowa","type":"string","label":"Słowa do podmiany (|, ostatnie zostaje)","default":"mit|ściema|hit"},
+    {"id":"pozycja","type":"enum","label":"Pozycja","default":"gora","options":[{"value":"gora","label":"Góra"},{"value":"srodek","label":"Środek"}]},
+    {"id":"tlo","type":"enum","label":"Tło","default":"pigulka","options":[{"value":"pigulka","label":"Pigułka"},{"value":"brak","label":"Brak (cień)"}]}
+  ]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Hook z podmianą słowa</title>
+  </head>
+  <body>
+    <template>
+      <div id="root" data-composition-id="hook-podmiana" data-duration="2.8" data-fps="30">
+        <style>
+          #root { position: absolute; inset: 0; pointer-events: none; }
+          .hp-clip { position: absolute; inset: 0; }
+          .hp-box { position: absolute; left: 60px; right: 140px; display: flex; justify-content: center; }
+          .hp-gora { top: 300px; }
+          .hp-srodek { top: 780px; }
+          .hp-karta { padding: 30px 48px; border-radius: 48px; text-align: center; font-family: var(--font-naglowki, "Playfair Display"), serif; font-weight: 700; font-size: 92px; line-height: 1.12; color: var(--tekst, #2b2321); }
+          .hp-pigulka { background: var(--bialy, #fff); box-shadow: 0 18px 50px rgba(20, 16, 14, 0.22); }
+          .hp-brak { color: var(--bialy, #fff); text-shadow: 0 4px 18px rgba(0, 0, 0, 0.5); }
+          .hp-okno { display: inline-block; vertical-align: bottom; overflow: hidden; height: 1.12em; position: relative; text-align: left; }
+          .hp-tasma { display: flex; flex-direction: column; }
+          .hp-slowo { height: 1.12em; white-space: nowrap; }
+          .hp-slowo.ost { color: var(--akcent, #b07a6e); }
+        </style>
+        <div id="hook-podmiana-clip" class="clip hp-clip" data-start="0" data-duration="2.8" data-track-index="0">
+          <div id="hook-podmiana-box" class="hp-box hp-gora">
+            <div id="hook-podmiana-karta" class="hp-karta hp-pigulka"></div>
+          </div>
+        </div>
+        <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+        <script>
+          (function () {
+            var ID = "hook-podmiana";
+            var $ = function (s) { return document.getElementById(ID + "-" + s); };
+            var D = parseFloat($("clip").getAttribute("data-duration")) || 2.8;
+            var v = window.__hyperframes && window.__hyperframes.getVariables ? window.__hyperframes.getVariables() : {};
+            var esc = function (t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
+            var tekst = v.tekst == null ? "Laminacja brwi|to {}" : String(v.tekst);
+            if (tekst.indexOf("{}") < 0) tekst += " {}";
+            var slowa = (v.slowa == null ? "mit|ściema|hit" : String(v.slowa)).split("|").map(function (s) { return s.trim(); }).filter(Boolean).slice(0, 5);
+            if (!slowa.length) slowa = ["…"];
+            var czesci = tekst.split("{}");
+            var okno = '<span class="hp-okno" id="' + ID + '-okno"><span class="hp-tasma" id="' + ID + '-tasma">' +
+              slowa.map(function (s, i) { return '<span class="hp-slowo' + (i === slowa.length - 1 ? " ost" : "") + '">' + esc(s) + "</span>"; }).join("") + "</span></span>";
+            $("karta").innerHTML = esc(czesci[0]).replace(/\|/g, "<br>") + okno + esc(czesci.slice(1).join("")).replace(/\|/g, "<br>");
+            if (v.pozycja === "srodek") $("box").className = "hp-box hp-srodek";
+            if (v.tlo === "brak") $("karta").className = "hp-karta hp-brak";
+            var S = Array.prototype.slice.call($("tasma").children);
+            var szer = S.map(function (s) { return s.getBoundingClientRect().width || s.offsetWidth || 200; });
+            var RUCH = (function () { var cs = getComputedStyle(document.documentElement), g = function (n, d) { var v = (cs.getPropertyValue(n) || "").trim().replace(/^["']|["']$/g, ""); return v || d; }; return { we: g("--ruch-wejscie", "power2.out"), wy: g("--ruch-wyjscie", "power2.in"), ak: g("--ruch-akcent", "back.out(2)"), pl: g("--ruch-plynny", "power2.inOut") }; })(); // styl ruchu marki (zloz: --ruch-*)
+            var tl = gsap.timeline({ paused: true });
+            tl.set($("okno"), { width: szer[0] }, 0);
+            tl.fromTo($("karta"), { opacity: 0, y: 30, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, duration: 0.4, ease: RUCH.we }, 0);
+            // podmiany w pierwszych 65% sceny, ostatnie słowo wskakuje z akcentem i stoi do końca
+            var krok = Math.max(0.35, (D * 0.65 - 0.45) / Math.max(1, S.length - 1));
+            for (var i = 1; i < S.length; i++) {
+              var t = 0.45 + i * krok - 0.25;
+              tl.to($("tasma"), { yPercent: -(100 / S.length) * i, duration: 0.25, ease: i === S.length - 1 ? RUCH.ak : RUCH.pl }, t);
+              tl.to($("okno"), { width: szer[i], duration: 0.25, ease: RUCH.pl }, t);
+            }
+            var out = Math.max(1.4, D - 0.35);
+            tl.to($("karta"), { opacity: 0, y: -20, duration: 0.3, ease: RUCH.wy }, out);
+            tl.set($("box"), { visibility: "hidden" }, Math.min(D - 0.01, out + 0.31));
+            window.__timelines = window.__timelines || {};
+            window.__timelines[ID] = tl;
+          })();
+        </script>
+      </div>
+    </template>
+  </body>
+</html>
