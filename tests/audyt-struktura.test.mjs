@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { proponowaneZmiany, czyLepszy } from "../scripts/audyt-autopilota.mjs";
+import { proponowaneZmiany, czyLepszy, cofnijAudyt } from "../scripts/audyt-autopilota.mjs";
 import { zgodnoscProjektu } from "../scripts/zgodnosc-scenariusza.mjs";
 
 const wideo = (src, od, doo, extra = {}) => ({ src: `proxy/${src}.mp4`, od, do: doo, ...extra });
@@ -66,6 +66,20 @@ test("czyLepszy ze strukturą: brak recenzji odrzuca", () => {
 test("czyLepszy bez struktury działa jak dotąd", () => {
   assert.equal(czyLepszy(wynik(null, undefined, 80), wynik(null, undefined, 85)), true);
   assert.equal(czyLepszy(wynik(null, undefined, 85), wynik(null, undefined, 80)), false);
+});
+
+test("cofnijAudyt przywraca kopię i ją usuwa, bez kopii rzuca błąd", () => {
+  const proj = fs.mkdtempSync(path.join(os.tmpdir(), "cof-"));
+  try {
+    const komp = path.join(proj, "kompozycja");
+    fs.mkdirSync(komp);
+    assert.throws(() => cofnijAudyt(proj), /Brak kopii sprzed poprawek recenzentki\./);
+    fs.writeFileSync(path.join(komp, "rolka.json"), JSON.stringify({ ujecia: [{ src: "nowe" }] }));
+    fs.writeFileSync(path.join(komp, "rolka.przed-audytem.json"), JSON.stringify({ ujecia: [{ src: "stare" }] }));
+    cofnijAudyt(proj);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(komp, "rolka.json"), "utf8")).ujecia[0].src, "stare");
+    assert.equal(fs.existsSync(path.join(komp, "rolka.przed-audytem.json")), false);
+  } finally { fs.rmSync(proj, { recursive: true, force: true }); }
 });
 
 test("zgodnoscProjektu z podaną rolką ignoruje plik rolka.json", () => {

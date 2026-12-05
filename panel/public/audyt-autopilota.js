@@ -32,12 +32,13 @@ function kartaAudytuAutopilota(P) {
     <div class="naglowek"><h3>Recenzja montażu</h3><button class="btn maly jasny" type="button" data-audyt-ponow data-zadanie>${a ? "Sprawdź ponownie" : "Sprawdź montaż"}</button></div>
     <p>${esc(a ? podsumowanieAudytuAutopilota(a) : "Wynik kontroli pojawi się po pierwszej wersji roboczej.")}</p>
     ${a?.plik && a.aktualny ? `<a href="${esc(media(`${P.sciezka}/${a.plik}`))}" class="link" target="_blank" rel="noopener">Obejrzyj sprawdzoną wersję</a>` : ""}
+    ${a?.kopia ? `<button class="btn maly jasny" type="button" data-audyt-cofnij data-zadanie>Cofnij poprawki recenzentki</button>` : ""}
     ${a?.bladAi ? `<p class="podpowiedz">${esc(a.bladAi)}</p>` : ""}
     ${a?.dzwiek?.lufs != null ? `<p class="podpowiedz">Miks · ${r1(a.dzwiek.lufs)} LUFS · cel ${r1(a.dzwiek.cel)} LUFS${a.dzwiek.truePeak == null ? "" : ` · szczyt ${r1(a.dzwiek.truePeak)} dBTP`}</p>` : ""}
     ${a?.recenzja?.podsumowanie ? `<p>${esc(a.recenzja.podsumowanie)}</p>` : ""}
     ${(kontrola.length || recenzja.length) ? `<details><summary>Uwagi z czasami · ${kontrola.length + recenzja.length}</summary><ul>${[...kontrola, ...recenzja].join("")}</ul></details>` : ""}
     ${a?.zgodnosc ? `<details ${a.zgodnosc.krytyczne ? "open" : ""}><summary>Zgodność ze scenariuszem · ${a.zgodnosc.ocena}/100${a.zgodnosc.krytyczne ? ` · krytyczne ${a.zgodnosc.krytyczne}` : ""}</summary><ul>${a.zgodnosc.testy.map((t) => `<li>${t.ok ? "✓" : t.waga === "krytyczne" ? "✗" : "!"} ${esc(t.opis)}</li>`).join("")}</ul></details>` : ""}
-    ${a?.rundy?.length ? `<details><summary>Próby poprawek · ${a.rundy.length}</summary><ul>${a.rundy.map((r) => `<li><b>${r.przyjeta ? "Przyjęta" : "Odrzucona"}</b> · ${esc(r.zmiany.join(", "))}${r.powod ? `<small>${esc(r.powod)}</small>` : ""}</li>`).join("")}</ul></details>` : ""}
+    ${a?.rundy?.length ? `<details><summary>Próby poprawek · ${a.rundy.length}</summary><ul>${a.rundy.map((r) => `<li><b>${r.przyjeta ? "Przyjęta" : "Odrzucona"}</b> · ${esc(r.zmiany?.length ? r.zmiany.join(", ") : "Propozycje zmian ujęć odrzucone")}${r.powod || r.odrzucone?.length ? `<small>${[r.powod, ...(r.odrzucone || [])].filter(Boolean).map(esc).join("<br>")}</small>` : ""}</li>`).join("")}</ul></details>` : ""}
   </section>`;
 }
 
@@ -52,6 +53,16 @@ async function kontrolujAutopilota(P = S.projekt) {
 function podepnijAudytAutopilota(el) {
   const b = $("[data-audyt-ponow]", el);
   if (b) b.onclick = () => kontrolujAutopilota().catch(blad);
+  const cofnij = $("[data-audyt-cofnij]", el);
+  if (cofnij) cofnij.onclick = async () => {
+    if (!confirm("Przywrócić montaż sprzed poprawek recenzentki?")) return;
+    try {
+      const P = S.projekt;
+      await api(`/api/projekt/${encodeURIComponent(P.nazwa)}/cofnij-audyt`, { method: "POST" });
+      if (S.projekt?.nazwa === P.nazwa) await odswiezProjekt();
+      toast("Przywrócono montaż sprzed poprawek.");
+    } catch (e) { blad(e); }
+  };
   el.querySelectorAll("[data-audyt-popraw]").forEach((b) => {
     b.onclick = () => wybierzSceneDoPoprawy(S.projekt, b.dataset.zrodlo, Number(b.dataset.audytPopraw));
   });

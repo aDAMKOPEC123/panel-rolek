@@ -32,7 +32,7 @@ import { STYLE_MONTAZU, stylMontazu } from "../scripts/style-montazu.mjs";
 import { TYPY_ZDARZEN, STATUSY_MATERIALOW, POCHODZENIE, WYTYCZNE_REZYSERII, normalizujRezyserie, porzadkujRezyserie } from "../scripts/rezyseria-montazu.mjs";
 import { zapiszDokumentRezyserii } from "../scripts/rezyseruj.mjs";
 import { zapiszDecyzjeONagraniu } from "../scripts/sugestie-nagran.mjs";
-import { podpisMontazuAutopilota, stanAudytuAutopilota } from "../scripts/audyt-autopilota.mjs";
+import { podpisMontazuAutopilota, stanAudytuAutopilota, cofnijAudyt } from "../scripts/audyt-autopilota.mjs";
 import { CHARAKTERY_MONTAZU, EFEKTY, NARZEDZIA_MONTAZU, dostepneNarzedzia, ograniczeniaEfektow } from "../scripts/opcje-montazu.mjs";
 import { kontekstAI, promptKontekstuAI, czytajPreferencjeAI, zapiszPreferencjeAI } from "../scripts/kontekst-ai.mjs";
 import { wczytajDopasowaniaUjec } from "../scripts/dopasuj-ujecia.mjs";
@@ -1470,6 +1470,12 @@ trasa("POST", /^\/api\/projekt\/([^/]+)\/audyt-autopilota$/, (m) => {
   const z = noweZadanie("Recenzja montażu", process.execPath, [path.join(ROOT, "scripts", "audyt-autopilota.mjs"), p], { projekt: nazwa });
   z.autopilot = true;
   return zadanieJson(z);
+});
+trasa("POST", /^\/api\/projekt\/([^/]+)\/cofnij-audyt$/, (m) => {
+  const nazwa = decodeURIComponent(m[1]), p = projektDir(nazwa);
+  sprawdzZadanieAutopilota(nazwa);
+  try { cofnijAudyt(p); } catch (e) { throw konflikt(e.message); }
+  return { ok: true };
 });
 trasa("POST", /^\/api\/projekt\/([^/]+)\/poprawka-sceny$/, async (m, req) => {
   const nazwa = decodeURIComponent(m[1]), projekt = projektDir(nazwa), plik = path.join(projekt, "scenariusz.json");

@@ -178,6 +178,18 @@ Brand (kolory, fonty, safe zone) idzie z `config.json` do zmiennych CSS (`--akce
 
 Kwestie (rolki ze `scenariusz.json`): `dopasuj-kwestie` robi proxy i transkrypcję każdego nagrania z mową osobno (`napisy/slowa/<plik>.json`), szuka każdej kwestii we wszystkich podejściach, ocenia (zgodność, „yyy”, pauzy, powtórki) i tnie między słowami -> `napisy/kwestie.json` (`wybrane` {plik, od, do}; `recznie: true` = wybór z panelu, zostaje przy ponownym dopasowaniu). Ustawia `rolka.json -> napisy.zrodla`, a `zloz` bierze napisy z kilku plików naraz (słowa z fragmentu od-do każdego ujęcia). Ujęcia z mową układaj z `kwestie[].wybrane`, nie zgaduj cięć.
 
+## Audyt autopilota: poprawki struktury
+
+Recenzentka audytu (`scripts/audyt-autopilota.mjs`) oprócz poprawek globalnych (głośność muzyki, napisy) może zaproponować do 4 operacji na ujęciach w rundzie: `przytnij` (nowe od/do), `przyspiesz` (tempo 1,5-3), `przenies` (ujęcie na inne miejsce), `usun`. Logika w `scripts/poprawki-struktury.mjs`; `limitRund` = 3.
+
+Zabezpieczenia: ujęcie po operacji ma co najmniej 0,6 s na ekranie, rolka po zmianach co najmniej max(7 s, 60% pierwotnej długości ujęć), cięcia dociągane do granic słów, ujęcia z ręcznie ustawionym przejściem nie są przestawiane ani usuwane. Operacja z nieznanym numerem ujęcia, ułamkiem, ujemnym numerem albo dotykająca tego samego ujęcia drugi raz jest odrzucana z powodem (w raporcie `rundy[].odrzucone`), reszta idzie dalej. Zdjęcie i plansza: tylko `przenies` i `usun`.
+
+Tryby: rolka z lektorem (`voiceover.src`) nie dostaje żadnych operacji struktury; montaż naturalny (`montaz: "naturalny"` albo `vlog.naturalny`) tylko `przytnij` i `przyspiesz`; pozostałe wszystkie cztery.
+
+Warunek przyjęcia rundy ze zmianą struktury: recenzja wyższa o co najmniej 5 pkt i zgodność ze scenariuszem bez nowych braków ważnych. Rundy bez zmian struktury oceniane jak dotąd (wynik obrazu).
+
+Kopia: przed zapisem przyjętej rolki audyt kopiuje obecny `rolka.json` do `kompozycja/rolka.przed-audytem.json` (jedna kopia, każdy kolejny audyt ze zmianą ją nadpisuje; raport ma `kopia: true`). Przycisk „Cofnij poprawki recenzentki” w karcie recenzji (`POST /api/projekt/<p>/cofnij-audyt`, `cofnijAudyt`) przywraca ją i usuwa. Po cofnięciu zrób „Sprawdź ponownie”, bo podpis montażu się zmienił.
+
 ## Katalog funkcji montażu
 
 Katalog funkcji montażu (`scripts/katalog-funkcji.mjs`, czysty moduł, panel: `/lib/katalog-funkcji.mjs`): `FUNKCJE` [{id, ikona, nazwa, daje (dla widza), nagraj (co musi być w nagraniu), poprawia (hook|dynamika|nagroda|czytelnosc|jakosc), technika, pole}], `katalogDoPromptu()`, `funkcjeDlaMaterialu(m, sceny)` (najpierw `materialy[].pod_funkcje`, potem z typu, opisu i ról scen, maks. 3), `planNagranPodFunkcje(P)`. Agenci sami proponują nagrania pod funkcje, bo prowadząca ich nie pamięta: scenarzystka (`promptPomyslu`: pole `pod_funkcje` i wskazówka NAGRAJ w `jak`), gotowe pomysły i plan (`pomysly-ai.mjs`, schemat z enum id), reżyseria scen (`rezyseruj.mjs`, `TECHNIKI_NAGRAN` rozszerzone o id funkcji), autopilot i „ułóż wg scenariusza” (sprawdzają warunek NAGRAJ i mówią, co dograć), recenzentka scenariusza (`recenzent.mjs`: poprawka przez funkcję + co nagrać) i recenzentka montażu (`audyt-autopilota.mjs`: w `zalecenie`). `dopracuj` nie gubi `pod_funkcje`. Panel: ramka „🎬 Nagraj pod efekty” w karcie każdego materiału (pomysł i rolka), telefon: to samo w „Co nagrać” (API `materialy` zwraca `funkcje`). Nowa funkcja montażu = dopisz ją w `FUNKCJE`, a wszyscy agenci zaczną ją proponować.

@@ -106,6 +106,7 @@ Spis `docs/MONTAZ.md`:
 - Rozpoznawanie nagrań
 - Cięcia na akcji i tempo
 - Kontrola obrazu po renderze
+- Audyt autopilota: poprawki struktury
 - Edytor osi czasu
 - Montaż premium
 - Montaż premium: Claude-reżyser

@@ -53,8 +53,17 @@ export function stanAudytuAutopilota(proj) {
   try {
     const raport = czytaj(path.join(proj, "kompozycja", nazwaRaportu));
     const jestPlik = /^render\/[^\\/]+\.mp4$/i.test(raport.plik || "") && fs.existsSync(path.join(proj, raport.plik));
-    return { ...raport, aktualny: jestPlik && raport.podpis === podpisMontazuAutopilota(proj) };
+    return { ...raport, kopia: fs.existsSync(plikKopii(proj)), aktualny: jestPlik && raport.podpis === podpisMontazuAutopilota(proj) };
   } catch { return null; }
+}
+
+const plikKopii = (p) => path.join(p, "kompozycja", "rolka.przed-audytem.json");
+
+export function cofnijAudyt(proj) {
+  const kopia = plikKopii(proj);
+  if (!fs.existsSync(kopia)) throw new Error("Brak kopii sprzed poprawek recenzentki.");
+  zapiszDokumentRezyserii(plikRolki(proj), czytaj(kopia));
+  fs.rmSync(kopia);
 }
 
 function uruchomSkrypt(id, args) {
