@@ -410,6 +410,11 @@ test("oddech: zdania niesąsiednie (wycięte słowo między nimi) = dwa kawałki
   assert.deepEqual(u.segmenty, [[0.94, 1.78], [2.94, 3.68]]);
 });
 
+test("oddech: zdania z jednego pliku poza kolejnością nagrania nie giną przy łączeniu (N1)", () => {
+  const [u] = mowaZ([zdN("Z3", 10, 12, 9, 13), zdN("Z1", 1, 3, 0, 4)]);
+  assert.deepEqual(u.segmenty, [[9.94, 12.08], [0.94, 3.08]]);
+});
+
 test("jeden segment: od/do ujęcia = segment (nie zakres zdania z wypełniaczem)", () => {
   const [u] = mowaZ([zd2("Z1", "proxy/M1.mp4", 0.2, 2.8, [[0.2, 0.9]], 600)]);
   assert.deepEqual([u.od, u.do], [0.2, 0.9]);

@@ -376,8 +376,9 @@ export function segmentySerii(zdania) {
     p = z; pKoniec = zKoniec;
   }
   if (p) segs[segs.length - 1][1] = kon(p, pKoniec);
-  // nachodzące kawałki (np. to samo zdanie dwa razy) łączymy
-  return segs.reduce((acc, s) => { const q = acc[acc.length - 1]; if (q && s[0] <= q[1] + 1e-6) q[1] = Math.max(q[1], s[1]); else acc.push(s); return acc; }, []);
+  // nachodzące kawałki (np. to samo zdanie dwa razy) łączymy, ale tylko do przodu (s[0] >= q[0]);
+  // zdanie ustawione przed poprzednim w nagraniu (kolejność planu, np. zajawka) zostaje osobnym kawałkiem
+  return segs.reduce((acc, s) => { const q = acc[acc.length - 1]; if (q && s[0] >= q[0] - 1e-6 && s[0] <= q[1] + 1e-6) q[1] = Math.max(q[1], s[1]); else acc.push(s); return acc; }, []);
 }
 
 // Blok mowy (nie lektor): kolejne ujęcia, po jednym na ciąg zdań z tego samego pliku.
