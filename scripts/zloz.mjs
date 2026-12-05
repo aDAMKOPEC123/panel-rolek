@@ -19,6 +19,7 @@ import { mapaTwarzy, punktyKotwicy, pozycjaKotwicy, klatkiTwarzy, wielkoscTwarzy
 import { klipZKrzywa } from "./krzywa-tempa.mjs";
 import { przedmiotZeSlowa } from "./katalog-funkcji.mjs";
 import { rozlozSegmenty } from "./segmenty.mjs";
+import { ZAKLADKA_PRZEJSC as ZAKLADKA } from "./poprawki-struktury.mjs";
 import { kawalkiDzwieku, tloZNagran } from "./dzwiek-ujec.mjs";
 import { wczytajMape, zbudujMape, pojecieZNazwy, zapewnijMape, punktPrzedmiotu, torPrzedmiotu, skalaNaPrzedmiot, nazwaPojecia } from "./mapa-przedmiotow.mjs";
 
@@ -148,7 +149,6 @@ const skin = (() => { try { return JSON.parse(fs.readFileSync(path.join(BRAND, "
 // --- ujęcia (ścieżka A-roll) ---
 const PRZEJSCIA = ["ciecie", "przenikanie", "zoom", "przyciemnienie", "swiatlo", "flash", "swipe", "swipe_gora", "whip", "fala", "ostrosc", "przez_postac", "przez_przedmiot"];
 // Przejścia z zakładką: następne ujęcie wchodzi wcześniej o tyle sekund (oba widać naraz).
-const ZAKLADKA = { przenikanie: 0.3, fala: 0.45, ostrosc: 0.4, przez_postac: 0.6, przez_przedmiot: 0.6 };
 // Przejście przez postać potrzebuje wycięcia tego ujęcia (npm run wytnij-tlo): wyciete/<klip>.webm.
 // Wersje _kolor/_hd/_stab mają ten sam czas co oryginał, więc pasuje też wycięcie oryginału.
 function wyciecieDla(src) {
