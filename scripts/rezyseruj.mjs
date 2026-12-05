@@ -5,6 +5,7 @@ import { claudeJson, ZASADY_TRESCI } from "./claude-json.mjs";
 import { zapiszJSONAtomowo } from "./lib.mjs";
 import { kontekstAI, promptKontekstuAI } from "./kontekst-ai.mjs";
 import { katalogDoPromptu } from "./katalog-funkcji.mjs";
+import { uzyciaSzablonow } from "./uzycia-szablonow.mjs";
 import { dopasujUjecia, miniaturyDlaRezyserii, zakonczMiniatury } from "./dopasuj-ujecia.mjs";
 import {
   SCHEMAT_REZYSERII, WYTYCZNE_REZYSERII, brakSugestiiNagran, dlugoscSceny, normalizujRezyserie, polaczPropozycje, porzadkujRezyserie,
@@ -56,7 +57,7 @@ export async function generujRezyserie(plik, wybor, generuj = claudeJson, { popr
   const prompt = `Jesteś reżyserką i montażystką krótkiego wideo. Rozpisz wyłącznie plan montażu wybranych scen. Tekst mówiony, kolejność i długość scen są przyjęte jako wejście. Zachowanych zdarzeń nie powtarzaj w nowych propozycjach.
 ${WYTYCZNE_REZYSERII}
 FUNKCJE MONTAŻU PANELU (z NAGRAJ = co trzeba nagrać, żeby funkcja zadziałała). Proponując zdarzenia i sugestie nagrań, korzystaj przede wszystkim z nich, bo panel zrobi je automatycznie; w sugestii_nagrania wpisz technikę o tym samym id, w "jak" przepisz wskazówkę NAGRAJ dopasowaną do sceny, a w "cel" napisz, co podniesie (hook, dynamika, nagroda, czytelność, jakość):
-${katalogDoPromptu()}
+${katalogDoPromptu({ uzycia: uzyciaSzablonow({ bez: projekt ? path.basename(projekt) : null }) })}
 ${ZASADY_TRESCI}
 Jeśli scena ma "tylko_sugestie_nagran", zaproponuj tylko potrzebne wskazówki do istniejących zdarzeń albo nowe zdarzenia, które faktycznie wymagają konkretnego nagrania. Gdy nic nie wnosi wartości, zwróć istniejące zdarzenie z null w polu sugestii. Uwzględnij już przyjęte i pominięte decyzje.
 ${promptKontekstuAI(brief)}

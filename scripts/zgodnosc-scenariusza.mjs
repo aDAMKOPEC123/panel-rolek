@@ -107,7 +107,7 @@ export function zgodnoscScenariusza(P, r, { kwestie = null, rozpoznanie = null, 
   // 6. CTA
   const cta = sceny.findIndex((s) => s?.rola === "cta");
   if (cta >= 0) {
-    const plansza = teksty.some((t) => /^(cta-koncowe|ig-obserwuj|tekst-natywny)$/.test(t.szablon) && (!dlugosc || t.start >= dlugosc * 0.6));
+    const plansza = teksty.some((t) => /^(cta-koncowe|cta-komentarz|cta-zapisz|ig-obserwuj|tekst-natywny)$/.test(t.szablon) && (!dlugosc || t.start >= dlugosc * 0.6));
     const mowa = kolejnosc.some((x) => x.i === cta);
     dodaj("cta", "wazne", plansza || mowa, plansza || mowa ? "CTA na końcu" : "brak CTA: ani plansza na końcu, ani kwestia CTA");
   }

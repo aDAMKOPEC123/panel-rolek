@@ -1,0 +1,84 @@
+<!doctype html>
+<!--
+  cta-zapisz: ikona zakładki wskakuje z plakietką „+1”, wypełnia się kolorem akcentu, obok zdanie „Zapisz, przyda się…”.
+  Zakończenie rolek-ściąg (zalecenia, lista, cennik): zapisy to sygnał, który Instagram mocno liczy.
+  Mechanika z komponentu katalogu HyperFrames badge-pop (npx hyperframes add badge-pop): elastyczne wskoczenie
+  plakietki z licznikiem.
+  Zmiany: pion 1080x1920, kolory i fonty marki, karta nad dolną strefą UI (420 px), polskie teksty, zmienne.
+  Zmienne: tekst (*słowo* = akcent), podtekst, pozycja (srodek|dol)
+-->
+<html
+  lang="pl"
+  data-composition-id="cta-zapisz"
+  data-composition-duration="3"
+  data-composition-variables='[
+    {"id":"tekst","type":"string","label":"Zdanie","default":"Zapisz, *przyda się* przed wizytą"},
+    {"id":"podtekst","type":"string","label":"Podtekst","default":"i wyślij koleżance, która się waha"},
+    {"id":"pozycja","type":"enum","label":"Pozycja","default":"dol","options":[{"value":"srodek","label":"Środek"},{"value":"dol","label":"Nad dołem"}]}
+  ]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <title>CTA: zapisz</title>
+  </head>
+  <body>
+    <template>
+      <div id="root" data-composition-id="cta-zapisz" data-duration="3" data-fps="30">
+        <style>
+          #root { position: absolute; inset: 0; pointer-events: none; font-family: var(--font-tekst, "Montserrat"), sans-serif; }
+          .cz-clip { position: absolute; inset: 0; }
+          .cz-karta { position: absolute; left: 110px; width: 760px; display: flex; gap: 30px; align-items: center; padding: 34px 40px; border-radius: 36px; background: var(--bialy, #fff); box-shadow: 0 22px 60px rgba(20, 16, 14, 0.24); }
+          .cz-srodek { top: 820px; }
+          .cz-dol { top: 1240px; }
+          .cz-ikona { position: relative; width: 120px; height: 120px; flex-shrink: 0; border-radius: 30px; background: var(--nude, #e9d9cf); display: flex; align-items: center; justify-content: center; }
+          .cz-ikona svg { width: 64px; height: 64px; overflow: visible; }
+          .cz-ikona path { stroke: var(--akcent, #b07a6e); stroke-width: 2.2; stroke-linejoin: round; }
+          .cz-plak { position: absolute; top: -16px; right: -16px; min-width: 54px; height: 54px; padding: 0 10px; border-radius: 27px; background: var(--akcent, #b07a6e); color: var(--bialy, #fff); font-weight: 800; font-size: 28px; display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 16px rgba(20, 16, 14, 0.2); }
+          .cz-tekst { font-family: var(--font-naglowki, "Playfair Display"), serif; font-weight: 700; font-size: 48px; line-height: 1.18; color: var(--tekst, #2b2321); }
+          .cz-tekst em { font-style: italic; color: var(--akcent, #b07a6e); }
+          .cz-pod { margin-top: 10px; font-size: 30px; font-weight: 500; color: var(--tekst-2, #6a7a8b); }
+        </style>
+        <div id="cta-zapisz-clip" class="clip cz-clip" data-start="0" data-duration="3" data-track-index="0">
+          <div id="cta-zapisz-karta" class="cz-karta cz-dol">
+            <div class="cz-ikona" id="cta-zapisz-ikona">
+              <svg viewBox="0 0 24 24"><path id="cta-zapisz-zakladka" d="M6 3h12v18l-6-4.5L6 21z" fill="transparent" /></svg>
+              <div class="cz-plak" id="cta-zapisz-plak">+1</div>
+            </div>
+            <div>
+              <div class="cz-tekst" id="cta-zapisz-tekst"></div>
+              <div class="cz-pod" id="cta-zapisz-pod"></div>
+            </div>
+          </div>
+        </div>
+        <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+        <script>
+          (function () {
+            var ID = "cta-zapisz";
+            var $ = function (s) { return document.getElementById(ID + "-" + s); };
+            var D = parseFloat($("clip").getAttribute("data-duration")) || 3;
+            var v = window.__hyperframes && window.__hyperframes.getVariables ? window.__hyperframes.getVariables() : {};
+            var esc = function (t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
+            var tekst = v.tekst == null ? "Zapisz, *przyda się* przed wizytą" : String(v.tekst);
+            $("tekst").innerHTML = esc(tekst).replace(/\*(.+?)\*/g, "<em>$1</em>");
+            $("pod").textContent = v.podtekst == null ? "i wyślij koleżance, która się waha" : String(v.podtekst);
+            if (v.pozycja === "srodek") $("karta").className = "cz-karta cz-srodek";
+            var akcent = (getComputedStyle(document.documentElement).getPropertyValue("--akcent") || "").trim() || "#b07a6e";
+            var RUCH = (function () { var cs = getComputedStyle(document.documentElement), g = function (n, d) { var v = (cs.getPropertyValue(n) || "").trim().replace(/^["']|["']$/g, ""); return v || d; }; return { we: g("--ruch-wejscie", "power2.out"), wy: g("--ruch-wyjscie", "power2.in"), ak: g("--ruch-akcent", "back.out(2)"), pl: g("--ruch-plynny", "power2.inOut") }; })(); // styl ruchu marki (zloz: --ruch-*)
+            var tl = gsap.timeline({ paused: true });
+            tl.fromTo($("karta"), { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.4, ease: RUCH.we }, 0);
+            tl.fromTo($("ikona"), { scale: 0.6, rotation: -8 }, { scale: 1, rotation: 0, duration: 0.45, ease: RUCH.ak }, 0.1);
+            tl.fromTo($("zakladka"), { fill: "rgba(0,0,0,0)" }, { fill: akcent, duration: 0.25, ease: RUCH.we }, 0.6);
+            tl.fromTo($("ikona"), { scale: 1 }, { scale: 1.1, duration: 0.15, yoyo: true, repeat: 1, ease: RUCH.pl }, 0.6);
+            tl.fromTo($("plak"), { scale: 0, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.4, ease: "elastic.out(1, 0.5)" }, 0.75);
+            tl.fromTo($("pod"), { opacity: 0 }, { opacity: 1, duration: 0.3, ease: RUCH.we }, 0.9);
+            var out = Math.max(1.6, D - 0.35);
+            tl.to($("karta"), { opacity: 0, y: -20, duration: 0.3, ease: RUCH.wy }, out);
+            tl.set($("karta"), { visibility: "hidden" }, Math.min(D - 0.01, out + 0.31));
+            window.__timelines = window.__timelines || {};
+            window.__timelines[ID] = tl;
+          })();
+        </script>
+      </div>
+    </template>
+  </body>
+</html>

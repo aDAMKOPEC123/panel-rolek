@@ -9,6 +9,7 @@ import { claudeJson, ZASADY_TRESCI, OBIETNICE } from "./claude-json.mjs";
 import { modelClaude } from "./modele-claude.mjs";
 import { bankDoPromptu } from "./bank-hookow.mjs";
 import { katalogDoPromptu } from "./katalog-funkcji.mjs";
+import { uzyciaSzablonow } from "./uzycia-szablonow.mjs";
 import { kontekstAI, promptKontekstuAI } from "./kontekst-ai.mjs";
 import { ocenScenariusz, podpisScenariusza, wynikRecenzji, wynikLaczny, KRYTERIA_HOOKA, KRYTERIA_DYNAMIKI, ocenaDynamiki, slowa, WIEDZA_INSTAGRAMA } from "./ocena-scenariusza.mjs";
 const OS = new Proxy({}, { get: (_, k) => osobaZConfigu()[k] });
@@ -96,7 +97,7 @@ JAK OCENIASZ
 10. "poprawki": maks. 3, najpierw hook, potem dynamika, wysyłka albo zapis (co da widzowi powód do wysłania lub zapisania). Każda: co zmienić, dlaczego i gotowy przykład tekstu albo obrazu. Jeśli poprawkę da się zrobić funkcją montażu panelu (lista niżej), nazwij ją w "co" i w "przyklad" napisz, co dokładnie nagrać (kadr, ruch, zapas sekund); to najtańsza droga do lepszego hooka i dynamiki.
 
 FUNKCJE MONTAŻU PANELU (NAGRAJ = co trzeba mieć w nagraniu):
-${katalogDoPromptu()}
+${katalogDoPromptu({ uzycia: uzyciaSzablonow({ bez: projekt ? path.basename(projekt) : null }) })}
 
 ZASADY PROPOZYCJI: ${ZASADY_TRESCI}`;
 }

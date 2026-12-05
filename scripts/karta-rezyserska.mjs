@@ -9,14 +9,14 @@ import { mapaMaterialow } from "./zgodnosc-scenariusza.mjs";
 
 // Skrót z .claude/skills/rolki-beauty/references/mapa-animacji.md (pierwszy wybór). Zmieniasz mapę: zmień też tu.
 export const MAPA_ANIMACJI = {
-  typografia: "tekst-animowany (pojawianie/marker/kolko/wyskok/maszyna), w hooku hook-tytul albo hook-podmiana (jedno słowo się podmienia); krótki tekst na macie/wkładce: napisy_na (napis na powierzchni); dalej tekst-za-postacia, efekt-ae",
-  dane: "tekst-animowany efekt licznik albo liczba-kontekst (liczba na cały ekran, potem zdanie), lista: lista-krokow / lista-ptaszki / notatka-telefon, cena: cena-oferta / cena-za-postacia, prawdziwa opinia: opinia-klientki",
+  typografia: "tekst-animowany (pojawianie/marker/kolko/wyskok/maszyna), w hooku hook-tytul albo hook-podmiana (jedno słowo się podmienia), mit do obalenia: mit-fakt; krótki tekst na macie/wkładce: napisy_na (napis na powierzchni); dalej tekst-za-postacia, efekt-ae",
+  dane: "tekst-animowany efekt licznik albo liczba-kontekst (liczba na cały ekran, potem zdanie), czas wizyty: czas-zabiegu, lista: lista-krokow / lista-ptaszki / notatka-telefon, cena: cena-oferta / cena-za-postacia, prawdziwa opinia: opinia-klientki",
   grafika: "efekt na przedmiocie (npm run obiekty-auto: obrys/reflektor/aureola/iskry/etykieta na słowie), sledzenie ujęcia (kolko/strzalka/etykieta/proporcje); dalej zaznacz-detal (odręczne kółko/strzałka/podkreślenie), efekt-ae ramka/strzalka",
   kamera: "zoom_na, kadr (na przedmiot: {przedmiot: \"wkładka\"}), stopklatka (+ scena stopklatka-kolaz), efekty.operator (+ operator_na), punch_in; dalej zdjecie-3d, glebia-tla, zwolnij",
   przejscie: "przejscie_po (ciecie/whip/fala/ostrosc/przez_postac/przez_przedmiot) albo npm run przejscia; gest na końcu ujęcia: npm run gesty-auto; scena na cięciu: przejscie-atrament / przejscie-kreski / przejscie-swiatlo / przejscie-flash",
   wideo: "przebitki ujęcia z mową albo osobne ujęcie, tempo",
   zdjecie: "ujęcie ze zdjęciem (kadr, zoom_na), zdjecie-3d, przed-po",
-  komentarz: "pytanie klientki: pytanie-dm; myśl przy osobie: dymek; dalej tekst-natywny albo moj-* karta komentarza + podpis „Komentarze ilustracyjne”",
+  komentarz: "pytanie klientki: pytanie-dm; prawdziwy komentarz widza: odpowiedz-komentarz; myśl przy osobie: dymek; dalej tekst-natywny albo moj-* karta komentarza + podpis „Komentarze ilustracyjne”",
   interfejs: "nagranie ekranu jako ujęcie z kadr / zoom_na",
   dzwiek: "foley, dzwiek_wczesniej, efekty.dzwieki, efekty.ambient",
   inne: "najbliższy typ z mapy, dopiero potem nowy moj-*",

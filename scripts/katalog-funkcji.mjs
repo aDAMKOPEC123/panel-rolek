@@ -67,48 +67,168 @@ export const FUNKCJE = [
     daje: "gdy nagrasz poziomo, pion sam ustawi się na twarzy albo akcji", nagraj: "najlepiej pion; poziomo tylko szeroki plan gabinetu", pole: "normalizuj (kadr_pion)" },
 ];
 
-// Sceny z szablonów przerobionych z bloków rejestru HyperFrames (04_SZABLONY_HF/compositions, oryginały w _katalog).
-// Nic nie trzeba nagrywać: to sceny w rolka.json -> sceny[] {szablon, start, czas, dane}. Nie są w FUNKCJE (enum pod_funkcje).
-// Nowy szablon z rejestru: dopisz go tu (rola, kiedy, dane, czas), wtedy agenci zaczną go proponować.
+// Sceny z szablonów (04_SZABLONY_HF/compositions) według ról w rolce: agent wybiera scenę do zadania, nie z przyzwyczajenia.
+// Nic nie trzeba nagrywać (chyba że jest "media"): to sceny w rolka.json -> sceny[] {szablon, start, czas, dane, media}.
+// Nie są w FUNKCJE (enum pod_funkcje). rejestr: true = przerobione z bloków rejestru HyperFrames (oryginały w _katalog,
+// test kontraktu w tests/katalog-funkcji.test.mjs). Nowy szablon: dopisz go tu (rola, kiedy, dane, czas), wtedy agenci
+// zaczną go proponować. Technicznych (napisy, watermark, kino, ozdobniki, vlog-godzina, safe-zone-debug) tu nie ma: wstawia je zloz.
+export const ROLE_SCEN = {
+  hook: "pierwsze 0-2 s: zatrzymać kciuk",
+  rehook: "środek rolki (35-65%): nowa obietnica, licznik, zwrot",
+  wartosc: "konkret: lista, liczba, ściąga, czas",
+  porownanie: "przed/po, mit i fakt",
+  cena: "cena i oferta",
+  dowod: "opinia, efekt, zaufanie",
+  czytelnosc: "wskazanie detalu w kadrze, podpis osoby",
+  akcent: "jedna lekka wstawka, najwyżej raz na rolkę",
+  cta: "ostatnie 20%: jedno wezwanie",
+  przejscie: "scena na cięciu, start = cięcie − czas/2",
+};
 export const SZABLONY_SCEN = [
-  { szablon: "pytanie-dm", nazwa: "Pytanie z wiadomości", rola: "hook", czas: "4-5 s",
+  // hook
+  { szablon: "hook-tytul", nazwa: "Duży tytuł hooka", rola: "hook", czas: "1,5-2,5 s",
+    kiedy: "domyślny hook z jednym *akcentem*; sięgaj po zamiennik, gdy ostatnie rolki zaczynały się tak samo",
+    dane: "tekst (*akcent*, | = nowa linia), podtekst, wariant slowa|maska|skala, tlo pigulka|plansza|brak, pozycja gora|srodek" },
+  { szablon: "pytanie-dm", nazwa: "Pytanie z wiadomości", rola: "hook", czas: "4-5 s", rejestr: true,
     kiedy: "rolka odpowiada na pytanie, które klientki naprawdę zadają; pytanie w DM zatrzymuje kciuk lepiej niż sam tytuł",
     dane: "nadawca, wiadomosci (k:pytanie|j:odpowiedź), pozycja gora|srodek" },
-  { szablon: "hook-podmiana", nazwa: "Hook z podmienianym słowem", rola: "hook", czas: "2,5-3 s",
+  { szablon: "odpowiedz-komentarz", nazwa: "Odpowiedź na komentarz", rola: "hook", czas: "3-4 s", rejestr: true,
+    kiedy: "rolka odpowiada na prawdziwy komentarz pod poprzednią rolką; karta komentarza pisze się jak w aplikacji",
+    dane: "nick (bez @, można „widzka”), komentarz (dosłownie, prawdziwy), pozycja gora|srodek" },
+  { szablon: "hook-podmiana", nazwa: "Hook z podmienianym słowem", rola: "hook", czas: "2,5-3 s", rejestr: true,
     kiedy: "hook typu „mit czy fakt”, „to nie jest X, to Y”: jedno słowo przewija się, ostatnie zostaje",
     dane: "tekst ({} = miejsce na słowo, | = nowa linia), slowa (oddziel |, ostatnie zostaje), pozycja, tlo pigulka|brak" },
-  { szablon: "liczba-kontekst", nazwa: "Liczba, potem wyjaśnienie", rola: "wartosc", czas: "3-4 s",
-    kiedy: "pada konkretna liczba (ile trzyma, ile trwa, po ilu zabiegach); najpierw sama liczba, potem zdanie; bez obietnic, pisz „zwykle”, „u większości”",
-    dane: "liczba, jednostka, tekst, tlo karta|plansza" },
-  { szablon: "notatka-telefon", nazwa: "Notatka w telefonie", rola: "wartosc", czas: "4-6 s",
-    kiedy: "zalecenia po zabiegu, co zabrać, krótka ściąga; tekst pisze się jak w notatkach",
-    dane: "tytul, tekst (| = nowa linia, do 6), pozycja gora|srodek" },
-  { szablon: "lista-ptaszki", nazwa: "Lista z ptaszkami na kartce", rola: "wartosc", czas: "4-6 s",
+  { szablon: "tekst-za-postacia", nazwa: "Tekst za postacią", rola: "hook", czas: "2-3 s",
+    kiedy: "pierwsze ujęcie to mowa do kamery: duży napis staje między tłem a osobą, jak w kampanii",
+    dane: "tekst, kolor bialy|akcent|ciemny, wysokosc (px)", media: "tlo (proxy), wyciete (webm z npm run wytnij-tlo) + media_od" },
+  { szablon: "tekst-animowany", nazwa: "Napis z efektem", rola: "hook", czas: "1,5-3 s",
+    kiedy: "krótki napis z efektem: maszyna do pisania, przekreślenie i nowy tekst, marker, kółko, licznik, wyskok; działa też w środku rolki",
+    dane: "tekst, nowy (przy przekreslenie+nowy), efekt pojawianie|maszyna|przekreslenie+nowy|marker|kolko|licznik|wyskok, pozycja gora|srodek|dol, tlo pigulka|brak, rozmiar" },
+  { szablon: "tekst-natywny", nazwa: "Tekst jak z Instagrama", rola: "hook", czas: "2-3 s",
+    kiedy: "montaż naturalny albo rolka „jak z telefonu”: linie w zaokrąglonych ramkach, bez kolorów marki",
+    dane: "tekst (| = nowa linia), tlo biale|czarne|brak, pozycja gora|srodek|dol, rozmiar" },
+  // rehook
+  { szablon: "rehook-postep", nazwa: "Pasek postępu", rola: "rehook", czas: "2-2,5 s", rejestr: true,
+    kiedy: "w środku rolki z etapami: „krok 2 z 3” albo „efekt za chwilę”; widz wie, że nagroda jest blisko",
+    dane: "tekst, krok, z, podpis (zamiast „krok X z Y”, np. „efekt za 5 s”)" },
+  // wartosc
+  { szablon: "lista-krokow", nazwa: "Lista kroków", rola: "wartosc", czas: "4-6 s",
+    kiedy: "„3 błędy przy…”, kolejne etapy zabiegu; czysta, elegancka lista",
+    dane: "tytul, kroki (oddziel |), tlo plansza|nagranie" },
+  { szablon: "lista-ptaszki", nazwa: "Lista z ptaszkami na kartce", rola: "wartosc", czas: "4-6 s", rejestr: true,
     kiedy: "przygotowanie do wizyty, „3 znaki, że…”; luźniejsza, notesowa odmiana lista-krokow",
     dane: "tytul, punkty (oddziel |, do 5), pozycja gora|srodek" },
-  { szablon: "opinia-klientki", nazwa: "Opinia klientki z gwiazdkami", rola: "dowod", czas: "3-4 s",
+  { szablon: "notatka-telefon", nazwa: "Notatka w telefonie", rola: "wartosc", czas: "4-6 s", rejestr: true,
+    kiedy: "zalecenia po zabiegu, co zabrać, krótka ściąga; tekst pisze się jak w notatkach",
+    dane: "tytul, tekst (| = nowa linia, do 6), pozycja gora|srodek" },
+  { szablon: "liczba-kontekst", nazwa: "Liczba, potem wyjaśnienie", rola: "wartosc", czas: "3-4 s", rejestr: true,
+    kiedy: "pada konkretna liczba (ile trzyma, po ilu tygodniach odnowić); najpierw sama liczba, potem zdanie; bez obietnic, pisz „zwykle”, „u większości”",
+    dane: "liczba, jednostka, tekst, tlo karta|plansza" },
+  { szablon: "czas-zabiegu", nazwa: "Ile trwa zabieg", rola: "wartosc", czas: "3-3,5 s", rejestr: true,
+    kiedy: "pada czas wizyty („wpadasz na 45 minut”): pierścień jak zegar i licznik minut",
+    dane: "minuty, zabieg, dopisek, pozycja gora|srodek" },
+  // porownanie
+  { szablon: "przed-po", nazwa: "Przed i po", rola: "porownanie", czas: "3-4 s",
+    kiedy: "masz zdjęcie albo ujęcie przed i po; suwak albo dwa kadry obok siebie, zawsze z „efekt indywidualny”",
+    dane: "tryb wipe|split, etykieta_przed, etykieta_po, dopisek (ZAWSZE „efekt indywidualny”)", media: "przed, po (zdjęcia albo klatki)" },
+  { szablon: "mit-fakt", nazwa: "Mit i fakt", rola: "porownanie", czas: "4-5 s", rejestr: true,
+    kiedy: "obalanie mitu: przekreślona karta MIT, potem FAKT z ptaszkiem; fakt bez obietnic („zwykle”, „u większości”)",
+    dane: "mit, fakt, pozycja gora|srodek" },
+  // cena
+  { szablon: "cena-oferta", nazwa: "Cena i oferta", rola: "cena", czas: "3-4 s",
+    kiedy: "cena albo promocja: cena i rabat odliczają od zera",
+    dane: "zabieg, cena, cena_stara, rabat (np. -15%), etykieta, dopisek (| = nowa linia), tlo plansza|karta, tlo_karty biala|zlota, licznik" },
+  { szablon: "cena-za-postacia", nazwa: "Cena wysuwa się zza postaci", rola: "cena", czas: "3-4 s",
+    kiedy: "odpowiedź na „ile to kosztuje?” przy mowie do kamery: karta wysuwa się zza osoby, kursor klika, pojawia się cena",
+    dane: "zabieg, pytanie, cena, dopisek, kadr_x/kadr_y/kadr_skala, gora, wysun", media: "tlo (proxy), wyciete (webm) + media_od" },
+  // dowod
+  { szablon: "opinia-klientki", nazwa: "Opinia klientki z gwiazdkami", rola: "dowod", czas: "3-4 s", rejestr: true,
     kiedy: "przed CTA albo po efekcie, TYLKO z prawdziwą opinią (Booksy, Google, wiadomość) za zgodą autorki, dosłownie i bez nazwiska",
     dane: "cytat, podpis, gwiazdki 1-5, zrodlo, pozycja gora|srodek" },
-  { szablon: "zaznacz-detal", nazwa: "Odręczne zaznaczenie detalu", rola: "czytelnosc", czas: "2-3 s",
+  { szablon: "efekt-ae", nazwa: "Efekt jak z After Effects", rola: "dowod", czas: "1,5-3 s",
+    kiedy: "podkreślenie gotowego efektu: złote iskry (brokat), połysk światła na napisie, ramka i strzałka rysowane do detalu, głębia ostrości",
+    dane: "efekt ramka|strzalka|brokat|swiatlo|smuga|glebia|tekst3d|akwarela, tekst, x, y (px), promien, pozycja gora|srodek|dol, kolor zloto|bialy|granat, rozmiar, cienka" },
+  // czytelnosc
+  { szablon: "zaznacz-detal", nazwa: "Odręczne zaznaczenie detalu", rola: "czytelnosc", czas: "2-3 s", rejestr: true,
     kiedy: "trzeba pokazać mały detal na spokojnym kadrze (łuk brwi, końcówka rzęsy, linia wkładki); styl odręczny, efekt-ae ramka/strzalka to wersja czysta",
     dane: "ksztalt kolko|strzalka|podkreslenie, x, y (px kadru 1080x1920), szerokosc, tekst, kolor akcent|bialy|zloto" },
-  { szablon: "dymek", nazwa: "Dymek z myślą", rola: "akcent", czas: "2-3 s",
+  { szablon: "lower-third", nazwa: "Podpis osoby", rola: "czytelnosc", czas: "2,5-3,5 s",
+    kiedy: "pierwszy raz mówi osoba, której widz może nie znać (nowa specjalistka, gość)",
+    dane: "nazwa, rola" },
+  // akcent
+  { szablon: "dymek", nazwa: "Dymek z myślą", rola: "akcent", czas: "2-3 s", rejestr: true,
     kiedy: "żartobliwa myśl klientki albo wtrącony komentarz przy osobie w kadrze; najwyżej raz na rolkę",
     dane: "tekst (krótko, *słowo* = akcent), x, y (środek dymka), ogonek lewo|prawo|dol" },
-  { szablon: "stopklatka-kolaz", nazwa: "Stopklatka jak zdjęcie z albumu", rola: "akcent", czas: "1,5-2 s",
+  { szablon: "stopklatka-kolaz", nazwa: "Stopklatka jak zdjęcie z albumu", rola: "akcent", czas: "1,5-2 s", rejestr: true,
     kiedy: "razem ze stopklatką ujęcia (stopklatka) albo na zdjęciu efektu: błysk, papierowa ramka, taśma, podpis",
     dane: "podpis, blysk true|false" },
-  { szablon: "przejscie-atrament", nazwa: "Przejście: atrament", rola: "przejscie", czas: "1-1,4 s",
-    kiedy: "między etapami albo przed odsłonięciem efektu; scena na cięciu, start = cięcie − czas/2",
+  { szablon: "zdjecie-3d", nazwa: "Zdjęcie 3D", rola: "akcent", czas: "2-4 s",
+    kiedy: "zwykłe zdjęcie (efekt, gabinet) dostaje głębię i ruch kamery",
+    dane: "ruch najazd|odjazd|przesuw, sila, ostrosc, tekst (*akcent*), tekst_za, tekst_y", media: "zdjęcie z wyraźnym pierwszym planem (mapy głębi robi zloz)" },
+  { szablon: "glebia-tla", nazwa: "Rozmyte tło za osobą", rola: "akcent", czas: "2-4 s",
+    kiedy: "mowa do kamery na zagraconym tle: tło miękko się rozmywa, osoba ostra",
+    dane: "rozmycie (px), przesuw brak|na-postac|na-tlo, czas_przesuwu, przyciemnienie (0-0,4), winieta", media: "tlo (proxy), wyciete (webm)" },
+  // cta
+  { szablon: "cta-koncowe", nazwa: "Zakończenie z przyciskiem", rola: "cta", czas: "2,5-3,5 s",
+    kiedy: "zapis na wizytę, link w bio, adres i godziny; domyślne zakończenie",
+    dane: "tekst, przycisk, styl_przycisku miedz|obrys, podpis, ikona zapisz|kalendarz|serce|brak, handle, tlo plansza|nagranie, miejsce, info, dopisek, pokaz_logo" },
+  { szablon: "cta-komentarz", nazwa: "Słowo w komentarzu", rola: "cta", czas: "3-3,5 s", rejestr: true,
+    kiedy: "po rolce wysyłasz coś w wiadomości (ściąga, cennik): „napisz BRWI w komentarzu”; komentarze podbijają zasięg",
+    dane: "tekst (*akcent*), slowo, dopisek" },
+  { szablon: "cta-zapisz", nazwa: "Zapisz na później", rola: "cta", czas: "2,5-3 s", rejestr: true,
+    kiedy: "rolka-ściąga (zalecenia, lista, przygotowanie): zakładka wypełnia się z „+1”; zapisy mocno liczą się w zasięgu",
+    dane: "tekst (*akcent*), podtekst, pozycja srodek|dol" },
+  { szablon: "ig-obserwuj", nazwa: "Karta „Obserwuj”", rola: "cta", czas: "2,5-3 s",
+    kiedy: "seria albo konto, które chcesz rozwinąć: karta profilu z przyciskiem obserwowania",
+    dane: "nazwa, handle, opis", media: "avatar (domyślnie logo)" },
+  // przejscie
+  { szablon: "przejscie-atrament", nazwa: "Przejście: atrament", rola: "przejscie", czas: "1-1,4 s", rejestr: true,
+    kiedy: "między etapami albo przed odsłonięciem efektu",
     dane: "kolor akcent|nude|granat" },
-  { szablon: "przejscie-kreski", nazwa: "Przejście: pociągnięcia pędzla", rola: "przejscie", czas: "1-1,4 s",
-    kiedy: "lżejsze, „ręczne” przejście między częściami rolki; scena na cięciu, start = cięcie − czas/2",
+  { szablon: "przejscie-kreski", nazwa: "Przejście: pociągnięcia pędzla", rola: "przejscie", czas: "1-1,4 s", rejestr: true,
+    kiedy: "lżejsze, „ręczne” przejście między częściami rolki",
     dane: "kolor akcent|nude|granat" },
+  { szablon: "przejscie-swiatlo", nazwa: "Przejście: ciepłe światło", rola: "przejscie", czas: "0,8-1,2 s",
+    kiedy: "spokojne, ciepłe przejście (light leak), dobre do odsłonięcia efektu", dane: "brak" },
+  { szablon: "przejscie-flash", nazwa: "Przejście: błysk", rola: "przejscie", czas: "0,4-0,8 s",
+    kiedy: "szybkie cięcie na rytm albo „pstryk” przed efektem", dane: "brak" },
 ];
 
-/** Ściąga szablonów scen do promptów (role: hook, wartosc, dowod, czytelnosc, akcent, przejscie). */
-export function szablonyDoPromptu() {
-  return SZABLONY_SCEN.map((s) => `- ${s.szablon} (${s.nazwa}; rola: ${s.rola}; ${s.czas}): ${s.kiedy}. DANE: ${s.dane}.`).join("\n");
+/**
+ * Ściąga szablonów scen do promptów, pogrupowana według ról. uzycia = wynik uzyciaSzablonow() (scripts/uzycia-szablonow.mjs):
+ * { rolek, ile: { szablon: liczba rolek } }; wtedy dopisuje, które szablony ostatnio się powtarzały i co jeszcze nie grało.
+ */
+/** Szablony, które mogą otwierać rolkę (rola hook + mit-fakt) i wezwania do działania (rola cta). Panel ma kopię w app.js (SZ_HOOK, SZ_CTA). */
+export const SZABLONY_HOOKA = [...SZABLONY_SCEN.filter((s) => s.rola === "hook").map((s) => s.szablon), "mit-fakt"];
+export const SZABLONY_CTA = SZABLONY_SCEN.filter((s) => s.rola === "cta").map((s) => s.szablon);
+/** Tekst hooka ze sceny dowolnego szablonu hooka (do kontroli hooka i okładki). */
+export function tekstHooka(dane = {}) {
+  const dm = String(dane.wiadomosci || "").split("|").find((w) => /^\s*k:/.test(w));
+  return String(dane.tekst || dane.komentarz || dane.mit || (dm ? dm.replace(/^\s*k:\s*/, "") : "") || "").replace(/\{\}/g, String(dane.slowa || "").split("|").pop() || "");
+}
+
+export function szablonyDoPromptu({ uzycia = null } = {}) {
+  const linie = [];
+  for (const [rola, opis] of Object.entries(ROLE_SCEN)) {
+    const s = SZABLONY_SCEN.filter((x) => x.rola === rola);
+    if (!s.length) continue;
+    linie.push(`${rola.toUpperCase()} (${opis}):`);
+    for (const x of s) linie.push(`- ${x.szablon} (${x.nazwa}; rola: ${x.rola}; ${x.czas}): ${x.kiedy}. DANE: ${x.dane}.${x.media ? ` MEDIA: ${x.media}.` : ""}`);
+  }
+  const r = rotacjaSzablonow(uzycia);
+  if (r) linie.push(r);
+  return linie.join("\n");
+}
+
+/** Podpowiedź różnorodności: szablony w ponad połowie ostatnich rolek i zamienniki z tej samej roli, które jeszcze nie grały. */
+export function rotacjaSzablonow(uzycia) {
+  const n = uzycia?.rolek || 0;
+  if (n < 3) return "";
+  const ile = uzycia.ile || {};
+  const czeste = SZABLONY_SCEN.filter((s) => (ile[s.szablon] || 0) / n > 0.5 && s.rola !== "przejscie");
+  if (!czeste.length) return "";
+  const zam = (s) => SZABLONY_SCEN.filter((x) => x.rola === s.rola && x.szablon !== s.szablon && !ile[x.szablon]).slice(0, 3).map((x) => x.szablon);
+  return `RÓŻNORODNOŚĆ (sprawdzone ostatnie rolki: ${n}): ${czeste.map((s) => `${s.szablon} był w ${ile[s.szablon]}/${n}${zam(s).length ? `, zamiast niego pasuje ${zam(s).join(" / ")}` : ""}`).join("; ")}. Tam, gdzie zamiennik pasuje do treści, weź go: widzowie rozpoznają powtarzalne plansze i przewijają.`;
 }
 
 // Przedmioty z gabinetu, które SAM 3 umie znaleźć po angielskiej nazwie. Klucz = początek polskiego słowa (łapie odmianę:
@@ -166,9 +286,9 @@ export const funkcja = (id) => MAPA[id] || null;
 export const funkcjaPanelu = (id) => MAPA[id] || NARZEDZIA_PANELU.find((f) => f.id === id) || null;
 
 /** Krótka ściąga do promptów agentów (scenarzystka, reżyseria, autopilot, recenzentka). */
-export function katalogDoPromptu() {
+export function katalogDoPromptu({ uzycia = null } = {}) {
   return FUNKCJE.map((f) => `- ${f.id} (${f.nazwa}; podnosi: ${f.poprawia.join(", ")}): ${f.daje}. NAGRAJ: ${f.nagraj}.`).join("\n")
-    + `\nSCENY Z SZABLONÓW (bez nagrywania, rolka.json -> sceny[] {szablon, start, czas, dane}; to nie są funkcje do pod_funkcje):\n${szablonyDoPromptu()}`;
+    + `\nSCENY Z SZABLONÓW (bez nagrywania, rolka.json -> sceny[] {szablon, start, czas, dane}; to nie są funkcje do pod_funkcje; wybieraj według roli w rolce):\n${szablonyDoPromptu({ uzycia })}`;
 }
 
 const zawiera = (t, re) => re.test(String(t || "").toLowerCase());

@@ -9,6 +9,7 @@ import { kontekstAI, promptKontekstuAI } from "./kontekst-ai.mjs";
 import { wczytajDopasowaniaUjec } from "./dopasuj-ujecia.mjs";
 import { zgodnoscProjektu } from "./zgodnosc-scenariusza.mjs";
 import { katalogDoPromptu } from "./katalog-funkcji.mjs";
+import { uzyciaSzablonow } from "./uzycia-szablonow.mjs";
 import { trybStruktury, zastosujStrukture } from "./poprawki-struktury.mjs";
 
 const czytaj = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
@@ -217,7 +218,7 @@ Oceń rzeczywisty obraz i zgodność z wypowiedzią: hook i pierwszy kadr, rytm 
 Autopoprawki tylko: napisy_od_dolu w px (${wczytajConfig().safe_zone?.dol ?? 420}–960), glosnosc (0.55–1.5), glosnosc_muzyki (tylko obniżenie) oraz wyłączenie zbędnego efektu ${ruch.join(", ")} (wartosc 0). To propozycje dopóki analiza wersji po zmianie nie wykaże korzyści. Każdą inną zmianę opisz w uwagach, bez fikcyjnych obietnic.
 ${promptStruktury(bezStruktury ? "wylaczone" : trybStruktury(r))} Gdy słaby moment poprawi funkcja montażu panelu albo dogranie ujęcia pod nią, w "zalecenie" podaj jej nazwę i co nagrać (lista poniżej). Zwróć JSON.
 FUNKCJE MONTAŻU PANELU:
-${katalogDoPromptu()}
+${katalogDoPromptu({ uzycia: uzyciaSzablonow({ bez: path.basename(proj) }) })}
 ${promptKontekstuAI(brief)}
 Długość ${D}. Dane: ${JSON.stringify({ sceny, obraz: obraz.problemy.slice(0, 20), dzwiek, hook: zlozenie.hookScena, slowa: zlozenie.slowa?.slice(0, 160).map((w) => (Array.isArray(w) ? w.slice(0, 3) : w)),
     montaz: r.montaz, format: r.format, ujecia: (r.ujecia || []).map((u, i) => ({ nr: i + 1, start: czasy.get(i)?.start, dur: czasy.get(i)?.dur, src: u.src, od: u.od, do: u.do, tempo: u.tempo, dzwiek: u.dzwiek === true, kwestia: u.kwestia, recznie: u.przejscie_recznie === true, krzywa: u.krzywa ? true : undefined })), efekty: r.efekty, napisy: r.napisy, muzyka: r.muzyka?.glosnosc })}`;

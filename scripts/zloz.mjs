@@ -17,7 +17,7 @@ import { czyNaturalny, naturalnyMontaz } from "./montaz-naturalny.mjs";
 import { stylMontazu, zastosujStylMontazu } from "./style-montazu.mjs";
 import { mapaTwarzy, punktyKotwicy, pozycjaKotwicy, klatkiTwarzy, wielkoscTwarzy } from "./twarz-dane.mjs";
 import { klipZKrzywa } from "./krzywa-tempa.mjs";
-import { przedmiotZeSlowa } from "./katalog-funkcji.mjs";
+import { przedmiotZeSlowa, SZABLONY_HOOKA, tekstHooka } from "./katalog-funkcji.mjs";
 import { rozlozSegmenty } from "./segmenty.mjs";
 import { ZAKLADKA_PRZEJSC as ZAKLADKA } from "./poprawki-struktury.mjs";
 import { kawalkiDzwieku, tloZNagran } from "./dzwiek-ujec.mjs";
@@ -1534,14 +1534,15 @@ ${hosty.join("\n")}
 `;
 fs.writeFileSync(INDEX, html, "utf8");
 // Dla kontroli hooka: co widać w 1. klatce, słowa w czasie rolki, scena z tekstem hooka.
-const hookSc = sceny.filter((x) => x.szablon === "hook-tytul").sort((a, b) => Number(a.start || 0) - Number(b.start || 0))[0];
+// hook-tytul jak dotąd w dowolnym miejscu, inne szablony hooka tylko w 1. sekundzie (tekst-animowany w środku to nie hook)
+const hookSc = sceny.filter((x) => { const sz = String(x.szablon).replace(/-\d+$/, ""); return sz === "hook-tytul" || (SZABLONY_HOOKA.includes(sz) && Number(x.start || 0) <= 1); }).sort((a, b) => Number(a.start || 0) - Number(b.start || 0))[0];
 const u0k = uj[0];
 fs.writeFileSync(STAN, JSON.stringify({ indexHash: hash(INDEX), data: new Date().toISOString(), dlugosc: D,
   pierwszyKadr: zajawka ? { src: zajawka.src, od: zajawka.od ?? 0, zajawka: true, czas: ZAJ } : u0k ? { src: u0k.zrodlo || null, od: u0k.od, typ: u0k.typ, tempo: u0k.tempo, kadr: u0k.kadr || null } : null,
   pierwszeUjecie: u0k ? { src: u0k.zrodlo || null, od: u0k.od, start: u0k.start, dur: u0k.dur, tempo: u0k.tempo, typ: u0k.typ } : null,
   // Oś ujęć w czasie rolki (scripts/obiekty-auto.mjs: które ujęcie jest na ekranie, gdy pada dane słowo). i = numer w rolka.json od 1.
   ujecia: uj.map((u) => ({ i: u.i, rolka: u.grupa, src: u.zrodlo || null, typ: u.typ, start: u.start, dur: u.dur, od: u.od, tempo: u.tempo, krzywa: !!ujecia[u.i - 1]?.krzywaZ, przebitki: (u.przebitki || []).map((b) => ({ src: b.src, od: Number(b.od) || 0, start: r3(u.start + (Number(b.start) || 0)), czas: Number(b.czas) || 0, tempo: Number(b.tempo) || 1 })) })),
-  hookScena: hookSc ? { start: Number(hookSc.start || 0), czas: Number(hookSc.czas || 0), tekst: hookSc.dane?.tekst || "" } : null,
+  hookScena: hookSc ? { start: Number(hookSc.start || 0), czas: Number(hookSc.czas || 0), tekst: tekstHooka(hookSc.dane) } : null,
   // [tekst, start, koniec] w czasie rolki, potem plik nagrania i czas słowa w nim (audyt: cięcia na granicach słów).
   slowa: slowaPelne.map((w) => [w.text, w.start, w.end, ...(w.zr ? [w.zr, w.t0, w.t1] : [])]) }, null, 1));
 

@@ -51,6 +51,12 @@ npm run podglad-szablonow      # z katalogu głównego: pełny podgląd przez ge
 | `stopklatka-kolaz` | błysk, papierowa ramka i taśma przy stopklatce + podpis | `podpis`, `blysk` | | freeze-frame-dressing z katalogu |
 | `przejscie-atrament` | plamy w kolorze marki zakrywają i odsłaniają kadr (scena na cięciu, start = cięcie − czas/2) | `kolor` akcent/nude/granat | | ink-bleed-reveal z katalogu |
 | `przejscie-kreski` | pociągnięcia pędzla zamalowują i odsłaniają kadr (scena na cięciu) | `kolor` akcent/nude/granat | | hw-scribble-transition z katalogu |
+| `mit-fakt` | karta MIT z przekreśleniem, potem FAKT z ptaszkiem (fakt bez obietnic) | `mit`, `fakt`, `pozycja` | | hw-underline, marker-checklist-card z katalogu |
+| `odpowiedz-komentarz` | karta „Odpowiedź dla @nick”, komentarz pisze się literka po literce (tylko prawdziwe komentarze) | `nick`, `komentarz`, `pozycja` | | yt-comment-card z katalogu |
+| `cta-komentarz` | „Napisz SŁOWO w komentarzu”: zdanie po słowie, słowo wpisuje się w pole, przycisk wysyłania | `tekst` (`*akcent*`), `slowo`, `dopisek` | | cta-lockup z katalogu |
+| `cta-zapisz` | zakładka wypełnia się z plakietką +1 i zdanie „Zapisz…” | `tekst` (`*akcent*`), `podtekst`, `pozycja` srodek/dol | | badge-pop z katalogu |
+| `rehook-postep` | pasek „krok 2 z 3” albo własny podpis dobija do miejsca w rolce (rehook) | `tekst`, `krok`, `z`, `podpis` | | mk-progress-stat z katalogu |
+| `czas-zabiegu` | pierścień jak zegar i licznik minut, nazwa zabiegu | `minuty`, `zabieg`, `dopisek`, `pozycja` | | conic-progress-ring z katalogu |
 | `watermark` | znak w rogu (dodawany automatycznie) | `tryb` tekst/obraz, `handle`, `krycie` | `znak` | własny |
 | `przejscie-swiatlo` | ciepły light leak na cięciu | | | organic-light-leak-overlay z katalogu |
 | `przejscie-flash` | miękki błysk na cięciu | | | editorial-flash-overlay z katalogu |

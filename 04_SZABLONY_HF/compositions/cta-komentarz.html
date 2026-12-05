@@ -1,0 +1,96 @@
+<!doctype html>
+<!--
+  cta-komentarz: zakończenie „Napisz SŁOWO w komentarzu”: zdanie wchodzi słowo po słowie, w polu komentarza
+  wpisuje się słowo-klucz, przycisk wysyłania pulsuje. Na rolki, po których wysyłasz coś w DM (cennik, ściąga).
+  Mechanika z bloku katalogu HyperFrames cta-lockup (npx hyperframes add cta-lockup): linia akcji po słowie,
+  kapsuła z akcentem wyskakuje, potem spokojne domknięcie.
+  Zmiany: pion 1080x1920, kolory i fonty marki, pole komentarza nad dolną strefą UI (420 px), polskie teksty, zmienne.
+  Zmienne: tekst (*słowo* = akcent), slowo, dopisek
+-->
+<html
+  lang="pl"
+  data-composition-id="cta-komentarz"
+  data-composition-duration="3.5"
+  data-composition-variables='[
+    {"id":"tekst","type":"string","label":"Zdanie","default":"Chcesz ściągę *przed wizytą*?"},
+    {"id":"slowo","type":"string","label":"Słowo w komentarzu","default":"BRWI"},
+    {"id":"dopisek","type":"string","label":"Dopisek","default":"wyślę Ci ją w wiadomości"}
+  ]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <title>CTA: słowo w komentarzu</title>
+  </head>
+  <body>
+    <template>
+      <div id="root" data-composition-id="cta-komentarz" data-duration="3.5" data-fps="30">
+        <style>
+          #root { position: absolute; inset: 0; pointer-events: none; font-family: var(--font-tekst, "Montserrat"), sans-serif; }
+          .ck-clip { position: absolute; inset: 0; }
+          .ck-blok { position: absolute; left: 110px; width: 830px; top: 760px; }
+          .ck-tekst { font-family: var(--font-naglowki, "Playfair Display"), serif; font-weight: 700; font-size: 70px; line-height: 1.15; color: var(--bialy, #fff); text-shadow: 0 4px 24px rgba(0, 0, 0, 0.35); margin-bottom: 40px; }
+          .ck-tekst em { font-style: italic; color: var(--nude, #e9d9cf); }
+          .ck-sl { display: inline-block; margin-right: 0.22em; }
+          .ck-pole { display: flex; align-items: center; gap: 18px; width: 780px; padding: 20px 20px 20px 34px; border-radius: 999px; background: var(--bialy, #fff); box-shadow: 0 18px 50px rgba(20, 16, 14, 0.28); }
+          .ck-wpis { flex: 1; font-size: 40px; font-weight: 800; letter-spacing: 2px; color: var(--tekst, #2b2321); min-height: 50px; }
+          .ck-wpis small { font-weight: 500; letter-spacing: 0; color: var(--tekst-2, #6a7a8b); font-size: 34px; }
+          .ck-wyslij { width: 76px; height: 76px; border-radius: 50%; background: var(--akcent, #b07a6e); display: flex; align-items: center; justify-content: center; }
+          .ck-wyslij svg { width: 38px; height: 38px; }
+          .ck-wyslij path { fill: var(--bialy, #fff); }
+          .ck-dopisek { margin-top: 22px; font-size: 34px; font-weight: 600; color: var(--bialy, #fff); text-shadow: 0 3px 16px rgba(0, 0, 0, 0.35); }
+        </style>
+        <div id="cta-komentarz-clip" class="clip ck-clip" data-start="0" data-duration="3.5" data-track-index="0">
+          <div id="cta-komentarz-blok" class="ck-blok">
+            <div class="ck-tekst" id="cta-komentarz-tekst"></div>
+            <div class="ck-pole" id="cta-komentarz-pole">
+              <div class="ck-wpis"><small id="cta-komentarz-podp">Napisz: </small><span id="cta-komentarz-wpis"></span></div>
+              <div class="ck-wyslij" id="cta-komentarz-wyslij"><svg viewBox="0 0 24 24"><path d="M3 20.5 21 12 3 3.5l2.6 7.1L14 12l-8.4 1.4z" /></svg></div>
+            </div>
+            <div class="ck-dopisek" id="cta-komentarz-dopisek"></div>
+          </div>
+        </div>
+        <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+        <script>
+          (function () {
+            var ID = "cta-komentarz";
+            var $ = function (s) { return document.getElementById(ID + "-" + s); };
+            var D = parseFloat($("clip").getAttribute("data-duration")) || 3.5;
+            var v = window.__hyperframes && window.__hyperframes.getVariables ? window.__hyperframes.getVariables() : {};
+            var esc = function (t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
+            var tekst = v.tekst == null ? "Chcesz ściągę *przed wizytą*?" : String(v.tekst);
+            var slowo = String(v.slowo == null ? "BRWI" : v.slowo).trim().toUpperCase() || "TAK";
+            $("dopisek").textContent = v.dopisek == null ? "wyślę Ci ją w wiadomości" : String(v.dopisek);
+            // słowa zdania, *akcent* jako <em>
+            var akc = false;
+            $("tekst").innerHTML = tekst.split(/\s+/).filter(Boolean).map(function (w, i) {
+              var start = w.charAt(0) === "*", koniec = w.slice(-1) === "*" || w.slice(-2, -1) === "*";
+              if (start) akc = true;
+              var czyste = esc(w.replace(/\*/g, ""));
+              var html = '<span class="ck-sl" id="' + ID + "-s" + i + '">' + (akc ? "<em>" + czyste + "</em>" : czyste) + "</span>";
+              if (koniec) akc = false;
+              return html;
+            }).join("");
+            var ile = $("tekst").children.length;
+            var RUCH = (function () { var cs = getComputedStyle(document.documentElement), g = function (n, d) { var v = (cs.getPropertyValue(n) || "").trim().replace(/^["']|["']$/g, ""); return v || d; }; return { we: g("--ruch-wejscie", "power2.out"), wy: g("--ruch-wyjscie", "power2.in"), ak: g("--ruch-akcent", "back.out(2)"), pl: g("--ruch-plynny", "power2.inOut") }; })(); // styl ruchu marki (zloz: --ruch-*)
+            var tl = gsap.timeline({ paused: true });
+            for (var i = 0; i < ile; i++) tl.fromTo($("s" + i), { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.3, ease: RUCH.we }, 0.08 * i);
+            var tPole = Math.min(0.9, 0.08 * ile + 0.25);
+            tl.fromTo($("pole"), { opacity: 0, scale: 0.8, y: 30 }, { opacity: 1, scale: 1, y: 0, duration: 0.4, ease: RUCH.ak }, tPole);
+            var stan = { n: 0 }, el = $("wpis");
+            el.textContent = "";
+            var tPis = tPole + 0.4, czasPis = Math.min(0.8, 0.12 * slowo.length);
+            tl.set($("podp"), { opacity: 1 }, 0);
+            tl.to(stan, { n: slowo.length, duration: czasPis, ease: "none", onUpdate: function () { el.textContent = slowo.slice(0, Math.round(stan.n)); } }, tPis);
+            tl.fromTo($("wyslij"), { scale: 1 }, { scale: 1.18, duration: 0.18, yoyo: true, repeat: 1, ease: RUCH.pl }, tPis + czasPis + 0.05);
+            tl.fromTo($("dopisek"), { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.3, ease: RUCH.we }, tPis + czasPis + 0.15);
+            var out = Math.max(tPis + czasPis + 0.6, D - 0.35);
+            tl.to($("blok"), { opacity: 0, duration: 0.3, ease: RUCH.wy }, out);
+            tl.set($("blok"), { visibility: "hidden" }, Math.min(D - 0.01, out + 0.31));
+            window.__timelines = window.__timelines || {};
+            window.__timelines[ID] = tl;
+          })();
+        </script>
+      </div>
+    </template>
+  </body>
+</html>

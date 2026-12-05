@@ -1,0 +1,76 @@
+<!doctype html>
+<!--
+  rehook-postep: u góry pasek „krok 2 z 3” albo „jeszcze chwila”, który dobija do miejsca, w którym jesteśmy.
+  Rehook w środku rolki (35-65% długości): widz widzi, że koniec jest blisko i że nagroda dopiero przed nim.
+  Mechanika z bloku katalogu HyperFrames mk-progress-stat (npx hyperframes add mk-progress-stat): licznik i cienki
+  pasek wypełniający się do wartości.
+  Zmiany: pion 1080x1920, kolory i fonty marki, pasek pod górną strefą UI (220 px), polskie teksty, zmienne.
+  Zmienne: tekst, krok, z (ile kroków), podpis (zamiast „krok X z Y”, np. „efekt za 5 s”)
+-->
+<html
+  lang="pl"
+  data-composition-id="rehook-postep"
+  data-composition-duration="2.5"
+  data-composition-variables='[
+    {"id":"tekst","type":"string","label":"Tekst","default":"Najważniejsze dopiero teraz"},
+    {"id":"krok","type":"number","label":"Krok","default":2,"min":1,"max":9,"step":1},
+    {"id":"z","type":"number","label":"Z ilu","default":3,"min":1,"max":9,"step":1},
+    {"id":"podpis","type":"string","label":"Podpis (puste = krok X z Y)","default":""}
+  ]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Rehook: pasek postępu</title>
+  </head>
+  <body>
+    <template>
+      <div id="root" data-composition-id="rehook-postep" data-duration="2.5" data-fps="30">
+        <style>
+          #root { position: absolute; inset: 0; pointer-events: none; font-family: var(--font-tekst, "Montserrat"), sans-serif; }
+          .rp-clip { position: absolute; inset: 0; }
+          .rp-blok { position: absolute; left: 110px; width: 830px; top: 250px; padding: 28px 36px 32px; border-radius: 30px; background: var(--bialy, #fff); box-shadow: 0 18px 50px rgba(20, 16, 14, 0.22); }
+          .rp-gorny { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 18px; }
+          .rp-podpis { font-size: 28px; font-weight: 800; letter-spacing: 3px; text-transform: uppercase; color: var(--akcent, #b07a6e); }
+          .rp-licz { font-size: 30px; font-weight: 700; color: var(--tekst-2, #6a7a8b); }
+          .rp-tor { position: relative; height: 14px; border-radius: 7px; background: var(--nude, #e9d9cf); overflow: hidden; }
+          .rp-pasek { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; border-radius: 7px; background: var(--akcent, #b07a6e); transform-origin: 0 50%; }
+          .rp-kropki { position: absolute; inset: 0; display: flex; justify-content: space-between; padding: 0 2px; }
+          .rp-tekst { margin-top: 22px; font-family: var(--font-naglowki, "Playfair Display"), serif; font-weight: 700; font-size: 52px; line-height: 1.15; color: var(--tekst, #2b2321); }
+        </style>
+        <div id="rehook-postep-clip" class="clip rp-clip" data-start="0" data-duration="2.5" data-track-index="0">
+          <div id="rehook-postep-blok" class="rp-blok">
+            <div class="rp-gorny"><span class="rp-podpis" id="rehook-postep-podpis"></span><span class="rp-licz" id="rehook-postep-licz"></span></div>
+            <div class="rp-tor"><div class="rp-pasek" id="rehook-postep-pasek"></div></div>
+            <div class="rp-tekst" id="rehook-postep-tekst"></div>
+          </div>
+        </div>
+        <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+        <script>
+          (function () {
+            var ID = "rehook-postep";
+            var $ = function (s) { return document.getElementById(ID + "-" + s); };
+            var D = parseFloat($("clip").getAttribute("data-duration")) || 2.5;
+            var v = window.__hyperframes && window.__hyperframes.getVariables ? window.__hyperframes.getVariables() : {};
+            var z = Math.max(1, Math.round(Number(v.z) || 3));
+            var krok = Math.min(z, Math.max(1, Math.round(Number(v.krok) || 2)));
+            var podpis = String(v.podpis || "").trim();
+            $("podpis").textContent = podpis || ("krok " + krok + " z " + z);
+            $("licz").textContent = podpis ? "" : Math.round((krok / z) * 100) + "%";
+            $("tekst").textContent = v.tekst == null ? "Najważniejsze dopiero teraz" : String(v.tekst);
+            var od = Math.max(0, (krok - 1) / z), doW = podpis ? 0.75 : krok / z;
+            var RUCH = (function () { var cs = getComputedStyle(document.documentElement), g = function (n, d) { var v = (cs.getPropertyValue(n) || "").trim().replace(/^["']|["']$/g, ""); return v || d; }; return { we: g("--ruch-wejscie", "power2.out"), wy: g("--ruch-wyjscie", "power2.in"), ak: g("--ruch-akcent", "back.out(2)"), pl: g("--ruch-plynny", "power2.inOut") }; })(); // styl ruchu marki (zloz: --ruch-*)
+            var tl = gsap.timeline({ paused: true });
+            tl.fromTo($("blok"), { opacity: 0, y: -30 }, { opacity: 1, y: 0, duration: 0.35, ease: RUCH.we }, 0);
+            tl.fromTo($("pasek"), { scaleX: od }, { scaleX: doW, duration: 0.7, ease: RUCH.pl }, 0.3);
+            tl.fromTo($("tekst"), { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.3, ease: RUCH.we }, 0.45);
+            var out = Math.max(1.3, D - 0.3);
+            tl.to($("blok"), { opacity: 0, y: -20, duration: 0.25, ease: RUCH.wy }, out);
+            tl.set($("blok"), { visibility: "hidden" }, Math.min(D - 0.01, out + 0.26));
+            window.__timelines = window.__timelines || {};
+            window.__timelines[ID] = tl;
+          })();
+        </script>
+      </div>
+    </template>
+  </body>
+</html>

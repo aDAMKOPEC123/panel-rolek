@@ -4,6 +4,7 @@
 // okładkę, zgodę na wizerunek, opis i hashtagi w brief.md, wyłączony debug safe zone.
 // Wynik zapisuje w brief.md (status). Kod wyjścia 1, jeśli coś krytycznego nie przeszło.
 import fs from "node:fs";
+import { SZABLONY_HOOKA } from "./katalog-funkcji.mjs";
 import path from "node:path";
 import {
   ffprobe, uruchom, glosnosc, blad, info, zielony, czerwony, zolty, pogrubiony, wczytajConfig, znajdzProjekt, wczytajRolke,
@@ -55,9 +56,9 @@ const napisyOn = rolka.napisy && rolka.napisy.wlacz !== false && rolka.napisy.pl
 const bezNapisowOk = /^(nie|brak)/i.test(pola["napisy"] || "");
 dodaj(napisyOn || bezNapisowOk ? "ok" : "blad", "Napisy w rolce", napisyOn ? `styl ${rolka.napisy.styl || "domyślny"}` : bezNapisowOk ? "świadomie bez napisów (brief)" : "brak napisów w rolka.json");
 const cta = (rolka.sceny || []).some((s) => /cta|ig-obserwuj/.test(s.szablon));
-dodaj(cta ? "ok" : "blad", "CTA na końcu", cta ? "jest scena CTA" : "brak sceny cta-koncowe / ig-obserwuj");
-const hook = (rolka.sceny || []).some((s) => s.szablon === "hook-tytul" && Number(s.start || 0) <= 1);
-dodaj(hook ? "ok" : "uwaga", "Hook w 1. sekundzie", hook ? "jest" : "brak hook-tytul na starcie (OK, jeśli hookiem jest obraz)");
+dodaj(cta ? "ok" : "blad", "CTA na końcu", cta ? "jest scena CTA" : "brak sceny CTA (cta-koncowe, cta-komentarz, cta-zapisz, ig-obserwuj)");
+const hook = (rolka.sceny || []).some((s) => SZABLONY_HOOKA.includes(s.szablon) && Number(s.start || 0) <= 1);
+dodaj(hook ? "ok" : "uwaga", "Hook w 1. sekundzie", hook ? "jest" : "brak sceny hooka na starcie (OK, jeśli hookiem jest obraz)");
 const pp = (rolka.sceny || []).filter((s) => s.szablon === "przed-po");
 if (pp.length) dodaj("ok", "Przed/po z dopiskiem", "szablon wymusza \"efekt indywidualny\"");
 dodaj(rolka.debug_safe_zone ? "blad" : "ok", "Nakładka debug wyłączona", rolka.debug_safe_zone ? "debug_safe_zone = true" : "tak");

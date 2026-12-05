@@ -1,0 +1,84 @@
+<!doctype html>
+<!--
+  czas-zabiegu: pierścień wypełnia się jak zegar, w środku licznik minut, pod spodem nazwa zabiegu.
+  Wartość w rolkach „ile to trwa”, „wpadasz w przerwie na lunch”: konkret, który klientki chcą wiedzieć przed zapisem.
+  Mechanika z komponentu katalogu HyperFrames conic-progress-ring (npx hyperframes add conic-progress-ring):
+  wypełnienie kątowe i liczba w środku dochodzą do wartości razem.
+  Zmiany: pion 1080x1920, kolory i fonty marki, karta w safe zone, polskie teksty, zmienne.
+  Zmienne: minuty, zabieg, dopisek, pozycja (gora|srodek)
+-->
+<html
+  lang="pl"
+  data-composition-id="czas-zabiegu"
+  data-composition-duration="3.5"
+  data-composition-variables='[
+    {"id":"minuty","type":"number","label":"Minuty","default":45,"min":1,"max":240,"step":5},
+    {"id":"zabieg","type":"string","label":"Zabieg","default":"laminacja brwi"},
+    {"id":"dopisek","type":"string","label":"Dopisek","default":"tyle trwa cała wizyta"},
+    {"id":"pozycja","type":"enum","label":"Pozycja","default":"srodek","options":[{"value":"gora","label":"Góra"},{"value":"srodek","label":"Środek"}]}
+  ]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Czas zabiegu</title>
+  </head>
+  <body>
+    <template>
+      <div id="root" data-composition-id="czas-zabiegu" data-duration="3.5" data-fps="30">
+        <style>
+          #root { position: absolute; inset: 0; pointer-events: none; font-family: var(--font-tekst, "Montserrat"), sans-serif; }
+          .cz2-clip { position: absolute; inset: 0; }
+          .cz2-karta { position: absolute; left: 190px; width: 700px; padding: 50px 40px 46px; border-radius: 44px; background: var(--bialy, #fff); box-shadow: 0 22px 60px rgba(20, 16, 14, 0.24); text-align: center; }
+          .cz2-gora { top: 250px; }
+          .cz2-srodek { top: 560px; }
+          .cz2-pierscien { position: relative; width: 340px; height: 340px; margin: 0 auto 30px; }
+          .cz2-pierscien svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+          .cz2-tlo { fill: none; stroke: var(--nude, #e9d9cf); stroke-width: 26; }
+          .cz2-luk { fill: none; stroke: var(--akcent, #b07a6e); stroke-width: 26; stroke-linecap: round; }
+          .cz2-srodekl { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+          .cz2-liczba { font-family: var(--font-naglowki, "Playfair Display"), serif; font-weight: 700; font-size: 120px; line-height: 1; color: var(--tekst, #2b2321); }
+          .cz2-jedn { font-size: 34px; font-weight: 700; letter-spacing: 3px; color: var(--akcent, #b07a6e); }
+          .cz2-zabieg { font-family: var(--font-naglowki, "Playfair Display"), serif; font-weight: 700; font-size: 54px; color: var(--tekst, #2b2321); }
+          .cz2-dopisek { margin-top: 10px; font-size: 32px; font-weight: 500; color: var(--tekst-2, #6a7a8b); }
+        </style>
+        <div id="czas-zabiegu-clip" class="clip cz2-clip" data-start="0" data-duration="3.5" data-track-index="0">
+          <div id="czas-zabiegu-karta" class="cz2-karta cz2-srodek">
+            <div class="cz2-pierscien">
+              <svg viewBox="0 0 200 200"><circle class="cz2-tlo" cx="100" cy="100" r="84" /><circle class="cz2-luk" id="czas-zabiegu-luk" cx="100" cy="100" r="84" /></svg>
+              <div class="cz2-srodekl"><div class="cz2-liczba" id="czas-zabiegu-liczba">0</div><div class="cz2-jedn">MIN</div></div>
+            </div>
+            <div class="cz2-zabieg" id="czas-zabiegu-zabieg"></div>
+            <div class="cz2-dopisek" id="czas-zabiegu-dopisek"></div>
+          </div>
+        </div>
+        <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+        <script>
+          (function () {
+            var ID = "czas-zabiegu";
+            var $ = function (s) { return document.getElementById(ID + "-" + s); };
+            var D = parseFloat($("clip").getAttribute("data-duration")) || 3.5;
+            var v = window.__hyperframes && window.__hyperframes.getVariables ? window.__hyperframes.getVariables() : {};
+            var min = Math.max(1, Math.round(Number(v.minuty) || 45));
+            $("zabieg").textContent = v.zabieg == null ? "laminacja brwi" : String(v.zabieg);
+            $("dopisek").textContent = v.dopisek == null ? "tyle trwa cała wizyta" : String(v.dopisek);
+            if (v.pozycja === "gora") $("karta").className = "cz2-karta cz2-gora";
+            // pierścień: godzina = pełne koło (dłuższe zabiegi zapełniają je całe)
+            var obw = 2 * Math.PI * 84, czesc = Math.min(1, min / 60);
+            var RUCH = (function () { var cs = getComputedStyle(document.documentElement), g = function (n, d) { var v = (cs.getPropertyValue(n) || "").trim().replace(/^["']|["']$/g, ""); return v || d; }; return { we: g("--ruch-wejscie", "power2.out"), wy: g("--ruch-wyjscie", "power2.in"), ak: g("--ruch-akcent", "back.out(2)"), pl: g("--ruch-plynny", "power2.inOut") }; })(); // styl ruchu marki (zloz: --ruch-*)
+            var tl = gsap.timeline({ paused: true });
+            tl.fromTo($("karta"), { opacity: 0, scale: 0.9, y: 30 }, { opacity: 1, scale: 1, y: 0, duration: 0.45, ease: RUCH.we }, 0);
+            tl.fromTo($("luk"), { strokeDasharray: obw, strokeDashoffset: obw }, { strokeDashoffset: obw * (1 - czesc), duration: 1.1, ease: RUCH.pl }, 0.3);
+            var stan = { n: 0 }, el = $("liczba");
+            tl.to(stan, { n: min, duration: 1.1, ease: RUCH.pl, onUpdate: function () { el.textContent = String(Math.round(stan.n)); } }, 0.3);
+            tl.fromTo([$("zabieg"), $("dopisek")], { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.3, stagger: 0.12, ease: RUCH.we }, 0.6);
+            var out = Math.max(1.8, D - 0.35);
+            tl.to($("karta"), { opacity: 0, y: -24, duration: 0.3, ease: RUCH.wy }, out);
+            tl.set($("karta"), { visibility: "hidden" }, Math.min(D - 0.01, out + 0.31));
+            window.__timelines = window.__timelines || {};
+            window.__timelines[ID] = tl;
+          })();
+        </script>
+      </div>
+    </template>
+  </body>
+</html>

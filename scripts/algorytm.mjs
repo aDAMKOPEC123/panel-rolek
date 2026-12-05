@@ -67,7 +67,7 @@ export function skladnikiRolki(proj) {
   const f = formaty();
   const hookW = (sc?.hooki || []).find((h) => h.wybrany) || sc?.hooki?.[0];
   const ktoTxt = sc?.profil?.kto_mowi || pola["voiceover"] || "";
-  const ctaTxt = (r.sceny || []).filter((s) => s.szablon === "cta-koncowe").map((s) => s.dane?.tekst || "").join(" ") + " " + (sc?.profil?.cta || "");
+  const ctaTxt = (r.sceny || []).filter((s) => /^cta-/.test(s.szablon)).map((s) => s.dane?.tekst || "").join(" ") + " " + (sc?.profil?.cta || "");
   const pub = String(pola["data publikacji"] || "");
   const godz = Number((pub.match(/(\d{1,2}):\d{2}/) || [])[1]);
   const dataP = pub.match(/\d{4}-\d{2}-\d{2}/)?.[0];

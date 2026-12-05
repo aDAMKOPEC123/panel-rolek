@@ -6,7 +6,11 @@ const KROKI = ["Start", "Brief", "Nagrania", "Styl", "Napisy", "Sceny", "Render"
 const IKONY = { brwi: "〰️", rzesy: "👁️", twarz: "🌸", podologia: "🦶", pedicure: "💅", gabinet: "🏠", edukacja: "🎓" };
 const NAZWY_KAT = { brwi: "Brwi", rzesy: "Rzęsy", twarz: "Twarz", podologia: "Podologia", pedicure: "Pedicure", gabinet: "Gabinet", edukacja: "Edukacja" };
 const PRZEJSCIA = [["ciecie", "✂︎", "cięcie"], ["przenikanie", "◐", "przenikanie"], ["zoom", "⤢", "zoom"], ["przyciemnienie", "◑", "przyciemnienie"], ["swiatlo", "☀︎", "światło"], ["flash", "✦", "błysk"], ["swipe", "⇠", "swipe"], ["swipe_gora", "⇡", "swipe w górę"], ["whip", "➶", "whip (kierunek z ruchu)"], ["fala", "≈", "fala"], ["ostrosc", "◎", "ostrość"], ["przez_postac", "👤", "przez postać"], ["przez_przedmiot", "🪟", "przez kształt przedmiotu (wycięty obiekt)"]];
-const NAZWY_SZABLONOW = { "hook-tytul": "Hook", "przed-po": "Przed / po", "lista-krokow": "Lista kroków", "cena-oferta": "Cena", "lower-third": "Podpis (lower third)", "ig-obserwuj": "Obserwuj", "tekst-za-postacia": "Tekst za postacią", "cta-koncowe": "CTA", "vlog-godzina": "Godzina (vlog)", "tekst-animowany": "Tekst animowany", "efekt-ae": "✨ Efekt jak z AE", "animacja-lottie": "🎞️ Lottie", "glebia-tla": "📷 Rozmyte tło", "zdjecie-3d": "🌌 Zdjęcie 3D", "tekst-natywny": "🤳 Tekst z Instagrama", "pytanie-dm": "💬 Pytanie z DM", "hook-podmiana": "Hook z podmianą słowa", "liczba-kontekst": "Liczba z wyjaśnieniem", "notatka-telefon": "📝 Notatka w telefonie", "lista-ptaszki": "✅ Lista z ptaszkami", "opinia-klientki": "⭐ Opinia klientki", "zaznacz-detal": "✏️ Zaznacz detal", "dymek": "💭 Dymek", "stopklatka-kolaz": "📸 Stopklatka z kolażem", "przejscie-atrament": "Przejście: atrament", "przejscie-kreski": "Przejście: kreski" };
+// Szablony, które otwierają rolkę (hook) i wzywają do działania (CTA): te same listy co scripts/katalog-funkcji.mjs (SZABLONY_HOOKA, SZABLONY_CTA, test pilnuje).
+const SZ_HOOK = ["hook-tytul", "tekst-za-postacia", "hook-podmiana", "pytanie-dm", "odpowiedz-komentarz", "tekst-animowany", "tekst-natywny", "mit-fakt"];
+const SZ_CTA = ["cta-koncowe", "cta-komentarz", "cta-zapisz", "ig-obserwuj"];
+const pierwszyHook = (sceny) => sceny.filter((s) => SZ_HOOK.includes(s.szablon)).sort((a, b) => Number(a.start || 0) - Number(b.start || 0))[0];
+const NAZWY_SZABLONOW = { "hook-tytul": "Hook", "przed-po": "Przed / po", "lista-krokow": "Lista kroków", "cena-oferta": "Cena", "lower-third": "Podpis (lower third)", "ig-obserwuj": "Obserwuj", "tekst-za-postacia": "Tekst za postacią", "cta-koncowe": "CTA", "vlog-godzina": "Godzina (vlog)", "tekst-animowany": "Tekst animowany", "efekt-ae": "✨ Efekt jak z AE", "animacja-lottie": "🎞️ Lottie", "glebia-tla": "📷 Rozmyte tło", "zdjecie-3d": "🌌 Zdjęcie 3D", "tekst-natywny": "🤳 Tekst z Instagrama", "pytanie-dm": "💬 Pytanie z DM", "hook-podmiana": "Hook z podmianą słowa", "liczba-kontekst": "Liczba z wyjaśnieniem", "notatka-telefon": "📝 Notatka w telefonie", "lista-ptaszki": "✅ Lista z ptaszkami", "opinia-klientki": "⭐ Opinia klientki", "zaznacz-detal": "✏️ Zaznacz detal", "dymek": "💭 Dymek", "stopklatka-kolaz": "📸 Stopklatka z kolażem", "mit-fakt": "❌✅ Mit i fakt", "odpowiedz-komentarz": "💬 Odpowiedź na komentarz", "cta-komentarz": "CTA: słowo w komentarzu", "cta-zapisz": "🔖 CTA: zapisz", "rehook-postep": "Rehook: pasek postępu", "czas-zabiegu": "⏱️ Ile trwa zabieg", "przejscie-atrament": "Przejście: atrament", "przejscie-kreski": "Przejście: kreski" };
 const P_WZOR = () => (S.projekt?.pliki?.wzor || []).filter((f) => f.typ === "wideo").sort((a, b) => Date.parse(b.data) - Date.parse(a.data))[0];
 const nazwaSzablonu = (id) => NAZWY_SZABLONOW[id] || (S.szablony.find((x) => x.id === id)?.tytul ? `${id.startsWith("moj-") ? "✦ " : ""}${S.szablony.find((x) => x.id === id).tytul}` : id);
 const UKRYTE_SZABLONY = ["napisy", "watermark", "safe-zone-debug", "przejscie-flash", "przejscie-swiatlo"];
@@ -1674,10 +1678,10 @@ function braki(k) {
       dodaj((r.napisy?.wyroznij || []).length, "Słowa kluczowe do wyróżnienia");
     }
   } else if (k === 5) {
-    const hook = r.sceny.find((s) => s.szablon === "hook-tytul" || s.szablon === "tekst-za-postacia");
+    const hook = pierwszyHook(r.sceny);
     dodaj(hook && Number(hook.start) < 0.5, "Hook na samym początku");
     dodaj(!hook || Number(hook.czas) <= 3, "Hook krótki (do 3 s)");
-    dodaj(r.sceny.some((s) => s.szablon === "cta-koncowe" || s.szablon === "ig-obserwuj"), "CTA na końcu (zapisz, obserwuj, umów się)");
+    dodaj(r.sceny.some((s) => SZ_CTA.includes(s.szablon)), "CTA na końcu (zapisz, obserwuj, umów się)");
     dodaj(!r.debug_safe_zone, "Podgląd safe zone wyłączony");
   } else if (k === 6) {
     const wr = wynikRetencji().wynik;
@@ -1731,7 +1735,7 @@ function martweMiejsca() {
 }
 function wynikRetencji() {
   const r = rolka(), czasy = czasyUjec(), T = dlugoscRolki();
-  const hook = r.sceny.find((s) => s.szablon === "hook-tytul" || s.szablon === "tekst-za-postacia");
+  const hook = pierwszyHook(r.sceny);
   const wideo = czasy.filter((_, i) => r.ujecia[i]?.src);
   const sr = wideo.length ? wideo.reduce((a, c) => a + c.czas, 0) / wideo.length : 0;
   const martwe = martweMiejsca();
@@ -1742,8 +1746,8 @@ function wynikRetencji() {
   // Dane do testów jakości: mowa (z napisów), wezwania, czas czytania scen
   const slowa = slowaWRolce();
   const ogon = slowa.length ? Math.max(0, T - slowa.at(-1).end) : null;
-  const ctaSceny = r.sceny.filter((s) => ["cta-koncowe", "ig-obserwuj"].includes(s.szablon)).sort((a, b) => a.start - b.start);
-  const wezwania = r.sceny.filter((s) => ["cta-koncowe", "ig-obserwuj"].includes(s.szablon) || (s.szablon === "cena-oferta" && Number(s.start) >= T * 0.55)).sort((a, b) => a.start - b.start);
+  const ctaSceny = r.sceny.filter((s) => SZ_CTA.includes(s.szablon)).sort((a, b) => a.start - b.start);
+  const wezwania = r.sceny.filter((s) => SZ_CTA.includes(s.szablon) || (s.szablon === "cena-oferta" && Number(s.start) >= T * 0.55)).sort((a, b) => a.start - b.start);
   const kolizjaHooka = !!hook && !bezNapisow && slowa.some((w) => w.start >= Number(r.napisy?.od || 0) - 0.05 && w.start < Number(hook.start) + Number(hook.czas) - 0.3);
   const ileSlow = (s) => String(Object.values(s.dane || {}).filter((v) => typeof v === "string").join(" ")).split(/[\s|]+/).filter((x) => x.replace(/[*]/g, "").length > 1).length;
   const krotkieSceny = r.sceny.filter((s) => !["kino", "ozdobniki", "watermark", "safe-zone-debug", "przejscie-flash", "przejscie-swiatlo", "napisy", "glebia-tla", "animacja-lottie"].includes(s.szablon) && s.szablon !== "hook-tytul")
